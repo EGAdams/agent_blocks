@@ -1,5 +1,23 @@
 # Post Office and supervisor readiness, 2026-11-28 (from R46)
 
+## Update 16:20Z: round trips work, drill passed
+EG chose "SQMC collects" and approved the drill. Commit 88eb808 (117 supervisor tests); SQMC by deploy ADW
+`04de0932` (health passed); Dad's computer fast-forwarded with local edits kept; no key added anywhere.
+This section replaces the A, B and E rows and remaining items 1, 2 and 6 below. The rest stands.
+
+| Test | Result |
+|---|---|
+| A SQMC -> Dad -> SQMC | **VERIFIED.** `nov28-sqmc-dad-a-161900`, todo `20261128T161806Z_66f75f79_from_operator`, sent 16:18:06Z (ADW a62903d7); Dad ran it (work ADW d37d3dbf, supervisor-dad on Codex); result `20261128T161828Z_413d5a4c_from_supervisor-dad` filed in SQMC's mailbox 16:20:09Z by the cron-started collect (ADW 76427a78). |
+| B Dad -> SQMC -> Dad | **VERIFIED.** `nov28-dad-sqmc-b-161900`, sent on Dad 16:18:05Z (ADW eab9d488); answered by supervisor-sqmc on DESKTOP-2OBSQMC 16:18:06Z in collect ADW 108722fd; answer filed on Dad (`20261128T161806Z_b5452081_from_supervisor-sqmc`). It is a plain-code `echo`, not an agent task. |
+| E Drill | **VERIFIED** for the ladder. Incident `20261128T161439Z-sqmc-drill66b1` (ADW fc15bd7c), 16:14:39-16:17:10Z: SQMC, BATI, R46 supervisors each reached, no changes, left unresolved as designed, one HIGH PRIORITY mail sent via SQMC gmail. The "is failing" toast went to every machine twice (rungs 2 and 3). The drill is a made-up incident, so it does not test the cron watch noticing a failure. |
+
+SQMC accepts from Dad's computer only replies to what it sent, and `echo`. A `todo` from there is refused
+(tested offline, not live). `DESIGN.md`, "Collecting from a machine with no route out".
+
+---
+
+## Before the fix (about 16:10Z)
+
 **Not ready.** SQMC -> Dad's computer works. Nothing can bring the reply back by itself, and Dad's computer cannot
 start a message to SQMC. Inspection only: no code, config, key or service changed. One read-only todo was filed.
 
