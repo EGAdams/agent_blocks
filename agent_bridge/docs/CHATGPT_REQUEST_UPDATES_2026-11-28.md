@@ -13,6 +13,9 @@ except the one read named below. Report each result, including any refusal, word
    with this evidence and tell EG; do not cancel it.
 
 2. rq_9687210f337e8999aa7de22d (Dad's computer enrollment). Keep it open.
+   0. Record this: Dad's computer restarted 2026-11-28 18:19:31 -> 18:20:09 UTC (an orderly reboot, not a power cut).
+      Tailscale, SSH, AppArmor, the Bridge worker, the supervisor watch (6/6) and the debugger services came back by
+      themselves. The home page answered 421 until fixed (commit 5968835). Power-loss recovery is still unproven.
    a. Deliverable d3 shows met, but that is wrong: its evidence t_8afa109d3a1639d54848a4e4 is only the read of d1's
       SQMC todo. No reboot recovery has been proven. Record that.
    b. For d2, submit ONE machine-supervisor inspect with this request id:
@@ -20,12 +23,11 @@ except the one read named below. Report each result, including any refusal, word
       It shows AGENTS.md present and equal to HEAD; AppArmor enabled and active (the profile list needs root);
       lancedb, pyarrow and claude_agent_sdk missing from lancedb_memory/.venv. Do not call dependencies complete.
 
-3. rq_c59a849c59e89020990b67e1 (supervisor logs in the Object Debugger). The "overlapping edits" blocker is stale
-   (letta-code a1dfe4b7 is live). Tool calls now appear while runs are in progress on all four machines
-   (commits 524d7de, d9595c2, 61e81e9; browser-verified on SQMC's Terminal tab, todos
-   20261128T162330Z_1342c5f6, 20261128T163152Z_1905f27f, 20261128T163152Z_ad3385d2, 20261128T163155Z_8db022f9).
-   Deliverable d1 was credited from a task that reported Blocked; record that. Clear the blocker, then request_close
-   as completed. If refused, leave it open with this evidence.
+3. rq_c59a849c59e89020990b67e1 (supervisor logs in the Object Debugger). Do NOT close it yet. The "overlapping edits"
+   blocker is stale (letta-code a1dfe4b7 is live). Checked in a browser 2026-11-28: the Object Debugger (ADW Parent)
+   shows a Supervisors panel for SQMC, BATI and R46. Dad's computer is not one of its machine choices, and supervisor
+   tool calls appear on the Terminal tab, not in that panel. Deliverable d1 was credited from a task that reported
+   Blocked; record that. d2 (the deploy task) has not been submitted: submit it only when EG says to.
 
 4. rq_8cc16be063ac15f4483a7014 (stalled print follow-through). Nothing from today covers it. Its repair task
    t_a3414e65f079e6f0e0fb11c8 failed BLOCKED. Leave it open and record that.
