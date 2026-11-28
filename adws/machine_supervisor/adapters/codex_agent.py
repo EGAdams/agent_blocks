@@ -42,6 +42,7 @@ DISABLED = ("apps", "plugins", "remote_plugin", "browser_use", "browser_use_exte
             "image_generation", "goals", "tool_suggest", "skill_mcp_dependency_install", "skill_search", "view_image",
             "sleep_tool", "in_app_browser", "in_app_chat", "in_app_local_automation", "multi_agent",
             "unified_exec", "unified_exec_tty")
+BYPASS_NOTICE = "--dangerously-bypass-hook-trust"
 BLOCKED = "Machine Supervisor guard could not run, so this tool call is blocked."
 
 
@@ -80,6 +81,8 @@ class CodexCli:
             except (ValueError, AttributeError, TypeError):
                 return                          # not an event Codex documents: nothing is shown for it
             for phase, message in shown:
+                if phase == "error" and BYPASS_NOTICE in message:
+                    continue                    # Codex's notice about the flag we pass on purpose; not a failure
                 if phase == "error":
                     failures.append(message)
                 self._steps.step(key, phase, message)

@@ -174,6 +174,7 @@ here = os.path.dirname(os.path.abspath(sys.argv[0]))
 sys.stdin.read()
 def say(**event):
     print(json.dumps(event), flush=True)
+say(type="item.completed", item={"type": "error", "message": "`--dangerously-bypass-hook-trust` is enabled."})
 say(type="item.started", item={"type": "command_execution", "command": "uptime"})
 for _ in range(100):                      # the run does not end until the test has seen the command
     if os.path.exists(os.path.join(here, "seen")):
@@ -215,7 +216,7 @@ def test_tool_calls_are_shown_while_codex_is_still_running(tmp_path):
     assert report.reached and report.diagnosis == "ok"                        # exit 9 had the step come late
     assert ("t-1", "command", "$ uptime") in sink.steps and ("t-1", "output", "up 1 day") in sink.steps
     assert [s[1] for s in sink.steps][0] == "started" and sink.steps[-1][1] == "finished"
-    assert not any("private" in s[2] for s in sink.steps)
+    assert not any("private" in s[2] or "bypass-hook-trust" in s[2] for s in sink.steps)
 
 
 def test_a_usage_limit_said_in_the_event_stream_is_still_waited_on(tmp_path):
