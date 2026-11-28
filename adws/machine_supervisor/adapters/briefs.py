@@ -66,6 +66,17 @@ class FileBriefWriter:
         record["history"] = [e for e in view.get("history") or [] if e.get("event") in ("opened", "progress", "unblocked")][-6:]
         return self._fill("followup.md", quiet=f"{quiet_hours:g}", record=json.dumps(record, indent=1)[:6000])
 
+    def continuation(self, view: dict, quiet_hours: float, folder) -> str:
+        record = {key: view.get(key) for key in ("request_id", "title", "detail", "client", "progress_note", "deliverables")}
+        record["tasks"] = (view.get("child_tasks") or [])[-8:]
+        record["history"] = [e for e in view.get("history") or []
+                             if e.get("event") in ("opened", "progress", "blocked", "unblocked")][-8:]
+        return self._fill("continue.md", quiet=f"{quiet_hours:.1f}", folder=str(folder),
+                          record=json.dumps(record, indent=1)[:8000])
+
+    def continuation_rules(self, folder) -> str:
+        return self._fill("continue_rules.md", machine=self._catalog.me().name, folder=str(folder))
+
     def todo(self, envelope: Envelope) -> str:
         resumed = ""
         if envelope.context.get("interrupted_resumes"):

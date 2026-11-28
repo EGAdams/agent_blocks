@@ -66,7 +66,7 @@ final class Bootstrap
             'scans_dir' => dirname((string) $config['database']) . '/scans',
             'printer_scopes' => [], 'printer_max_prints_per_hour' => 10, 'printer_max_open' => 2,
             'max_mcp_body' => self::MAX_MCP_BODY, 'upload_fetch_seconds' => 30,
-            'watch' => [], 'requests' => [], 'alert_viewers' => [],
+            'watch' => [], 'requests' => [], 'alert_viewers' => [], 'request_supervisors' => [],
         ];
     }
 
@@ -156,7 +156,8 @@ final class Bootstrap
                               $maxBody, $settings->challenge(), (int) $config['max_result_body'], $scans, (int) $config['max_blob'],
                               new WorkerDownloads($store, $store, $downloadStore, $blobs, $audit, (int) $config['lease_seconds']),
                               new WorkerUploads($store, $store, $uploads, $blobs, $audit, (int) $config['lease_seconds']),
-                              (int) $config['max_mcp_body'], $watch, $viewers);
+                              (int) $config['max_mcp_body'], $watch, $viewers,
+                              array_map('strval', (array) ($config['request_supervisors'] ?? [])));
     }
 
     /** Applies each migrations/*.sql once, then seeds the agent registry. Returns applied file names. */

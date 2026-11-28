@@ -95,6 +95,7 @@ final class RequestPolicy
     public static function defaults(): array
     {
         return ['accept_seconds' => 30, 'progress_seconds' => 120, 'warn_seconds' => 120, 'escalate_seconds' => 180,
+                'claim_seconds' => 60, 'claim_lease_max_seconds' => 1500,
                 'loop_window_seconds' => 1200, 'loop_checks' => 3, 'adopt_window_seconds' => 21600,
                 'check_operations' => ['print_status', 'print_discover', 'search_memory'],
                 'check_tools' => ['printer_list', 'printer_get_default', 'printer_list_documents', 'printer_get_status',
@@ -168,12 +169,20 @@ final class RequestPolicy
         } else {
             $phase = $work === [] && trim((string) $req['progress_note']) === '' ? 'queued' : 'idle';
         }
+        // A supervisor's claim stands only over a request nothing else is moving; it lapses by itself.
+        $until = (int) ($req['supervised_until'] ?? 0);
+        if (($phase === 'idle' || $phase === 'queued') && $until > $now) {
+            $phase = 'recovering';
+        }
         if ($blocker === '' && $failedDeliverable !== null) {
             $blocker = $failedDeliverable['label'] . ': ' . $failedDeliverable['why'];
         }
         $responsible = $phase === 'blocked' && trim((string) $req['blocked_owner']) !== '' ? (string) $req['blocked_owner']
                      : ($active !== null ? 'the ' . $active['agent'] . ' worker (task ' . $active['id'] . ', ' . $active['state'] . ')'
                                          : (string) $req['client_label']);
+        if ($phase === 'recovering') {
+            $responsible = (string) $req['supervised_label'];
+        }
         $out = ['phase' => $phase, 'progress_at' => $progress, 'responsible' => $responsible, 'blocked_on' => $blocker,
                 'pending' => $pending, 'deliverables' => $deliver, 'complete' => $complete,
                 'evidence' => array_values(array_map(function ($d) { return $d['label'] . ': ' . $d['evidence']; },
@@ -183,6 +192,12 @@ final class RequestPolicy
         if ($req['state'] !== 'open' || $complete) {
             $out['timer'] = 'closed';
             $out['next_action'] = null;
+            return $out;
+        }
+        if ($phase === 'recovering') {
+            // being worked, so not stalled; if the claim lapses without a report the timers apply again
+            $out['deadline_at'] = $until;
+            $out['next_action'] = 'The request supervisor is working on it. Do not resubmit anything; an update from you takes it back.';
             return $out;
         }
         $out['next_action'] = self::nextAction($out, $active);
@@ -557,7 +572,7 @@ final class SqliteRequestStore implements IRequestStore
 {
     const COLUMNS = ['client_id', 'client_label', 'idempotency_key', 'title', 'detail', 'agents', 'deliverables', 'state',
                      'phase', 'blocked_on', 'blocked_owner', 'progress_note', 'created_at', 'updated_at', 'last_progress_at',
-                     'closed_at', 'outcome', 'evidence'];
+                     'closed_at', 'outcome', 'evidence', 'supervised_by', 'supervised_label', 'supervised_until'];
 
     /** @var PDO */ private $pdo;
 
@@ -736,6 +751,8 @@ final class SqliteRequestStore implements IRequestStore
 /** Opens, updates, closes and reports requests; evaluates them for AlertWatch's refresh. */
 final class RequestWatch
 {
+    const RELEASED = ['supervised_by' => null, 'supervised_label' => null, 'supervised_until' => null];
+
     const ID = '/^rq_[0-9a-f]{24}$/';
     const OUTCOMES = ['completed', 'failed', 'cancelled'];
 
@@ -819,7 +836,7 @@ final class RequestWatch
             throw new BridgeError(409, 'closed', 'that request is already ' . $row['state']);
         }
         $now    = $this->clock->now();
-        $fields = ['updated_at' => $now];
+        $fields = ['updated_at' => $now] + self::RELEASED;     // the owner acting takes the request back
         $note   = self::text($args, 'progress', 600);
         if ($note !== '' && $note !== (string) $row['progress_note']) {
             // a new note is the client's report of real progress; repeating the same note is a poll, not progress
@@ -840,6 +857,64 @@ final class RequestWatch
         }
         $this->store->set($row['id'], $fields);
         $this->audit->record($who->id, 'request.updated', null, 'ok', ['request' => $row['id']]);
+        $this->assessAndSave($this->store->find($row['id']), $now);
+        return $this->view($this->store->find($row['id']), true);
+    }
+
+    /**
+     * The request supervisor's three moves on a request it does not own. It can never close one, and it cannot
+     * leave one it worked without saying what is needed and from whom.
+     *
+     *   claim    an idle request, for a bounded time; recorded as a recovery attempt
+     *   report   what it found, plus blocked_on and blocked_owner
+     *   release  it could not do the work: the request is idle again and its alerts return
+     */
+    public function supervise(Principal $who, array $args): array
+    {
+        $row    = $this->own($who, $args, true);
+        $action = self::text($args, 'action', 10);
+        if ($row['state'] !== 'open') {
+            throw new BridgeError(409, 'closed', 'that request is already ' . $row['state']);
+        }
+        $now  = $this->clock->now();
+        $mine = (string) ($row['supervised_by'] ?? '') === $who->id;
+        if ($action === 'claim') {
+            $a = $this->policy->assess($row, $this->store->tasks($row['id']), $this->store->outbox(), $now);
+            if (!in_array($a['phase'], ['idle', 'queued'], true)) {
+                throw new BridgeError(409, 'not_idle', 'that request is ' . $a['phase'] . ', not idle');
+            }
+            if ($now - $a['progress_at'] < $this->policy->threshold('claim_seconds')) {
+                throw new BridgeError(409, 'too_fresh', 'its owner moved it less than ' . $this->policy->threshold('claim_seconds') . ' s ago');
+            }
+            $lease = max(60, min((int) ($args['lease_seconds'] ?? 900), $this->policy->threshold('claim_lease_max_seconds')));
+            $this->store->set($row['id'], ['supervised_by' => $who->id, 'supervised_label' => $who->label,
+                                           'supervised_until' => $now + $lease, 'updated_at' => $now]);
+            $this->store->event($row['id'], 'recovery', null, ['by' => $who->label, 'until' => $now + $lease,
+                                'how' => 'the request supervisor took up an idle request'], $now);
+        } elseif ($action === 'report') {
+            if (!$mine) {
+                throw new BridgeError(409, 'not_claimed', 'no claim of yours on it; its owner may have taken it back');
+            }
+            $finding = self::text($args, 'finding', 590);
+            $needs   = self::text($args, 'blocked_on', 600);
+            $owner   = self::text($args, 'blocked_owner', 80);
+            if ($finding === '' || $needs === '' || $owner === '') {
+                throw new BridgeError(422, 'invalid_request', 'a report needs finding, blocked_on and blocked_owner');
+            }
+            $this->store->set($row['id'], self::RELEASED + ['progress_note' => 'Supervisor: ' . $finding, 'blocked_on' => $needs,
+                                           'blocked_owner' => $owner, 'last_progress_at' => $now, 'updated_at' => $now]);
+            $this->store->event($row['id'], 'progress', null, ['note' => $finding, 'by' => $who->label], $now);
+            $this->store->event($row['id'], 'blocked', null, ['blocked_on' => $needs, 'owner' => $owner, 'by' => $who->label], $now);
+        } elseif ($action === 'release') {
+            if (!$mine) {
+                throw new BridgeError(409, 'not_claimed', 'no claim of yours on it');
+            }
+            $this->store->set($row['id'], self::RELEASED + ['updated_at' => $now]);
+            $this->store->event($row['id'], 'recovery_failed', null, ['by' => $who->label, 'why' => self::text($args, 'reason', 600)], $now);
+        } else {
+            throw new BridgeError(422, 'invalid_request', 'action is claim, report or release');
+        }
+        $this->audit->record($who->id, 'request.supervise_' . $action, null, 'ok', ['request' => $row['id']]);
         $this->assessAndSave($this->store->find($row['id']), $now);
         return $this->view($this->store->find($row['id']), true);
     }
@@ -939,7 +1014,7 @@ final class RequestWatch
         if ($this->store->link($row['id'], (string) $task['id'], $now, $origin)) {
             $this->store->event($row['id'], 'linked', 'linked@' . $task['id'], ['task_id' => $task['id'], 'agent' => $task['agent'],
                                 'operation' => $task['operation'], 'origin' => $origin], $now);
-            $this->store->set($row['id'], ['updated_at' => $now]);
+            $this->store->set($row['id'], ['updated_at' => $now] + self::RELEASED);
         }
         return $row['id'];
     }

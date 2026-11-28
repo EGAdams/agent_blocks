@@ -5,6 +5,8 @@ names the classes implementing them; operations see only these.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 from datetime import datetime
 from typing import ContextManager, Protocol
 
@@ -207,3 +209,32 @@ class ICollectionPoint(Protocol):
     def waiting(self, machine: Machine) -> list[str]: ...          # envelopes as JSON
     def deliver(self, machine: Machine, reply: Envelope) -> None: ...
     def done(self, machine: Machine, envelope_id: str, taken: bool) -> None: ...
+
+
+class IIdleRequests(Protocol):
+    def summaries(self) -> list[dict]: ...
+    def request(self, request_id: str) -> dict: ...
+
+
+class IRequestDesk(Protocol):
+    """The supervisor's three moves on a Gateway request it does not own. False: the owner got there first."""
+    def claim(self, request_id: str, seconds: int) -> bool: ...
+    def report(self, request_id: str, finding: str, needs: str, owner: str) -> bool: ...
+    def release(self, request_id: str, reason: str) -> bool: ...
+
+
+class IBox(Protocol):
+    def argv(self, folder: Path, command: list[str]) -> list[str]: ...     # the command, confined to `folder`
+
+
+class IWorkspace(Protocol):
+    def prepare(self, request_id: str) -> Path: ...
+    def keep(self, request_id: str) -> list[str]: ...                      # commits what changed; one line per repo
+
+
+class ICliFactory(Protocol):
+    def __call__(self, folder: Path) -> IAgentCli: ...
+
+
+class IContinuationAgent(Protocol):
+    def work(self, view: dict, quiet_hours: float, folder: Path) -> AgentReport: ...

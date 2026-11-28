@@ -569,3 +569,73 @@ test('request 2026-11-28: work that finished with nothing following is idle, nev
     eq('running', $policy->assess($req, [['state' => 'running'] + $done], null, 1010)['phase']);
 });
 
+
+/** A world with a request supervisor token: [world, token]. */
+function supervisedWorld(): array
+{
+    $w = alertWorld();
+    $issued = \AgentBridge\TokenAuthenticator::issue($w->pdo, $w->ids, $w->clock, 'client', 'request supervisor');
+    $w->rebuild(['request_supervisors' => [$issued['id']]]);
+    return [$w, $issued['token']];
+}
+
+function supervise(World $w, string $token, string $id, array $body)
+{
+    return $w->call('POST', "/requests/$id/supervise", $token, $body);
+}
+
+test('request supervisor: a claim silences the stall alert, counts as a recovery, and its report names what is needed and from whom', function () {
+    list($w, $sup) = supervisedWorld();
+    $id = reqTool($w, 'request_open', ['title' => 'Build the follow-through', 'agents' => ['codex']])['request_id'];
+    eq(409, supervise($w, $sup, $id, ['action' => 'claim'])->status, 'not while its owner just moved it');
+    $w->clock->t += 200;
+    alertsNow($w);
+    ok(requestAlert($w, 'request_stalled', $id) !== null, 'stalled before the claim');
+    $r = supervise($w, $sup, $id, ['action' => 'claim', 'lease_seconds' => 600]);
+    eq(200, $r->status);
+    eq('recovering', $r->json['phase']);
+    eq('request supervisor', $r->json['responsible']);
+    eq(1, $r->json['recovery_attempts']);
+    eq(409, supervise($w, $sup, $id, ['action' => 'claim'])->status, 'claimed once');
+    $w->clock->t += 300;
+    alertsNow($w);
+    eq(null, requestAlert($w, 'request_stalled', $id), 'being worked is not stalled');
+    eq(422, supervise($w, $sup, $id, ['action' => 'report', 'finding' => 'looked'])->status, 'no report without a blocker and owner');
+    $done = supervise($w, $sup, $id, ['action' => 'report', 'finding' => 'Code is on branch supervisor/x, tests pass.',
+                                      'blocked_on' => 'Review and deploy the branch', 'blocked_owner' => 'EG']);
+    eq(200, $done->status);
+    eq('blocked', $done->json['phase']);
+    eq('EG', $done->json['responsible']);
+    eq('open', $done->json['state'], 'a supervisor never closes');
+    ok(strpos($done->json['progress_note'], 'Supervisor: Code is on branch') === 0, 'the finding is recorded');
+    eq(0, printTasks($w));
+});
+
+test('request supervisor: a lapsed or released claim brings the stall alert back', function () {
+    list($w, $sup) = supervisedWorld();
+    $id = reqTool($w, 'request_open', ['title' => 'Look into it', 'agents' => ['codex']])['request_id'];
+    $w->clock->t += 200;
+    eq(200, supervise($w, $sup, $id, ['action' => 'claim', 'lease_seconds' => 60])->status);
+    $w->clock->t += 61;
+    alertsNow($w);
+    ok(requestAlert($w, 'request_stalled', $id) !== null, 'a claim that lapses hides nothing');
+    eq(200, supervise($w, $sup, $id, ['action' => 'claim'])->status, 'and may be taken up again');
+    $r = supervise($w, $sup, $id, ['action' => 'release', 'reason' => 'usage limit']);
+    eq(200, $r->status);
+    eq('queued', $r->json['phase']);
+    ok(in_array('recovery_failed', requestEvents($w, $id), true), 'the failure is recorded');
+});
+
+test('request supervisor: only its own token, only claim/report/release, and the owner takes a request back', function () {
+    list($w, $sup) = supervisedWorld();
+    $id = reqTool($w, 'request_open', ['title' => 'Mine', 'agents' => ['codex']])['request_id'];
+    $w->clock->t += 200;
+    eq(403, supervise($w, $w->client, $id, ['action' => 'claim'])->status, 'an ordinary client is not a supervisor');
+    eq(403, $w->call('POST', "/requests/$id/close", $sup, ['outcome' => 'cancelled', 'reason' => 'no'])->status);
+    eq(422, supervise($w, $sup, $id, ['action' => 'close'])->status);
+    eq(200, supervise($w, $sup, $id, ['action' => 'claim'])->status);
+    reqTool($w, 'request_update', ['request_id' => $id, 'progress' => 'I am on it']);
+    $late = supervise($w, $sup, $id, ['action' => 'report', 'finding' => 'f', 'blocked_on' => 'b', 'blocked_owner' => 'EG']);
+    eq(409, $late->status, 'the owner acted: the claim is gone');
+    eq('idle', reqTool($w, 'request_status', ['request_id' => $id])['phase']);
+});

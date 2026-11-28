@@ -34,4 +34,7 @@ return [
          'description' => 'Reads the newest photographs off the Android phone plugged into the Windows computer by USB. Read-only.',
          'operations' => ['inspect'], 'workspaces' => ['android-photos']],
     ],
+    // Token ids (not labels) of the request supervisor, which may claim an idle request and report on it.
+    // It cannot close one. Give that token a client_scopes entry with no agents, so it can submit nothing.
+    'request_supervisors' => [],
 ];

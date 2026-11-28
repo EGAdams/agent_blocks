@@ -20,6 +20,7 @@ from .adapters.collection import (CollectedCarrier, FileOutgoingBox, HeldResults
 from .adapters.catalog import JsonMachineCatalog
 from .adapters.handoffs import FileHandoffBoxes
 from .adapters.codex_agent import CodexCli
+from .adapters.continuation import (BoxedContinuationAgent, Bubblewrap, CloneWorkspace, GatewayRequestDesk)
 from .adapters.live import PostOfficeSteps
 from .adapters.mailer import ChainMailer, GmailConnectorMailer, NoConnectorMailer, peer_mailers
 from .adapters.probes import CommandProbe, HttpProbe, ProbeRegistry, TcpProbe, UnitProbe
@@ -31,6 +32,7 @@ from .adapters.toast import PowerShellToast
 from .adapters.usage_limit import ClaudeUsageLimit, CodexUsageLimit
 from .operations.alerting import AllMachinesAlerter
 from .operations.collect import Collector
+from .operations.continuation import Continuation
 from .operations.courier import Courier
 from .operations.escalate import Escalation
 from .operations.escalation_mail import EscalationMail
@@ -123,5 +125,20 @@ class Kit:
             requests,
             LocalRequestChecker(cli, briefs, machine, policy), FileFollowUpLedger(root / "followup.json"),
             self.mailer, self.lock, self.clock, self.log)
+        # Working idle requests: Claude machines only, and only with the supervisor's own Gateway token.
+        home = Path.home()
+        work = home / "supervisor_work"
+        box = Bubblewrap(home, [_ADWS / "machine_supervisor" / "guards", home / "agent_blocks/lancedb_memory/.venv",
+                                home / "supervisor_venv",     # pytest and pydantic for the agent's own tests
+                                home / ".local/share/uv", home / ".bun"],
+                         [home / ".claude", home / ".claude.json"])
+        boxed = lambda folder: ClaudeCli(machine, policy, guard, self.steps, box, folder)   # noqa: E731
+        desk_token = Path(os.environ.get("MACHINE_SUPERVISOR_DESK_TOKEN")
+                          or home / ".config/agent_bridge/request_supervisor_token")
+        self.continuation = Continuation(
+            requests, GatewayRequestDesk("https://bridge.americansjewelry.com/api/agent-bridge/v1", desk_token),
+            CloneWorkspace(work, [Path(machine.repo), home / "letta-code"], box, machine),
+            BoxedContinuationAgent(boxed, briefs, machine, policy.continue_timeout),
+            FileFollowUpLedger(root / "continuation.json"), self.lock, self.clock, self.log, policy.continue_timeout)
         self.mailboxes = Mailboxes(self.catalog, self.boxes, self.remote, self.probe, self.state, self.lock,
                                    self.outbox, self.clock)

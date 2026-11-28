@@ -41,9 +41,15 @@ LOOK_ONLY = [
 ]
 
 
-def verdict(command: str, look_only: bool) -> str | None:
+BOXED = [                      # working a request alone: nothing that reaches another service
+    (r"(^|[;&|(]\s*)(curl|wget|nc|ncat|socat|telnet|ssh|scp|sftp|rsync)\b", "reaching another service or machine"),
+    (r"bridge\.americansjewelry\.com|\b(127\.0\.0\.1|localhost):\d+", "calling a service"),
+]
+
+
+def verdict(command: str, look_only: bool, boxed: bool = False) -> str | None:
     """Why this command is denied, or None."""
-    for pattern, why in ALWAYS + (LOOK_ONLY if look_only else []):
+    for pattern, why in ALWAYS + (LOOK_ONLY if look_only else []) + (BOXED if boxed else []):
         if re.search(pattern, command, re.IGNORECASE):
             return why
     return None
@@ -61,7 +67,7 @@ def main() -> int:
             return 0
         command = str(data.get("tool_input", {}).get("command", ""))
         look_only = os.environ.get("MACHINE_SUPERVISOR_LOOK_ONLY") == "1"
-        why = verdict(command, look_only)
+        why = verdict(command, look_only, os.environ.get("MACHINE_SUPERVISOR_BOXED") == "1")
         if why:
             mode = " (you are in look-only mode)" if look_only else ""
             print(json.dumps({"hookSpecificOutput": {

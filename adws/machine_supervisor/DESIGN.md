@@ -183,3 +183,20 @@ DAD has no peers and holds no key to any machine: Codex there is unrestricted an
 - Echo: `adw_machine_handoff.py --to SQMC --type echo --text hi --context '{"correlation":"..."}'`.
 - If DAD is off, nothing is lost: it is taken on a later pass.
 - Not covered: alerts and mail from DAD still stay on DAD.
+
+## Working idle requests (`adw_machine_continue.py`, SQMC, 2026-11-28)
+
+A Bridge request whose last step finished with nothing following used to wait for the chat that opened it. Now the
+`request-continue` timer on SQMC takes one up per pass (`operations/continuation.py`):
+
+1. **Claim** it (`POST /requests/{id}/supervise`, the supervisor's own token, listed in the Gateway's
+   `request_supervisors`). The Gateway records a recovery attempt, shows phase `recovering` and holds the stall alert
+   for the length of the claim. A claim that lapses or is released brings the alert back.
+2. **Work** it: a Claude run inside `bwrap`, on fresh clones in `~/supervisor_work/<request>/`, branch
+   `supervisor/<request>`. The home folder in the box holds no Bridge or SSH keys; `/mnt` and `/run` are empty (no
+   Windows, printer or services). Changes are committed inside the box and never pushed or deployed.
+3. **Report**: what it found, what it needs, owner EG. It cannot close a request. The request shows as blocked.
+
+One request at a time, 12 agent runs a day, 2 per request a day. The network stays open for the model, so services
+on the tailnet that need no token are kept out of reach only by `guards/bash_guard.py` (boxed mode) and the rules:
+that is not a sandbox. Test interpreter in the box: `~/supervisor_venv` (pytest, pydantic).

@@ -66,6 +66,7 @@ class Policy(BaseModel):
     ask_timeout: int = 300              # one answer to a peer's question
     mail_timeout: int = 180
     followup_timeout: int = 600         # one look at one idle request
+    continue_timeout: int = 1200        # one piece of work on one idle request
     cooldown_minutes: int = 360         # after an unresolved incident, before the ladder runs again
     settle_seconds: int = 10            # between an agent finishing and the recheck
     recheck_tries: int = 3
@@ -85,7 +86,7 @@ class CheckResult(BaseModel):
 class AgentReport(BaseModel):
     """What one supervisor says it found and did. Never the test of whether it worked: the recheck is."""
     machine: str
-    role: Literal["first", "helper", "todo", "followup"]
+    role: Literal["first", "helper", "todo", "followup", "continue"]
     reached: bool = True                # False: the agent could not be woken at all
     diagnosis: str = ""
     actions: list[str] = Field(default_factory=list)
@@ -196,6 +197,12 @@ class FollowUpOutcome(BaseModel):
     idle: int
     checked: list[str] = Field(default_factory=list)
     mailed: str = ""                    # how the daily summary went; empty when none was due
+
+
+class ContinuationOutcome(BaseModel):
+    idle: int = 0
+    request_id: str = ""                # the one taken up this pass, if any
+    note: str = ""
 
 
 class EscalationMailed(BaseModel):

@@ -36,6 +36,8 @@ class IdleFollowUp:
             views = self._source.open_requests()
             idle = []
             for view in views:
+                if view.get("phase") == "recovering":                  # being worked right now
+                    continue
                 finding = classify(view)
                 if finding.actual in IDLE and finding.quiet_hours >= MIN_QUIET_HOURS:
                     idle.append((f"{view['request_id']}@{view.get('last_progress_at')}", view, finding))

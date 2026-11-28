@@ -297,6 +297,7 @@ final class GatewayApp
 
     /** @var AlertWatch|null the gateway's own queue watch, refreshed on any request */ private $watch;
     /** @var AlertViewers|null who may read and acknowledge alerts */ private $viewers;
+    /** @var string[] token ids that may claim and report on any open request */ private $supervisors;
 
     const BLOB_ROUTE = '#^/worker/scans/(scan_[0-9A-HJKMNP-TV-Z]{26})/blobs/([0-9a-f]{64})$#';
     const SCAN_ROUTE = '#^/worker/scans/(scan_[0-9A-HJKMNP-TV-Z]{26})$#';
@@ -308,8 +309,9 @@ final class GatewayApp
                                 OAuthServer $oauth, int $maxBody, array $challenge, int $maxResultBody = 0,
                                 ?WorkerScans $scans = null, int $maxBlob = 0, ?WorkerDownloads $downloads = null,
                                 ?WorkerUploads $uploads = null, int $maxMcpBody = 0, ?AlertWatch $watch = null,
-                                ?AlertViewers $viewers = null)
+                                ?AlertViewers $viewers = null, array $supervisors = [])
     {
+        $this->supervisors   = $supervisors;
         $this->watch         = $watch;
         $this->viewers       = $viewers;
         $this->uploads       = $uploads;
@@ -412,7 +414,7 @@ final class GatewayApp
             $this->watch->refresh();
             return new Response(200, $this->watch->snapshot());
         }
-        if ($this->watch !== null && $this->watch->requests() !== null && preg_match('#^/requests(?:/([^/]+)(?:/(update|close))?)?$#', $p, $g)) {
+        if ($this->watch !== null && $this->watch->requests() !== null && preg_match('#^/requests(?:/([^/]+)(?:/(update|close|supervise))?)?$#', $p, $g)) {
             return $this->requestRoute($r, $m, $g);
         }
         if ($this->watch !== null && preg_match('#^/alerts/([^/]+)/ack$#', $p, $g)) {
@@ -477,13 +479,22 @@ final class GatewayApp
     /** Supervised requests over REST, for clients that do not speak MCP (Toyota): the same calls as the request_* tools. */
     private function requestRoute(Request $r, string $m, array $g): Response
     {
-        $who = $this->principal($r, 'client');
-        if ($this->viewers === null || !$this->viewers->allows($who)) {
-            throw new BridgeError(403, 'not_allowed', 'this token may not open supervised requests');
-        }
+        $who      = $this->principal($r, 'client');
         $requests = $this->watch->requests();
         $id       = $g[1] ?? '';
         $action   = $g[2] ?? '';
+        if ($action === 'supervise') {          // its own list: reading requests does not give this, nor this reading
+            if (!in_array($who->id, $this->supervisors, true)) {
+                throw new BridgeError(403, 'not_allowed', 'this token is not a request supervisor');
+            }
+            if ($m !== 'POST') {
+                throw new BridgeError(405, 'method_not_allowed', 'method not allowed');
+            }
+            return new Response(200, $requests->supervise($who, ['request_id' => $id] + $this->json($r)));
+        }
+        if ($this->viewers === null || !$this->viewers->allows($who)) {
+            throw new BridgeError(403, 'not_allowed', 'this token may not open supervised requests');
+        }
         if ($id === '') {
             if ($m === 'GET') {
                 return new Response(200, $requests->listing($who, ($r->query['include_closed'] ?? '') === '1', true));

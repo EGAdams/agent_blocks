@@ -17,12 +17,13 @@ from agent_comms.executors.claude_cli import output_message, progress_message
 from agent_comms.models import Envelope, TaskStatus
 
 from ..errors import Undelivered
-from ..interfaces import IAgentCli, IBriefWriter, IMessenger, IRepairAgent, IStepSink
+from ..interfaces import IAgentCli, IBox, IBriefWriter, IMessenger, IRepairAgent, IStepSink
 from ..models import AgentReport, Incident, Machine, Policy
 from .live import NoSteps
 from .runtime import child_env, stream
 
 TOOLS = "Bash,Read,Grep,Glob"
+BOXED_TOOLS = TOOLS + ",Edit,Write"
 
 
 def find_report(text: str) -> dict | None:
@@ -51,9 +52,11 @@ def to_report(machine: str, role: str, text: str, cost: float | None, error: str
 
 
 class ClaudeCli:
-    def __init__(self, machine: Machine, policy: Policy, guard: Path, steps: IStepSink | None = None) -> None:
+    def __init__(self, machine: Machine, policy: Policy, guard: Path, steps: IStepSink | None = None,
+                 box: IBox | None = None, folder: Path | None = None) -> None:
         self._machine, self._policy, self._guard = machine, policy, guard
         self._steps = steps or NoSteps()
+        self._box, self._folder = box, folder           # boxed: it may edit files, and only inside the folder
 
     def ask(self, prompt: str, rules: str, timeout: int, incident: str = "", look_only: bool = False,
             no_talk: bool = False, task: str = "") -> tuple[str, float | None, str]:
@@ -78,10 +81,18 @@ class ClaudeCli:
                 self._steps.step(key, phase, message)
 
         self._steps.step(key, "started", f"claude started for {self._machine.agent}")
-        ran = stream([self._machine.claude, "-p", "--model", self._policy.model, "--output-format", "stream-json",
-                      "--verbose", "--tools", TOOLS, "--allowedTools", TOOLS, "--append-system-prompt", rules,
-                      "--no-session-persistence", "--settings", json.dumps(settings)],
-                     timeout, on_line, stdin=prompt, env=child_env(extra, windows=True), cwd=str(Path.home()))
+        tools = BOXED_TOOLS if self._box else TOOLS
+        command = [self._machine.claude, "-p", "--model", self._policy.model, "--output-format", "stream-json",
+                   "--verbose", "--tools", tools, "--allowedTools", tools, "--append-system-prompt", rules,
+                   "--no-session-persistence", "--settings", json.dumps(settings)]
+        if self._box:                   # no connectors (Gmail), none of this account's settings, a bare environment
+            command = self._box.argv(self._folder, [*command, "--strict-mcp-config", "--setting-sources", ""])
+            env = {"HOME": str(Path.home()), "PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8",
+                   **extra, "MACHINE_SUPERVISOR_BOXED": "1"}
+        else:
+            env = child_env(extra, windows=True)
+        ran = stream(command, timeout, on_line, stdin=prompt, env=env,
+                     cwd=str(self._folder if self._box else Path.home()))
         self._steps.step(key, "finished", f"claude exited {ran.code}")
         if not final:                   # stdout is a stream of events now: only stderr is worth quoting
             said = ran.err.strip().splitlines()

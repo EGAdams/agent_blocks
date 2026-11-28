@@ -55,8 +55,11 @@ class GatewayRequestSource:
     def summaries( self ) -> list[ dict ]:
         return self._get( "/requests" )[ "requests" ]
 
+    def request( self, request_id: str ) -> dict:
+        return self._get( "/requests/" + request_id )
+
     def open_requests( self ) -> list[ dict ]:
-        return [ self._get( "/requests/" + r[ "request_id" ]) for r in self.summaries()]
+        return [ self.request( r[ "request_id" ]) for r in self.summaries()]
 
 
 class JsonReportWriter:
