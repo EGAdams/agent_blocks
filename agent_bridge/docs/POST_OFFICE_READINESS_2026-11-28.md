@@ -24,6 +24,15 @@ not a mailbox todo): `git -C /nonexistent_omaps push` was blocked by the hook.
 Limits: a blocked command shows only in Codex's own message, not as a command line. Claude supervisors (SQMC, BATI,
 R46) still show nothing mid-run. This replaces row D and remaining item 3 below.
 
+## Update 16:33Z: Claude supervisors are live too
+Commit 61e81e9 (129 tests). SQMC deploy ADW `5fdd79b4`; BATI now at main, `agent_blocks_bati` restart `44d958eb`,
+health `915d148e` (first try `d88e0599` used SQMC's project and failed on a unit BATI does not have); R46 runs this
+checkout. Todos watched in headless Chrome on SQMC's Terminal tab (first command's result / run end, Z):
+SQMC `20261128T163152Z_1905f27f` 16:32:09 / 16:32:25; BATI `20261128T163152Z_ad3385d2` 16:32:17 / 16:32:31;
+R46 `20261128T163155Z_8db022f9` 16:32:05 / 16:32:23. Guard probe under `stream-json` on R46 (direct harness run):
+`git -C /nonexistent_omaps push` blocked, and the block shows as a result line. Mail-agent sends are not shown.
+BATI is no longer behind; its `adw-generated-sync.service` still fails.
+
 ## Before the fix (about 16:10Z)
 
 **Not ready.** SQMC -> Dad's computer works. Nothing can bring the reply back by itself, and Dad's computer cannot
