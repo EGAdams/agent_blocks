@@ -117,8 +117,8 @@ never move it.
 |---|---|---|
 | `accept_seconds` | 30 | no task assigned yet: event `not_assigned` |
 | `progress_seconds` | 120 | no progress: event `no_progress` |
-| `warn_seconds` | 300 | visible alert `request_stalled` (notice) naming the missing prerequisite |
-| `escalate_seconds` | 600 | events `timed_out` and `escalated`; the alert is raised to level 2 |
+| `warn_seconds` | 120 | visible alert `request_stalled` (notice) naming the missing prerequisite |
+| `escalate_seconds` | 180 | events `timed_out` and `escalated`; the alert is raised to level 2 |
 | `loop_window` / `loop_checks` | 1200 / 3 | `status_loop` alert: a client made only status checks, with no action and no open request |
 
 New alert kinds:

@@ -73,22 +73,21 @@ test('request regression 2026-11-10: two PDFs asked for, none in the outbox, onl
     eq('queued', reqTool($w, 'request_status', ['request_id' => $id])['phase'], 'a status check is not assignment');
     alertsNow($w);
     ok(in_array('not_assigned', requestEvents($w, $id), true), 'not assigned within 30 s is recorded');
+    eq(null, requestAlert($w, 'request_stalled', $id), 'no visible warning before 2 min');
     $w->clock->t += 90;                                    // 2 min since the request
     tool($w, 'printer_list');                              // #3: still a check, still not progress
     alertsNow($w);
     ok(in_array('no_progress', requestEvents($w, $id), true), 'no progress at 2 min');
-    eq(null, requestAlert($w, 'request_stalled', $id), 'no visible warning before 5 min');
-    $w->clock->t += 180;                                   // 5 min
     $a = requestAlert($w, 'request_stalled', $id);
-    ok($a !== null, 'a visible warning at 5 min');
+    ok($a !== null, 'a visible warning at 2 min');
     eq('notice', $a['severity']);
     ok(strpos($a['problem'], 'no document matching "deed" is in the print outbox') !== false, 'names the missing deed: ' . $a['problem']);
     ok(strpos($a['problem'], 'no document matching "affidavit" is in the print outbox') !== false, 'names the missing affidavit');
     ok(strpos($a['problem'], 'scan_01M6HWS6TJ6JD4QDGBQ8GP49WB.pdf') !== false, 'says what the outbox does hold');
     ok(strpos($a['problem'], 'Status checks and polls do not count') !== false, 'says checks are not progress');
-    $w->clock->t += 300;                                   // 10 min
+    $w->clock->t += 60;                                    // 3 min
     $a = requestAlert($w, 'request_stalled', $id);
-    eq('escalated', $a['severity'], 'escalated at 10 min');
+    eq('escalated', $a['severity'], 'escalated at 3 min');
     $events = requestEvents($w, $id);
     foreach (['opened', 'not_assigned', 'no_progress', 'warning', 'timed_out', 'escalated'] as $e) {
         ok(in_array($e, $events, true), "event $e recorded");
@@ -264,7 +263,8 @@ test('request: open is idempotent, close needs a reason, other clients cannot se
     ok(!in_array('request_open', toolNames($w, $w->client2), true), 'request tools are EG\'s identities only');
     $snap = alertsNow($w);
     eq($a['request_id'], $snap['requests']['recently_closed'][0]['request_id'], 'the dashboard sees it closed');
-    eq(300, $snap['requests']['thresholds']['warn_seconds']);
+    eq(120, $snap['requests']['thresholds']['warn_seconds']);
+    eq(180, $snap['requests']['thresholds']['escalate_seconds']);
 });
 
 test('request policy: thresholds are configurable and status operations never count as progress', function () {

@@ -1,4 +1,4 @@
-"""EG is mailed when a Gateway request escalates (10 minutes without progress). The Gateway itself never mails.
+"""EG is mailed when a Gateway request escalates (3 minutes without progress). The Gateway itself never mails.
 
 One mail per pass naming everything newly escalated. A request is named again only after it has moved, stalled
 again and 6 hours have passed. What was already escalated at the very first run is noted and not mailed: the

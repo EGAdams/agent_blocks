@@ -94,7 +94,7 @@ final class RequestPolicy
 
     public static function defaults(): array
     {
-        return ['accept_seconds' => 30, 'progress_seconds' => 120, 'warn_seconds' => 300, 'escalate_seconds' => 600,
+        return ['accept_seconds' => 30, 'progress_seconds' => 120, 'warn_seconds' => 120, 'escalate_seconds' => 180,
                 'loop_window_seconds' => 1200, 'loop_checks' => 3, 'adopt_window_seconds' => 21600,
                 'check_operations' => ['print_status', 'print_discover', 'search_memory'],
                 'check_tools' => ['printer_list', 'printer_get_default', 'printer_list_documents', 'printer_get_status',
@@ -1236,7 +1236,7 @@ final class RequestTools implements IToolFamily
              . 'a download, a document to prepare), open a request first with request_open, naming its deliverables (e.g. '
              . '{label, agent: "printer", operation: "print", match: "deed"}). The gateway then watches the request itself, '
              . 'not just its tasks: tasks you submit join it, status checks do not count as progress, and a request with no '
-             . 'progress for 5 minutes raises an alert, escalated at 10. If something is missing (a document not finished, '
+             . 'progress for 2 minutes raises an alert, escalated at 3. If something is missing (a document not finished, '
              . 'a decision EG must make) record it with request_update blocked_on. A request completes only when every '
              . 'deliverable has evidence (a print: Windows\' spooler reports it completed -- paper is never verified); never '
              . 'call it done because a task was submitted. Close it as failed or cancelled with the reason when EG drops it.';
