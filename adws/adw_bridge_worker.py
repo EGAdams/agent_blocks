@@ -401,7 +401,11 @@ MACHINE_WORKDIRS = { "cashy-r46": MACHINE_WORKDIR }
 
 def machine_agent( machine: Any, clock: Any ) -> Any:
     """The one agent a machine lane runs, chosen by the machine's `machines.json` entry: Cashy on R46, the desktop
-    Chrome on BATI. A machine whose agent is neither runs no lane at all."""
+    Chrome on BATI, a read-only status on Dad's computer. A machine whose agent is none of these runs no lane at all."""
+    if machine.agent.endswith( "-computer" ):
+        from agent_bridge_worker.adapters.computer_status_process import MailboxStatusCommands
+        from agent_bridge_worker.computer_status_agent import ComputerStatusAgent
+        return ComputerStatusAgent( MailboxStatusCommands( _HERE / "adw_machine_mailbox.py", _HERE.parent ), clock, machine )
     if machine.agent.startswith( "cashy-" ):
         from agent_bridge_worker.adapters.cashy_process import LoopbackTabTitles, UvCashyCommands
         from agent_bridge_worker.cashy_agent import CashyMachineAgent
@@ -443,15 +447,18 @@ def build_machine_application( base_url: str, worker_id: str, hooks: Any = None 
     # A systemd user service has no WSL_INTEROP and no Windows PATH, so the Cashy run it starts could not start
     # chrome.exe or ask cmd.exe for %LOCALAPPDATA%. Find a live interop socket (checked each run: it changes with
     # the Windows logon) and put System32 on PATH, for this process and every Cashy run it starts.
-    from browser_control.link import WslInteropLink
-    windows_ok, why = WslInteropLink().ensure()
-    if not windows_ok:
-        print( f"machine lane: { why }", flush=True )
-    if "/mnt/c/Windows/System32" not in os.environ.get( "PATH", "" ).split( ":" ):
-        os.environ[ "PATH" ] = os.environ.get( "PATH", "" ) + ":/mnt/c/Windows/System32"
+    if not machine.agent.endswith( "-computer" ):                    # Dad's computer is native Linux: no Windows to reach
+        from browser_control.link import WslInteropLink
+        windows_ok, why = WslInteropLink().ensure()
+        if not windows_ok:
+            print( f"machine lane: { why }", flush=True )
+        if "/mnt/c/Windows/System32" not in os.environ.get( "PATH", "" ).split( ":" ):
+            os.environ[ "PATH" ] = os.environ.get( "PATH", "" ) + ":/mnt/c/Windows/System32"
     clock    = SystemClock()
     agents   = { machine.agent: machine_agent( machine, clock )}
     caps     = { machine.agent: { "inspect": False, "implement": True }}
+    if machine.agent.endswith( "-computer" ):
+        caps = { machine.agent: { "inspect": False }}                # status only: nothing on that machine is written
     workdirs = { machine.agent: workdir }
     events: Any = NoEvents()
     if machine.post_office_agents:
