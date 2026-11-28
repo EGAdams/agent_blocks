@@ -1,0 +1,31 @@
+body { margin: 0; font: 17px/1.5 system-ui, sans-serif; color: #1b1f24; background: #f4f5f7; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 16px; background: #1f2937; }
+nav a { color: #e5e7eb; text-decoration: none; padding: 8px 14px; border-radius: 6px; }
+nav a[aria-current="page"] { background: #fff; color: #111; font-weight: 700; }
+main { padding: 0 16px 32px; }
+#status { margin: 6px 16px; min-height: 1.5em; color: #374151; }
+#status.bad { color: #b91c1c; font-weight: 700; }
+button { font: inherit; padding: 6px 14px; border: 1px solid #9ca3af; border-radius: 6px; background: #fff; cursor: pointer; }
+button.big { font-size: 1.2rem; padding: 12px 24px; background: #166534; border-color: #166534; color: #fff; }
+button.big.recording { background: #b91c1c; border-color: #b91c1c; }
+input, textarea, select { font: inherit; padding: 6px 8px; border: 1px solid #9ca3af; border-radius: 6px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.notes { display: grid; grid-template-columns: 240px 1fr; gap: 16px; }
+.notes ul { list-style: none; padding: 0; margin: 0; max-height: 70vh; overflow: auto; }
+.notes li button { width: 100%; text-align: left; margin-bottom: 4px; }
+.notes li button[aria-current="true"] { background: #dbeafe; font-weight: 700; }
+.notes input { width: 100%; box-sizing: border-box; }
+.notes textarea { width: 100%; box-sizing: border-box; height: 60vh; font-size: 1.1rem; }
+@media (max-width: 700px) { .notes { grid-template-columns: 1fr; } .notes ul { max-height: 25vh; } }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; background: #fff; width: 100%; }
+th, td { border: 1px solid #d1d5db; padding: 5px 10px; text-align: left; }
+.gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.gauge { background: #fff; border: 1px solid #d1d5db; border-radius: 8px; padding: 12px; }
+.gauge strong { font-size: 2rem; }
+.gauge meter { width: 100%; height: 18px; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.card { background: #fff; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+iframe { width: 100%; height: calc(100vh - 140px); border: 1px solid #d1d5db; background: #fff; }
+/* Terminal: the console of the clicked step sits below the sequence diagram instead of floating over it. */
+#sequence .adwseq-popup { position: static; margin-top: 10px; }
