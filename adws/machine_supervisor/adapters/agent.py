@@ -4,18 +4,23 @@
 It gets Bash, Read, Grep and Glob, and every Bash command passes guards/bash_guard.py first (a PreToolUse hook
 given with --settings; `|| exit 2` makes a guard that cannot run block the command rather than pass it).
 What it says it fixed is never believed: the escalation runs the checks again.
+
+Its `stream-json` output is read as it arrives and each step (command, tool, result, visible message; never
+thinking) goes to an IStepSink, so the debugger shows the run while it runs. The `result` event is the answer.
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
+from agent_comms.executors.claude_cli import output_message, progress_message
 from agent_comms.models import Envelope, TaskStatus
 
 from ..errors import Undelivered
-from ..interfaces import IAgentCli, IBriefWriter, IMessenger, IRepairAgent
+from ..interfaces import IAgentCli, IBriefWriter, IMessenger, IRepairAgent, IStepSink
 from ..models import AgentReport, Incident, Machine, Policy
-from .runtime import child_env, run
+from .live import NoSteps
+from .runtime import child_env, stream
 
 TOOLS = "Bash,Read,Grep,Glob"
 
@@ -46,31 +51,48 @@ def to_report(machine: str, role: str, text: str, cost: float | None, error: str
 
 
 class ClaudeCli:
-    def __init__(self, machine: Machine, policy: Policy, guard: Path) -> None:
+    def __init__(self, machine: Machine, policy: Policy, guard: Path, steps: IStepSink | None = None) -> None:
         self._machine, self._policy, self._guard = machine, policy, guard
+        self._steps = steps or NoSteps()
 
     def ask(self, prompt: str, rules: str, timeout: int, incident: str = "", look_only: bool = False,
             no_talk: bool = False, task: str = "") -> tuple[str, float | None, str]:
-        """(what it said, cost, error). Never raises. `task` names a run for live output; this CLI has none."""
+        """(what it said, cost, error). Never raises. `task` (else `incident`) names the run for live output."""
         hook = f"{self._machine.python} {self._guard} || exit 2"
         settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": hook}]}]}}
         extra = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "MACHINE_SUPERVISOR_INCIDENT": incident,
                  "MACHINE_SUPERVISOR_LOOK_ONLY": "1" if look_only else "", "MACHINE_SUPERVISOR_NO_TALK": "1" if no_talk else ""}
-        ran = run([self._machine.claude, "-p", "--model", self._policy.model, "--output-format", "json",
-                   "--tools", TOOLS, "--allowedTools", TOOLS, "--append-system-prompt", rules,
-                   "--no-session-persistence", "--settings", json.dumps(settings)],
-                  timeout, stdin=prompt, env=child_env(extra, windows=True), cwd=str(Path.home()))
-        try:
-            said = json.loads(ran.out)
-            text, cost = str(said.get("result") or ""), said.get("total_cost_usd")
-            return text, cost, (text[:500] or "the agent reported an error") if said.get("is_error") else ""
-        except (ValueError, AttributeError):
-            return "", None, f"the agent did not answer: {ran.said}"
+        key, final = task or incident, {}
+
+        def on_line(line: str) -> None:
+            try:
+                event = json.loads(line)
+                if event.get("type") == "result":
+                    final.update(event)
+                    return
+                # "tool Bash" says nothing the command line after it does not.
+                steps = [*(s for s in progress_message(event, Path.home()) if s[1] != "Bash"), *output_message(event)]
+            except (ValueError, AttributeError, TypeError):
+                return
+            for phase, message in steps:
+                self._steps.step(key, phase, message)
+
+        self._steps.step(key, "started", f"claude started for {self._machine.agent}")
+        ran = stream([self._machine.claude, "-p", "--model", self._policy.model, "--output-format", "stream-json",
+                      "--verbose", "--tools", TOOLS, "--allowedTools", TOOLS, "--append-system-prompt", rules,
+                      "--no-session-persistence", "--settings", json.dumps(settings)],
+                     timeout, on_line, stdin=prompt, env=child_env(extra, windows=True), cwd=str(Path.home()))
+        self._steps.step(key, "finished", f"claude exited {ran.code}")
+        if not final:                   # stdout is a stream of events now: only stderr is worth quoting
+            said = ran.err.strip().splitlines()
+            return "", None, f"the agent did not answer: {said[-1][:300] if said else f'exit {ran.code}'}"
+        text, cost = str(final.get("result") or ""), final.get("total_cost_usd")
+        return text, cost, (text[:500] or "the agent reported an error") if final.get("is_error") else ""
 
     def report(self, role: str, prompt: str, rules: str, incident: str = "", look_only: bool = False,
                task: str = "") -> AgentReport:
         return to_report(self._machine.name, role, *self.ask(prompt, rules, self._policy.agent_timeout, incident,
-                                                             look_only))
+                                                             look_only, task=task))
 
 
 class LocalRepairAgent:
@@ -90,7 +112,7 @@ class LocalAnswerer:
     def answer(self, sender: str, question: str, incident: Incident | None) -> str:
         text, _, error = self._cli.ask(self._briefs.answer(sender, question, incident), self._briefs.rules(),
                                        self._policy.ask_timeout, incident.id if incident else "", look_only=True,
-                                       no_talk=True)
+                                       no_talk=True, task=incident.id if incident else f"ask-from-{sender}")
         if error:
             raise RuntimeError(error)
         return text[:6000]
@@ -111,7 +133,8 @@ class LocalRequestChecker:
 
     def check(self, view: dict, quiet_hours: float) -> AgentReport:
         said = self._cli.ask(self._briefs.followup(view, quiet_hours), self._briefs.rules(),
-                             self._policy.followup_timeout, look_only=True, no_talk=True)
+                             self._policy.followup_timeout, look_only=True, no_talk=True,
+                             task=str(view.get("request_id") or "followup"))
         return to_report(self._machine.name, "followup", *said)
 
 

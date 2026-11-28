@@ -80,7 +80,7 @@ class Kit:
         codex = machine.cli == "codex"                  # DAD: Codex on Dad's ChatGPT login, no Gmail connector
         self.steps = PostOfficeSteps(Path(os.environ.get("AGENT_POST_OFFICE_ROOT") or _ADWS / "adw_data" / "post_office")
                                      / "events.jsonl", machine.agent)
-        cli = CodexCli(machine, policy, guard, self.steps) if codex else ClaudeCli(machine, policy, guard)
+        cli = CodexCli(machine, policy, guard, self.steps) if codex else ClaudeCli(machine, policy, guard, self.steps)
         local = LocalRepairAgent(cli, briefs)
         self.agents = AgentDirectory(machine, local, self.courier, policy)
 
