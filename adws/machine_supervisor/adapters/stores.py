@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..models import FollowUpLedger, Incident, Mail, WatchState
+from ..models import EscalationLedger, FollowUpLedger, Incident, Mail, WatchState
 
 
 def write_atomic(path: Path, text: str) -> None:
@@ -60,6 +60,20 @@ class FileFollowUpLedger:
             return FollowUpLedger()
 
     def save(self, ledger: FollowUpLedger) -> None:
+        write_atomic(self._path, ledger.model_dump_json(indent=2))
+
+
+class FileEscalationLedger:
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def load(self) -> EscalationLedger:
+        try:
+            return EscalationLedger.model_validate_json(self._path.read_text(encoding="utf-8"))
+        except FileNotFoundError:                   # a damaged ledger raises: starting empty would mail it all again
+            return EscalationLedger()
+
+    def save(self, ledger: EscalationLedger) -> None:
         write_atomic(self._path, ledger.model_dump_json(indent=2))
 
 

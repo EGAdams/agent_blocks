@@ -1,9 +1,9 @@
 [Unit]
-Description=Idle request follow-up every 30 minutes
+Description=Idle request follow-up every 10 minutes
 
 [Timer]
 OnBootSec=10min
-OnUnitActiveSec=30min
+OnUnitActiveSec=10min
 Persistent=true
 
 [Install]

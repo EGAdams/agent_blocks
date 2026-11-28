@@ -52,8 +52,11 @@ class GatewayRequestSource:
         with urllib.request.urlopen( request, timeout = 30 ) as response:
             return json.load( response )
 
+    def summaries( self ) -> list[ dict ]:
+        return self._get( "/requests" )[ "requests" ]
+
     def open_requests( self ) -> list[ dict ]:
-        return [ self._get( "/requests/" + r[ "request_id" ]) for r in self._get( "/requests" )[ "requests" ]]
+        return [ self._get( "/requests/" + r[ "request_id" ]) for r in self.summaries()]
 
 
 class JsonReportWriter:

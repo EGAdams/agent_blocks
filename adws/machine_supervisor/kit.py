@@ -23,13 +23,14 @@ from .adapters.mailer import ChainMailer, GmailConnectorMailer, NoConnectorMaile
 from .adapters.probes import CommandProbe, HttpProbe, ProbeRegistry, TcpProbe, UnitProbe
 from .adapters.runtime import child_env
 from .adapters.self_probes import AdwLogProbe, DiskProbe, HeartbeatProbe, HeldMailProbe, TodoAgeProbe
-from .adapters.stores import (DetachedNudge, DetachedWaker, FileFollowUpLedger, FileIncidentStore, FileOutbox,
+from .adapters.stores import (DetachedNudge, DetachedWaker, FileEscalationLedger, FileFollowUpLedger, FileIncidentStore, FileOutbox,
                               FileRunLog, FileWatchState, FlockLock, SystemClock)
 from .adapters.toast import PowerShellToast
 from .adapters.usage_limit import ClaudeUsageLimit, CodexUsageLimit
 from .operations.alerting import AllMachinesAlerter
 from .operations.courier import Courier
 from .operations.escalate import Escalation
+from .operations.escalation_mail import EscalationMail
 from .operations.followup import IdleFollowUp
 from .operations.handlers import AlertHandler, AskHandler, HelpHandler, MailHandler
 from .operations.mailbox import Mailboxes
@@ -102,8 +103,11 @@ class Kit:
         # The Gateway is read with a client token (a client sees every request over REST); only SQMC runs this.
         token = Path(os.environ.get("MACHINE_SUPERVISOR_GATEWAY_TOKEN")
                      or Path.home() / ".config/agent_bridge/toyota_client_token")
+        requests = GatewayRequestSource("https://bridge.americansjewelry.com/api/agent-bridge/v1", token)
+        self.escalation_mail = EscalationMail(requests, FileEscalationLedger(root / "escalations.json"), self.mailer,
+                                              self.lock, self.clock, self.log)
         self.followup = IdleFollowUp(
-            GatewayRequestSource("https://bridge.americansjewelry.com/api/agent-bridge/v1", token),
+            requests,
             LocalRequestChecker(cli, briefs, machine, policy), FileFollowUpLedger(root / "followup.json"),
             self.mailer, self.lock, self.clock, self.log)
         self.mailboxes = Mailboxes(self.catalog, self.boxes, self.remote, self.probe, self.state, self.lock,

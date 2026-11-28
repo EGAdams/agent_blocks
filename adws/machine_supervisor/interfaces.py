@@ -10,7 +10,7 @@ from typing import ContextManager, Protocol
 
 from agent_comms.models import Envelope
 
-from .models import (AgentReport, Alert, Check, CheckResult, FollowUpLedger, Incident, Machine, Mail, MailReceipt,
+from .models import (AgentReport, Alert, Check, CheckResult, EscalationLedger, FollowUpLedger, Incident, Machine, Mail, MailReceipt,
                      Policy, Ran, WatchState)
 
 
@@ -172,3 +172,13 @@ class IRequestChecker(Protocol):
 class IFollowUpLedger(Protocol):
     def load(self) -> FollowUpLedger: ...
     def save(self, ledger: FollowUpLedger) -> None: ...
+
+
+class IRequestSummaries(Protocol):
+    """One cheap listing of the Gateway's open requests, with each one's timer. Read-only."""
+    def summaries(self) -> list[dict]: ...
+
+
+class IEscalationLedger(Protocol):
+    def load(self) -> EscalationLedger: ...
+    def save(self, ledger: EscalationLedger) -> None: ...

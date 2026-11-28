@@ -195,3 +195,14 @@ class FollowUpOutcome(BaseModel):
     idle: int
     checked: list[str] = Field(default_factory=list)
     mailed: str = ""                    # how the daily summary went; empty when none was due
+
+
+class EscalationMailed(BaseModel):
+    progress_at: int                    # the stall it was mailed for: the request's last progress
+    at: datetime
+
+
+class EscalationLedger(BaseModel):
+    started: bool = False               # False until the backlog present at first run has been noted, unmailed
+    mailed: dict[str, EscalationMailed] = Field(default_factory=dict)       # by request id
+    mails: list[datetime] = Field(default_factory=list)                     # sent in the last 24 hours
