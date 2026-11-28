@@ -19,6 +19,9 @@ There is no OS sandbox: Codex's bubblewrap sandbox fails on DAD (unprivileged us
 and bubblewrap is not installed; fixing it needs sudo). That is the same footing as the Claude supervisors: a
 deny table, not a sandbox.
 
+With `--json` every step is read as it happens and handed to an IStepSink (commands, their output, tool calls,
+visible messages; never reasoning), so the debugger shows the run while it runs.
+
 Codex has no system-prompt flag, so the rules go first in the prompt. It reports no cost.
 """
 from __future__ import annotations
@@ -27,9 +30,13 @@ import json
 import tempfile
 from pathlib import Path
 
+from agent_comms.executors.codex_cli import codex_steps
+
+from ..interfaces import IStepSink
 from ..models import AgentReport, Machine, Policy
 from .agent import to_report
-from .runtime import child_env, run
+from .live import NoSteps
+from .runtime import child_env, stream
 
 DISABLED = ("apps", "plugins", "remote_plugin", "browser_use", "browser_use_external", "computer_use",
             "image_generation", "goals", "tool_suggest", "skill_mcp_dependency_install", "skill_search", "view_image",
@@ -48,34 +55,52 @@ def hook_setting(machine: Machine, guard: Path) -> str:
 
 
 class CodexCli:
-    def __init__(self, machine: Machine, policy: Policy, guard: Path) -> None:
+    def __init__(self, machine: Machine, policy: Policy, guard: Path, steps: IStepSink | None = None) -> None:
         self._machine, self._policy, self._guard = machine, policy, guard
+        self._steps = steps or NoSteps()
 
     def argv(self, last: Path) -> list[str]:
         disable = [arg for feature in DISABLED for arg in ("--disable", feature)]
         return [self._machine.codex, "exec", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config",
                 "--dangerously-bypass-hook-trust", "-s", "danger-full-access", "-c", 'approval_policy="never"',
                 "-c", 'web_search="disabled"', *disable, "-c", hook_setting(self._machine, self._guard),
-                "-C", str(Path.home()), "-o", str(last), "-"]
+                "-C", str(Path.home()), "--json", "-o", str(last), "-"]
 
     def ask(self, prompt: str, rules: str, timeout: int, incident: str = "", look_only: bool = False,
-            no_talk: bool = False) -> tuple[str, float | None, str]:
+            no_talk: bool = False, task: str = "") -> tuple[str, float | None, str]:
         """(what it said, None, error). Never raises."""
         extra = {"MACHINE_SUPERVISOR_INCIDENT": incident, "MACHINE_SUPERVISOR_LOOK_ONLY": "1" if look_only else "",
                  "MACHINE_SUPERVISOR_NO_TALK": "1" if no_talk else ""}
+        key, failures = task or incident, []
+
+        def on_line(line: str) -> None:
+            try:
+                event = json.loads(line)
+                shown = codex_steps(event)
+            except (ValueError, AttributeError, TypeError):
+                return                          # not an event Codex documents: nothing is shown for it
+            for phase, message in shown:
+                if phase == "error":
+                    failures.append(message)
+                self._steps.step(key, phase, message)
+
         with tempfile.TemporaryDirectory(prefix="ms_codex_") as scratch:
             last = Path(scratch) / "last_message.txt"
-            ran = run(self.argv(last), timeout, stdin=f"{rules}\n\n---\n\n{prompt}", env=child_env(extra),
-                      cwd=str(Path.home()))
+            self._steps.step(key, "started", f"codex started for {self._machine.agent}")
+            ran = stream(self.argv(last), timeout, on_line, stdin=f"{rules}\n\n---\n\n{prompt}",
+                         env=child_env(extra), cwd=str(Path.home()))
+            self._steps.step(key, "finished", f"codex exited {ran.code}")
             try:
                 text = last.read_text(encoding="utf-8").strip()
             except OSError:
                 text = ""
+        # With --json a failed turn is reported on stdout, so those words come last: the usage limit is read there.
+        why = "\n".join([ran.err.strip(), *failures]).strip()
         if ran.code != 0:
-            said = (ran.err or ran.out).strip()
-            return text, None, said[-800:] or f"codex exited {ran.code}"
-        return text, None, "" if text else f"the agent did not answer: {(ran.err or ran.out).strip()[-500:]}"
+            return text, None, why[-800:] or f"codex exited {ran.code}"
+        return text, None, "" if text else f"the agent did not answer: {why[-500:]}"
 
-    def report(self, role: str, prompt: str, rules: str, incident: str = "", look_only: bool = False) -> AgentReport:
+    def report(self, role: str, prompt: str, rules: str, incident: str = "", look_only: bool = False,
+               task: str = "") -> AgentReport:
         return to_report(self._machine.name, role, *self.ask(prompt, rules, self._policy.agent_timeout, incident,
-                                                             look_only))
+                                                             look_only, task=task))

@@ -165,3 +165,80 @@ def test_the_kit_puts_codex_behind_dads_supervisor(tmp_path, monkeypatch):
     assert built.catalog.me().cli == "codex" and isinstance(built.gmail, NoConnectorMailer)
     assert isinstance(built.todo_worker._agent._cli, Codex) and isinstance(built.todo_worker._limit, CodexUsageLimit)
     assert all(m["name"] == "DAD" or m.get("cli", "claude") == "claude" for m in table["machines"])
+
+
+LIVE = r'''#!/usr/bin/env python3
+import json, os, sys, time
+argv = sys.argv[1:]
+here = os.path.dirname(os.path.abspath(sys.argv[0]))
+sys.stdin.read()
+def say(**event):
+    print(json.dumps(event), flush=True)
+say(type="item.started", item={"type": "command_execution", "command": "uptime"})
+for _ in range(100):                      # the run does not end until the test has seen the command
+    if os.path.exists(os.path.join(here, "seen")):
+        break
+    time.sleep(0.05)
+else:
+    sys.exit(9)
+say(type="item.completed", item={"type": "command_execution", "aggregated_output": "up 1 day\nAPI_KEY=abcdef123456", "exit_code": 0})
+say(type="item.completed", item={"type": "reasoning", "text": "private"})
+if os.path.exists(os.path.join(here, "limit")):
+    say(type="turn.failed", error={"message": "You've hit your usage limit. Try again at 3:50 PM."})
+    sys.stderr.write("some noise\n")
+    sys.exit(1)
+open(argv[argv.index("-o") + 1], "w").write('{"diagnosis": "ok", "believes_fixed": true}')
+'''
+
+
+class Seen:
+    adw_id = ""
+
+    def __init__(self, here: Path) -> None:
+        self.steps, self.here = [], here
+
+    def step(self, task, phase, message) -> None:
+        self.steps.append((task, phase, message))
+        if phase == "command":
+            (self.here / "seen").write_text("")
+
+
+def live(tmp: Path, sink) -> CodexCli:
+    machine = dad(tmp)
+    Path(machine.codex).write_text(LIVE)
+    return CodexCli(machine, Policy(), GUARD, sink)
+
+
+def test_tool_calls_are_shown_while_codex_is_still_running(tmp_path):
+    sink = Seen(tmp_path)
+    report = live(tmp_path, sink).report("todo", "x", "r", task="t-1")
+    assert report.reached and report.diagnosis == "ok"                        # exit 9 had the step come late
+    assert ("t-1", "command", "$ uptime") in sink.steps and ("t-1", "output", "up 1 day") in sink.steps
+    assert [s[1] for s in sink.steps][0] == "started" and sink.steps[-1][1] == "finished"
+    assert not any("private" in s[2] for s in sink.steps)
+
+
+def test_a_usage_limit_said_in_the_event_stream_is_still_waited_on(tmp_path):
+    (tmp_path / "limit").write_text("")
+    report = live(tmp_path, Seen(tmp_path)).report("todo", "x", "r", task="t")
+    assert CodexUsageLimit(timezone.utc).until(report.error, datetime(2026, 11, 27, 12, 0, tzinfo=timezone.utc))
+
+
+def test_a_hung_codex_is_ended_and_said_so(tmp_path):
+    machine = dad(tmp_path)
+    Path(machine.codex).write_text("#!/bin/sh\nsleep 30\n")
+    text, _, error = CodexCli(machine, Policy(), GUARD).ask("x", "r", 1)
+    assert not text and "timed out after 1s" in error
+
+
+def test_the_steps_reach_the_debugger_with_the_run_id_and_without_secrets(tmp_path):
+    from live_activity.agent_source import PostOfficeEventSource
+    from machine_supervisor.adapters.live import PostOfficeSteps
+    steps = PostOfficeSteps(tmp_path / "events.jsonl", "supervisor-dad")
+    steps.adw_id = "abcd1234"
+    steps.step("t-1", "command", "$ uptime")
+    steps.step("t-1", "output", "API_KEY=abcdef123456")
+    steps.step("", "command", "no task, not recorded")
+    events, _ = PostOfficeEventSource(tmp_path, "DAD").read(None)
+    assert [(e.agent, e.kind, e.adw_id) for e in events] == [("supervisor-dad", "task.output", "abcd1234")] * 2
+    assert "$ uptime" in events[0].message and "abcdef" not in events[1].message

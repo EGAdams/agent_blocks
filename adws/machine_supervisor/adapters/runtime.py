@@ -9,7 +9,10 @@ CLI uses this machine's subscription login.
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from browser_control.link import WslInteropLink
@@ -65,3 +68,52 @@ def run(argv: list[str], timeout: int, stdin: str | None = None, env: dict[str, 
         return Ran(code=124, out=out, err=f"timed out after {timeout}s")
     except OSError as error:
         return Ran(code=127, err=f"{type(error).__name__}: {error}")
+
+
+def stream(argv: list[str], timeout: int, on_line: Callable[[str], None], stdin: str = "",
+           env: dict[str, str] | None = None, cwd: str | None = None) -> Ran:
+    """`run`, with each stdout line handed to `on_line` as it arrives. A timeout ends the whole process group.
+    Never raises."""
+    try:
+        process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   text=True, errors="replace", start_new_session=True, cwd=cwd,
+                                   env=env if env is not None else child_env())
+    except OSError as error:
+        return Ran(code=127, err=f"{type(error).__name__}: {error}")
+    out: list[str] = []
+    err: list[str] = []
+    late = threading.Event()
+
+    def stop() -> None:
+        late.set()
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    def feed() -> None:                          # its own thread: a child that never reads must not block us
+        try:
+            process.stdin.write(stdin)
+            process.stdin.close()
+        except (BrokenPipeError, OSError, ValueError):
+            pass
+
+    readers = [threading.Thread(target=lambda: err.extend(process.stderr), daemon=True),
+               threading.Thread(target=feed, daemon=True)]
+    timer = threading.Timer(timeout, stop)
+    timer.daemon = True
+    timer.start()
+    try:
+        for reader in readers:
+            reader.start()
+        for line in process.stdout:
+            out.append(line)
+            on_line(line.rstrip("\n"))
+        process.wait()
+        for reader in readers:
+            reader.join(timeout=10)
+    finally:
+        timer.cancel()
+    if late.is_set():
+        return Ran(code=124, out="".join(out), err=f"timed out after {timeout}s")
+    return Ran(code=process.returncode, out="".join(out), err="".join(err))

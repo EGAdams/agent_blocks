@@ -56,7 +56,7 @@ class PostOfficeEventSource:
                          state=self._state(name, details), message=self._message(name, details, envelope),
                          task_id=task, bridge_task_id=str(context.get("bridge_task_id", "")),
                          request_id=first(REQUEST_ID, str(envelope.get("text", ""))),
-                         adw_id=str(context.get("adw_id", "")), source="post_office/events.jsonl")
+                         adw_id=str(context.get("adw_id") or details.get("adw_id") or ""), source="post_office/events.jsonl")
 
     @staticmethod
     def _state(name: str, details: dict) -> str:

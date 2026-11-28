@@ -18,6 +18,7 @@ def start(name: str, quiet: bool = False) -> tuple[str, Kit]:
     if not quiet:
         print(f"adw_id: {adw_id}", flush=True)
     kit = Kit()
+    kit.steps.adw_id = adw_id
     if quiet:
         kit.log.quiet()
     kit.log.line(f"[{adw_id}] {name} on {kit.catalog.me().name}")

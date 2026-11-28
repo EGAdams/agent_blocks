@@ -20,6 +20,7 @@ from .adapters.collection import (CollectedCarrier, FileOutgoingBox, HeldResults
 from .adapters.catalog import JsonMachineCatalog
 from .adapters.handoffs import FileHandoffBoxes
 from .adapters.codex_agent import CodexCli
+from .adapters.live import PostOfficeSteps
 from .adapters.mailer import ChainMailer, GmailConnectorMailer, NoConnectorMailer, peer_mailers
 from .adapters.probes import CommandProbe, HttpProbe, ProbeRegistry, TcpProbe, UnitProbe
 from .adapters.runtime import child_env
@@ -77,7 +78,9 @@ class Kit:
         briefs = FileBriefWriter(self.catalog, _PACKAGE / "prompts")
         guard = _PACKAGE / "guards" / "bash_guard.py"
         codex = machine.cli == "codex"                  # DAD: Codex on Dad's ChatGPT login, no Gmail connector
-        cli = CodexCli(machine, policy, guard) if codex else ClaudeCli(machine, policy, guard)
+        self.steps = PostOfficeSteps(Path(os.environ.get("AGENT_POST_OFFICE_ROOT") or _ADWS / "adw_data" / "post_office")
+                                     / "events.jsonl", machine.agent)
+        cli = CodexCli(machine, policy, guard, self.steps) if codex else ClaudeCli(machine, policy, guard)
         local = LocalRepairAgent(cli, briefs)
         self.agents = AgentDirectory(machine, local, self.courier, policy)
 

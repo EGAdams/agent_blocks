@@ -50,8 +50,8 @@ class ClaudeCli:
         self._machine, self._policy, self._guard = machine, policy, guard
 
     def ask(self, prompt: str, rules: str, timeout: int, incident: str = "", look_only: bool = False,
-            no_talk: bool = False) -> tuple[str, float | None, str]:
-        """(what it said, cost, error). Never raises."""
+            no_talk: bool = False, task: str = "") -> tuple[str, float | None, str]:
+        """(what it said, cost, error). Never raises. `task` names a run for live output; this CLI has none."""
         hook = f"{self._machine.python} {self._guard} || exit 2"
         settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": hook}]}]}}
         extra = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "MACHINE_SUPERVISOR_INCIDENT": incident,
@@ -67,7 +67,8 @@ class ClaudeCli:
         except (ValueError, AttributeError):
             return "", None, f"the agent did not answer: {ran.said}"
 
-    def report(self, role: str, prompt: str, rules: str, incident: str = "", look_only: bool = False) -> AgentReport:
+    def report(self, role: str, prompt: str, rules: str, incident: str = "", look_only: bool = False,
+               task: str = "") -> AgentReport:
         return to_report(self._machine.name, role, *self.ask(prompt, rules, self._policy.agent_timeout, incident,
                                                              look_only))
 
@@ -100,7 +101,7 @@ class LocalTodoAgent:
         self._cli, self._briefs = cli, briefs
 
     def work(self, envelope: Envelope) -> AgentReport:
-        return self._cli.report("todo", self._briefs.todo(envelope), self._briefs.rules())
+        return self._cli.report("todo", self._briefs.todo(envelope), self._briefs.rules(), task=envelope.id)
 
 
 class LocalRequestChecker:

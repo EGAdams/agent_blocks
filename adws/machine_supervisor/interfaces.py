@@ -71,10 +71,16 @@ class IAgentCli(Protocol):
     """One headless run of this machine's agent CLI (Claude or Codex), every shell command through the guard.
     Never raises."""
     def ask(self, prompt: str, rules: str, timeout: int, incident: str = "", look_only: bool = False,
-            no_talk: bool = False) -> tuple[str, float | None, str]: ...     # (what it said, cost or None, error)
+            no_talk: bool = False, task: str = "") -> tuple[str, float | None, str]: ...     # (what it said, cost or None, error)
 
     def report(self, role: str, prompt: str, rules: str, incident: str = "",
-               look_only: bool = False) -> AgentReport: ...
+               look_only: bool = False, task: str = "") -> AgentReport: ...
+
+
+class IStepSink(Protocol):
+    """Where an agent run's steps go while it runs. `task` is the todo or incident id. Never raises."""
+    adw_id: str
+    def step(self, task: str, phase: str, message: str) -> None: ...
 
 
 class ITodoAgent(Protocol):

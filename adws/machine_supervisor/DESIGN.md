@@ -88,6 +88,9 @@ with it. What differs, all enforced in code:
 - No Gmail connector: `NoConnectorMailer` (a Null Object) never sends, so DAD's mail is held in its outbox. DAD has
   no peers.
 - Codex reports no cost, and has no system-prompt flag, so the rules go first in the prompt.
+- Live output (2026-11-28): `codex exec --json` is read line by line and each step (command, output tail, tool call,
+  visible message, never reasoning) goes through `IStepSink` into the post office's `events.jsonl`, which the Object
+  Debugger already reads. Same secret filter as a post-office worker. A Claude supervisor's steps are still not live.
 
 ## Communication (Swarm-Forge's handoffs)
 
