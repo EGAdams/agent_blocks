@@ -155,6 +155,7 @@ gets ONE look-only agent run per stall (`prompts/followup.md`, the same guard po
 writes to the Gateway, resends or prints. It reads requests with SQMC's `toyota_client_token`. The ledger is
 `followup.json` in the supervisor's folder. The look-only guard is a deny table, not a sandbox.
 
-The same pass first mails EG what has newly **escalated** (`operations/escalation_mail.py`, no model, ledger
-`escalations.json`): one mail per pass, a request named again only after it moved, stalled and 6 hours passed, at
+EG is mailed what has newly **escalated** by its own timer, `escalation-mail.timer`, every minute
+(`adw_machine_escalations.py`, `operations/escalation_mail.py`, ledger `escalations.json`), so a mail is never
+behind a model check: one mail per pass, a request named again only after it moved, stalled and 6 hours passed, at
 most 12 a day. The first run only notes the backlog. If SQMC is off, nothing mails.

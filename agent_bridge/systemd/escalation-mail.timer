@@ -1,0 +1,12 @@
+[Unit]
+Description=Escalation mail check every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+# systemd's default accuracy is a whole minute, which would double the wait.
+AccuracySec=5s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
