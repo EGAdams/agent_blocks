@@ -91,6 +91,7 @@ def test_sent_means_the_connector_said_so():
     assert confirmed(lines(use))[0] is False
     assert confirmed(json.dumps({"type": "result", "result": "sent"}))[0] is False               # a claim is not proof
     assert confirmed("garbage\n")[0] is False
+    assert confirmed(json.dumps({"type": "result", "result": "No such tool"}))[1].endswith("it answered: No such tool")
 
 
 def test_the_agents_report_is_the_last_json_object_with_a_diagnosis():

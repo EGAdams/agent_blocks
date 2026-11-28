@@ -30,6 +30,9 @@ use PDO;
  *                        request_list / request_close (IToolFamily)
  *
  * The rules it enforces, in code:
+ *  - "running" means a task is queued or running right now. Work that finished with nothing
+ *    following is "idle", and every open request says who owns it and the next action
+ *    (on 2026-11-28 seven requests read "running" for up to 17 days with no task alive);
  *  - a request never leaves supervision until it is completed with evidence, or
  *    failed or cancelled with a reason;
  *  - polling, status checks (operations named in check_operations) and empty
@@ -163,7 +166,7 @@ final class RequestPolicy
         } elseif ($active !== null) {
             $phase = $active['state'] === TaskState::RUNNING ? 'running' : 'waiting';
         } else {
-            $phase = $work === [] && trim((string) $req['progress_note']) === '' ? 'queued' : 'running';
+            $phase = $work === [] && trim((string) $req['progress_note']) === '' ? 'queued' : 'idle';
         }
         if ($blocker === '' && $failedDeliverable !== null) {
             $blocker = $failedDeliverable['label'] . ': ' . $failedDeliverable['why'];
@@ -179,8 +182,10 @@ final class RequestPolicy
                 'deadline_at' => $progress + $this->threshold('escalate_seconds')];
         if ($req['state'] !== 'open' || $complete) {
             $out['timer'] = 'closed';
+            $out['next_action'] = null;
             return $out;
         }
+        $out['next_action'] = self::nextAction($out, $active);
         $this->timers($req, $out, $work === [], $active, $now);
         return $out;
     }
@@ -229,19 +234,30 @@ final class RequestPolicy
                 . 'the next step once; close it with request_close (failed or cancelled, with the reason) if EG no longer wants it. '
                 . 'Never print or resend anything to clear this alert.'), $epoch, $details);
         } elseif ($age >= $this->threshold('warn_seconds')) {
-            $next = $out['phase'] === 'queued'
-                ? 'Nothing has been submitted for it. Do the next step, or record what it waits for with request_update '
-                  . '(blocked_on), or close it with request_close if EG no longer wants it.'
-                : ($active !== null ? 'Its task ' . $active['id'] . ' is ' . $active['state'] . ': see the task alerts for '
-                                      . 'that worker. Do not resubmit it.'
-                                    : (self::awaitingRead($out['deliverables'])
-                                       ?? 'Its last step finished and nothing followed. Do the next step, or record the blocker '
-                                          . 'with request_update, or close it with the reason.'));
             $out['candidates']['request_stalled:' . $req['id']] = self::candidate('request_stalled', $escalated ? 2 : 1,
                 "Request {$req['id']} $title has made no progress for " . QueueWatchPolicy::span($age)
                 . ' (stage: ' . $out['phase'] . '; responsible: ' . $out['responsible'] . ').' . $pending
-                . ' Status checks and polls do not count as progress.', $next, $epoch, $details);
+                . ' Status checks and polls do not count as progress.', $out['next_action'], $epoch, $details);
         }
+    }
+
+    /** The one concrete next step of an open request; the alert and the request view say the same thing. */
+    private static function nextAction(array $out, ?array $active): string
+    {
+        if ($out['phase'] === 'blocked') {
+            return 'Clear the blocker: ' . self::clip((string) $out['blocked_on'], 300);
+        }
+        if ($out['phase'] === 'queued') {
+            return 'Nothing has been submitted for it. Do the next step, or record what it waits for with request_update '
+                 . '(blocked_on), or close it with request_close if EG no longer wants it.';
+        }
+        if ($active !== null) {
+            return 'Its task ' . $active['id'] . ' is ' . $active['state'] . ': see the task alerts for that worker. Do not resubmit it.';
+        }
+        return self::awaitingRead($out['deliverables'])
+            ?? 'Nothing is executing: its last step finished and nothing followed. Do the next step, or record the blocker '
+               . 'with request_update, or close it with the reason.'
+               . ($out['deliverables'] === [] ? ' It has no deliverables, so it can never close by itself.' : '');
     }
 
     /** The next step for a request whose work was handed over and is not yet read back as done; null if none. */
@@ -1055,6 +1071,7 @@ final class RequestWatch
                  'deadline_at' => $open ? $a['deadline_at'] : null, 'timer' => $a['timer'],
                  'responsible' => $open ? $a['responsible'] : null, 'blocked_on' => $open ? ($a['blocked_on'] ?: null) : null,
                  'blocked_owner' => $row['blocked_owner'], 'progress_note' => $row['progress_note'],
+                 'next_action' => $open ? $a['next_action'] : null,
                  'pending' => $open ? $a['pending'] : [], 'deliverables' => $a['deliverables'],
                  'child_tasks' => array_map(function ($t) {
                      return ['task_id' => $t['id'], 'agent' => $t['agent'], 'operation' => $t['operation'], 'state' => $t['state'],

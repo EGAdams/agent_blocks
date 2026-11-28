@@ -1,0 +1,12 @@
+[Unit]
+Description=Idle request follow-up (one look-only supervisor check per idle Bridge request, one daily mail)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/adamsl/agent_blocks
+ExecStart=/home/adamsl/agent_blocks/lancedb_memory/.venv/bin/python adws/adw_machine_followup.py
+Environment=PYTHONUNBUFFERED=1
+# A pass with nothing new to check runs no model. ANTHROPIC_API_KEY stays unset.
+TimeoutStartSec=1200
+StandardOutput=append:%h/.local/share/machine_supervisor/followup.log
+StandardError=append:%h/.local/share/machine_supervisor/followup.log

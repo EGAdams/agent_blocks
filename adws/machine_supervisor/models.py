@@ -83,7 +83,7 @@ class CheckResult(BaseModel):
 class AgentReport(BaseModel):
     """What one supervisor says it found and did. Never the test of whether it worked: the recheck is."""
     machine: str
-    role: Literal["first", "helper", "todo"]
+    role: Literal["first", "helper", "todo", "followup"]
     reached: bool = True                # False: the agent could not be woken at all
     diagnosis: str = ""
     actions: list[str] = Field(default_factory=list)
@@ -169,3 +169,28 @@ class Ran(BaseModel):
         """The most useful short text: stderr if there is any, else stdout, one line."""
         text = (self.err.strip() or self.out.strip()).splitlines()
         return text[-1][:300] if text else f"exit {self.code}"
+
+
+class FollowUp(BaseModel):
+    """What one look at one idle request found. Kept per stall: request id + the time of its last progress."""
+    request_id: str
+    title: str
+    checked_at: datetime
+    attempts: int = 1
+    done: bool = False                  # False: the agent did not answer, so it may be tried once more
+    found: str = ""
+    next_step: str = ""
+    error: str = ""
+
+
+class FollowUpLedger(BaseModel):
+    records: dict[str, FollowUp] = Field(default_factory=dict)
+    runs: list[datetime] = Field(default_factory=list)      # agent runs in the last 24 hours
+    mailed_on: str = ""                                     # local date of the last daily summary
+
+
+class FollowUpOutcome(BaseModel):
+    open: int
+    idle: int
+    checked: list[str] = Field(default_factory=list)
+    mailed: str = ""                    # how the daily summary went; empty when none was due

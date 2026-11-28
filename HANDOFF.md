@@ -1,3 +1,13 @@
+# Supervisor audit - 2026-11-28 (R46)
+
+- Not fixed. Report: `agent_bridge/docs/SUPERVISOR_AUDIT_2026-11-28.md`. Traced ADW `67ae5c96` on SQMC.
+- 23 open requests: 16 blocked, 7 labelled running with nothing executing. Nothing continues a request.
+- Uncommitted, not deployed: Gateway `idle` phase + `next_action` (210/210), inventory ADW, mail diagnostic, and in
+  letta-code the Bridge-alert prompt. Plan for Today has AUDIT-1..6.
+- Next: EG's yes to commit/deploy, then choose who continues idle requests.
+
+---
+
 # Live output re-verified on BATI - 2026-11-27 (Claude Sonnet, BATI)
 
 - Pulled letta-code `4adef97f` (fast-forward, nothing local touched). Tests green on BATI: dashboard

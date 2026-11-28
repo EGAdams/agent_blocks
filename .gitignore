@@ -86,3 +86,4 @@ adws/adw_data/bati_desktop/
 # Doubled-prefix copies of the SSSF run record (a path resolved from adws/ twice).
 adws/adws/adw_data/sessions/
 adws/adws/adw_data/sssf.db*
+adws/adw_data/supervisor_audit/

@@ -145,3 +145,12 @@ to `bridge.php` and seed with `bin/migrate.php`:
     cd lancedb_memory && .venv/bin/python -m agent_bridge_worker.tests.test_machine_supervisor_agent
 
 All offline: no model, no SSH, no mail.
+
+## Idle requests (added 2026-11-28, EG approved)
+
+The Gateway only reports. On SQMC, `request-followup.timer` runs `adw_machine_followup.py` every 30 minutes
+(`operations/followup.py`): an open request with nothing queued or running and no blocker, quiet for 30 minutes,
+gets ONE look-only agent run per stall (`prompts/followup.md`, the same guard posture as answering a peer; at most
+3 a pass and 12 a day, 2 attempts). Once a day from 08:00 everything still idle goes to EG in one mail. It never
+writes to the Gateway, resends or prints. It reads requests with SQMC's `toyota_client_token`. The ledger is
+`followup.json` in the supervisor's folder. The look-only guard is a deny table, not a sandbox.

@@ -34,10 +34,12 @@ def recipient(settings: Path) -> str:
 
 def confirmed(stream: str) -> tuple[bool, str]:
     """Did the connector's tool result for a send come back without an error? (yes/no, why not)."""
-    sends, why = set(), "the model never called the Gmail connector"
+    sends, why, said = set(), "", ""
     for line in stream.splitlines():
         try:
             event = json.loads(line)
+            if event.get("type") == "result":
+                said = " ".join(str(event.get("result", "")).split())[:200]
             content = event.get("message", {}).get("content", [])
         except (ValueError, AttributeError):
             continue
@@ -50,6 +52,8 @@ def confirmed(stream: str) -> tuple[bool, str]:
                 if not block.get("is_error"):
                     return True, ""
                 why = f"the connector refused: {json.dumps(block.get('content'))[:300]}"
+    if not why:                  # no refusal to quote: say what the model answered instead, so it can be fixed
+        why = "the model never called the Gmail connector" + (f"; it answered: {said}" if said else "")
     return False, why
 
 

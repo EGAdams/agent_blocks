@@ -103,6 +103,17 @@ class LocalTodoAgent:
         return self._cli.report("todo", self._briefs.todo(envelope), self._briefs.rules())
 
 
+class LocalRequestChecker:
+    """IRequestChecker: the same posture as answering a peer -- looks, changes nothing, asks nobody."""
+    def __init__(self, cli: IAgentCli, briefs: IBriefWriter, machine: Machine, policy: Policy) -> None:
+        self._cli, self._briefs, self._machine, self._policy = cli, briefs, machine, policy
+
+    def check(self, view: dict, quiet_hours: float) -> AgentReport:
+        said = self._cli.ask(self._briefs.followup(view, quiet_hours), self._briefs.rules(), self._policy.ask_timeout,
+                             look_only=True, no_talk=True)
+        return to_report(self._machine.name, "followup", *said)
+
+
 class PeerRepairAgent:
     """Another machine's supervisor, woken by a `help` handoff. Its reply is that agent's own report."""
     def __init__(self, machine: Machine, messenger: IMessenger, policy: Policy) -> None:

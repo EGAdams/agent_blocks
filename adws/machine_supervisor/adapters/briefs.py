@@ -1,6 +1,7 @@
 """IBriefWriter: the words an agent is woken with. The prompts are files in prompts/; this fills them in."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from string import Template
 
@@ -58,6 +59,12 @@ class FileBriefWriter:
             about = (f"The problem is incident {incident.id} on {incident.machine}: " +
                      "; ".join(f"{f.check} ({f.detail})" for f in incident.failures) + "\n")
         return self._fill("answer.md", sender=sender, machine=self._catalog.me().name, question=question, about=about)
+
+    def followup(self, view: dict, quiet_hours: float) -> str:
+        record = {key: view.get(key) for key in ("request_id", "title", "detail", "client", "progress_note", "deliverables")}
+        record["tasks"] = (view.get("child_tasks") or [])[-8:]
+        record["history"] = [e for e in view.get("history") or [] if e.get("event") in ("opened", "progress", "unblocked")][-6:]
+        return self._fill("followup.md", quiet=f"{quiet_hours:g}", record=json.dumps(record, indent=1)[:6000])
 
     def todo(self, envelope: Envelope) -> str:
         resumed = ""

@@ -10,8 +10,8 @@ from typing import ContextManager, Protocol
 
 from agent_comms.models import Envelope
 
-from .models import (AgentReport, Alert, Check, CheckResult, Incident, Machine, Mail, MailReceipt, Policy, Ran,
-                     WatchState)
+from .models import (AgentReport, Alert, Check, CheckResult, FollowUpLedger, Incident, Machine, Mail, MailReceipt,
+                     Policy, Ran, WatchState)
 
 
 class IMachineCatalog(Protocol):
@@ -155,4 +155,20 @@ class IBriefWriter(Protocol):
     def repair(self, incident: Incident, role: str) -> str: ...
     def answer(self, sender: str, question: str, incident: Incident | None) -> str: ...
     def todo(self, envelope: Envelope) -> str: ...
+    def followup(self, view: dict, quiet_hours: float) -> str: ...
     def rules(self) -> str: ...
+
+
+class IOpenRequests(Protocol):
+    """The Gateway's open requests, as its own views. Read-only."""
+    def open_requests(self) -> list[dict]: ...
+
+
+class IRequestChecker(Protocol):
+    """One look-only agent run over one idle request. Never raises."""
+    def check(self, view: dict, quiet_hours: float) -> AgentReport: ...
+
+
+class IFollowUpLedger(Protocol):
+    def load(self) -> FollowUpLedger: ...
+    def save(self, ledger: FollowUpLedger) -> None: ...

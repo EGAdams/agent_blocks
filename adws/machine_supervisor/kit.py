@@ -10,7 +10,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from .adapters.agent import AgentDirectory, ClaudeCli, LocalAnswerer, LocalRepairAgent, LocalTodoAgent
+from supervisor_audit.adapters import GatewayRequestSource
+
+from .adapters.agent import (AgentDirectory, ClaudeCli, LocalAnswerer, LocalRepairAgent, LocalRequestChecker,
+                             LocalTodoAgent)
 from .adapters.briefs import FileBriefWriter
 from .adapters.carrier import SshCarrier, SshRemoteAdw
 from .adapters.catalog import JsonMachineCatalog
@@ -20,13 +23,14 @@ from .adapters.mailer import ChainMailer, GmailConnectorMailer, NoConnectorMaile
 from .adapters.probes import CommandProbe, HttpProbe, ProbeRegistry, TcpProbe, UnitProbe
 from .adapters.runtime import child_env
 from .adapters.self_probes import AdwLogProbe, DiskProbe, HeartbeatProbe, HeldMailProbe, TodoAgeProbe
-from .adapters.stores import (DetachedNudge, DetachedWaker, FileIncidentStore, FileOutbox, FileRunLog, FileWatchState,
-                              FlockLock, SystemClock)
+from .adapters.stores import (DetachedNudge, DetachedWaker, FileFollowUpLedger, FileIncidentStore, FileOutbox,
+                              FileRunLog, FileWatchState, FlockLock, SystemClock)
 from .adapters.toast import PowerShellToast
 from .adapters.usage_limit import ClaudeUsageLimit, CodexUsageLimit
 from .operations.alerting import AllMachinesAlerter
 from .operations.courier import Courier
 from .operations.escalate import Escalation
+from .operations.followup import IdleFollowUp
 from .operations.handlers import AlertHandler, AskHandler, HelpHandler, MailHandler
 from .operations.mailbox import Mailboxes
 from .operations.receive import Receiver
@@ -95,5 +99,12 @@ class Kit:
                            self.outbox, flush_mail, work_todos, self.boxes, self.log)
         self.escalation = Escalation(self.catalog, self.probe, self.incidents, self.agents, self.alerter, self.mailer,
                                      self.state, self.lock, self.clock, self.log)
+        # The Gateway is read with a client token (a client sees every request over REST); only SQMC runs this.
+        token = Path(os.environ.get("MACHINE_SUPERVISOR_GATEWAY_TOKEN")
+                     or Path.home() / ".config/agent_bridge/toyota_client_token")
+        self.followup = IdleFollowUp(
+            GatewayRequestSource("https://bridge.americansjewelry.com/api/agent-bridge/v1", token),
+            LocalRequestChecker(cli, briefs, machine, policy), FileFollowUpLedger(root / "followup.json"),
+            self.mailer, self.lock, self.clock, self.log)
         self.mailboxes = Mailboxes(self.catalog, self.boxes, self.remote, self.probe, self.state, self.lock,
                                    self.outbox, self.clock)

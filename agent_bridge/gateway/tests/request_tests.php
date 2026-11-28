@@ -551,3 +551,21 @@ test('request: a refused deliverable says what to correct and to resend it once,
     $a2 = requestAlert($w2, 'request_blocked', $req2['request_id']);
     ok($a2 !== null && strpos($a2['recommended_action'], 'Tell EG exactly') !== false, $a2['recommended_action'] ?? '');
 });
+
+test('request 2026-11-28: work that finished with nothing following is idle, never running, and names the next action', function () {
+    $policy = new RequestPolicy();
+    $req    = ['id' => 'rq_x', 'title' => 't', 'client_label' => 'oauth: ChatGPT', 'state' => 'open', 'phase' => 'running',
+               'blocked_on' => null, 'blocked_owner' => null, 'progress_note' => 'a repair was claimed', 'deliverables' => '[]',
+               'last_progress_at' => 1000];
+    $done   = ['id' => 't_1', 'agent' => 'codex-writer', 'operation' => 'implement', 'state' => 'succeeded', 'attempts' => 1,
+               'max_attempts' => 3, 'prompt' => 'x', 'created_at' => 1000, 'last_event_at' => 1000];
+    $a = $policy->assess($req, [$done], null, 1400);
+    eq('idle', $a['phase']);
+    ok(strpos($a['next_action'], 'Nothing is executing') === 0, $a['next_action']);
+    ok(strpos($a['next_action'], 'can never close by itself') !== false, 'says why it will not finish alone');
+    $alert = $a['candidates']['request_stalled:rq_x'];
+    eq($a['next_action'], $alert['recommended_action'], 'the alert and the view say the same next step');
+    ok(strpos($alert['problem'], 'stage: idle') !== false, $alert['problem']);
+    eq('running', $policy->assess($req, [['state' => 'running'] + $done], null, 1010)['phase']);
+});
+

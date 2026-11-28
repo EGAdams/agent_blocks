@@ -1,0 +1,68 @@
+"""Concrete probe, Gateway reader and report writer. Every one of them only reads, except the report file."""
+from __future__ import annotations
+
+import json
+import socket
+import subprocess
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .models import MachineFacts, RequestFinding
+
+
+class SshMachineProbe:
+    """Pipes probe.py into the machine's python3; this machine is probed without SSH."""
+
+    def __init__( self, machines: list[ dict ], script: Path, timeout: int = 90 ):
+        self._machines = { m[ "name" ]: m for m in machines }
+        self._script = script
+        self._timeout = timeout
+
+    def look( self, machine: str ) -> MachineFacts:
+        entry = self._machines[ machine ]
+        if entry[ "hostname" ].lower() == socket.gethostname().lower():
+            argv = [ "python3", "-" ]
+        else:
+            ssh = entry[ "ssh" ]
+            argv = [ "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-p", str( ssh[ "port" ]),
+                     f"{ ssh[ 'user' ] }@{ ssh[ 'host' ] }", "python3", "-" ]
+        try:
+            done = subprocess.run( argv, input = self._script.read_text(), capture_output = True,
+                                   text = True, timeout = self._timeout )
+            if done.returncode:
+                return MachineFacts( machine = machine, reachable = False, error = done.stderr.strip()[ -300: ])
+            return MachineFacts( machine = machine, reachable = True,
+                                 facts = json.loads( done.stdout.strip().splitlines()[ -1 ]))
+        except ( subprocess.TimeoutExpired, ValueError, IndexError ) as error:
+            return MachineFacts( machine = machine, reachable = False, error = type( error ).__name__ )
+
+
+class GatewayRequestSource:
+    """GET only. A client token sees every request on the REST route; the token stays on this machine."""
+
+    def __init__( self, base_url: str, token_file: Path ):
+        self._base_url = base_url.rstrip( "/" )
+        self._token_file = token_file
+
+    def _get( self, path: str ) -> dict:
+        request = urllib.request.Request( self._base_url + path, headers = {
+            "Authorization": "Bearer " + self._token_file.read_text().strip(),
+            "Accept": "application/json", "User-Agent": "supervisor-audit/1" })
+        with urllib.request.urlopen( request, timeout = 30 ) as response:
+            return json.load( response )
+
+    def open_requests( self ) -> list[ dict ]:
+        return [ self._get( "/requests/" + r[ "request_id" ]) for r in self._get( "/requests" )[ "requests" ]]
+
+
+class JsonReportWriter:
+    def __init__( self, folder: Path ):
+        self._folder = folder
+
+    def write( self, machines: list[ MachineFacts ], requests: list[ RequestFinding ]) -> str:
+        self._folder.mkdir( parents = True, exist_ok = True )
+        path = self._folder / f"{ datetime.now( timezone.utc ):%Y%m%dT%H%M%SZ}.json"
+        path.write_text( json.dumps( { "machines": [ m.model_dump() for m in machines ],
+                                       "requests": [ r.model_dump() for r in requests ] }, indent = 1 ))
+        return str( path )
