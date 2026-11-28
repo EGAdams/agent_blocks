@@ -30,15 +30,14 @@ queued and mail held. Any other operation, field or machine name is refused. If 
   `920cb130`): `succeeded`, "DAD: 6/6 checks passing", 0 tokens.
 - **Not verified:** a real reboot. Boot start rests on the unit being enabled with linger on.
 
-## Codex (added 2026-11-28, NOT WORKING YET)
+## Codex
 
-Agents `dad-codex` (inspect, explain; reads that computer's `~/agent_blocks`) and `dad-codex-writer` (implement;
-writes `~/bridge_workspaces/dad_sandbox` only), commit cdc15d3, gateway backup `pre_dad_codex_20261128_091044`.
+One agent, `dad-codex`: operation `implement` (workspace_write), free-text prompt. **It has no sandbox and no jail**
+(EG's decision, 2026-11-28): it can do whatever the user account on Dad's computer can, including the network, SSH keys
+and the worker token. It has no sudo, because that needs a password. It starts in `~/agent_blocks` and signs in from `~/.codex-bridge`.
 
-Tasks reach Codex, but it cannot run any command: Ubuntu's `bwrap-userns-restrict` AppArmor profile denies the inner
-sandbox its namespace. Read `t_6556c9bd1a487f7ad93236e6` came back `succeeded` having checked nothing; write
-`t_395acf07cfef8019ddd69966` failed. Legacy Landlock does not help (Codex 0.172 still requires bubblewrap).
-`agent_bridge/allow_codex_sandbox.sh` (sudo, `apply`/`undo`) is the proposed fix, **untested** and EG's decision.
+What still applies: only the authenticated Bridge senders may submit (`protected_agents`), only Dad's computer's
+worker token is offered the task (`worker_pins`), and an answer carrying a login value is withheld.
 
 ## Switching it off, and rollback
 

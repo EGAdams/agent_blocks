@@ -164,10 +164,9 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
         """Codex CLI, read-only sandbox fixed in the executor; the card picks where, how long, and the jail."""
         s    = card.settings
         home = codex_home( s.get( "codex_home" ))
-        binary, program = codex_program( str( s.get( "binary", "codex" )))
-        return CodexCliExecutor( Path( str( s.get( "workdir", WORKSPACE ))), binary=binary,
+        return CodexCliExecutor( Path( str( s.get( "workdir", WORKSPACE ))), binary=str( s.get( "binary", "codex" )),
                                  timeout_seconds=float( s.get( "timeout_seconds", 900.0 )),
-                                 model=s.get( "model" ), jail=codex_jail( s.get( "jail" ), home, program=program ),
+                                 model=s.get( "model" ), jail=codex_jail( s.get( "jail" ), home ),
                                  secret_files=[ home / "auth.json" ], progress=progress_sink( events, card.name ),
                                  read_roots=[ Path( str( r )) for r in s.get( "read_roots", [])])
 
@@ -179,15 +178,24 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
         """
         s    = card.settings
         home = codex_home( s.get( "codex_home" ))
-        binary, program = codex_program( str( s.get( "binary", "codex" )))
-        jail = codex_jail( s.get( "jail" ), home, root_writable=True, program=program )
+        jail = codex_jail( s.get( "jail" ), home, root_writable=True )
         if jail is None:
             raise ValueError( f"{ card.name }: a write-enabled codex card must name a jail" )
-        return CodexCliExecutor( Path( str( s[ "workdir" ])), binary=binary,
+        return CodexCliExecutor( Path( str( s[ "workdir" ])), binary=str( s.get( "binary", "codex" )),
                                  timeout_seconds=float( s.get( "timeout_seconds", 900.0 )),
                                  model=s.get( "model" ), jail=jail, secret_files=[ home / "auth.json" ],
                                  sandbox="workspace-write", progress=progress_sink( events, card.name ),
                                  write_roots=[ Path( str( r )) for r in s.get( "write_roots", [])])
+
+    def codex_cli_full( card: AgentCard ) -> ITaskExecutor:
+        """Codex with no sandbox and no jail: it can do whatever this user account can (EG's choice for the agent
+        on Dad's computer, 2026-11-28). Who may send it work is still decided by the card and the gateway."""
+        s    = card.settings
+        home = codex_home( s.get( "codex_home" ))
+        return CodexCliExecutor( Path( str( s[ "workdir" ])), binary=str( s.get( "binary", "codex" )),
+                                 timeout_seconds=float( s.get( "timeout_seconds", 900.0 )), model=s.get( "model" ),
+                                 secret_files=[ home / "auth.json" ], sandbox="danger-full-access",
+                                 env={ "CODEX_HOME": str( home )}, progress=progress_sink( events, card.name ))
 
     def codex_home( value: object ) -> Path:
         """The bridge's own CODEX_HOME: its own login, none of EG's Codex history."""
@@ -196,23 +204,13 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
             raise ValueError( "the codex card must not use ~/.codex; it holds EG's own Codex history" )
         return home
 
-    def codex_program( binary: str ) -> tuple[ str, Path | None ]:
-        """( what to run, a directory the jail must also show ). A standalone Codex install lives under the home
-        directory, which the jail hides (`~/.codex/packages/standalone/releases/<version>/bin/codex`, reached by a
-        link in ~/.local/bin). Only that one release directory is shown, read-only -- never ~/.codex around it."""
-        real = Path( binary ).resolve()
-        if Path( binary ).is_absolute() and real.is_file() and real.parent.name == "bin" and real.parents[ 2 ].name == "releases":
-            return str( real ), real.parents[ 1 ]
-        return binary, None
-
-    def codex_jail( name: object, home: Path, root_writable: bool = False, program: Path | None = None ) -> BwrapJail | None:
+    def codex_jail( name: object, home: Path, root_writable: bool = False ) -> BwrapJail | None:
         if name is None:
             return None
         if name != "bwrap":
             raise ValueError( f"unknown jail { name !r} on the codex card; the only one is 'bwrap'" )
         return BwrapJail( WorkspacePrivatePaths(), state_dirs=[ home ], env={ "CODEX_HOME": str( home )},
-                          required=[ home / "auth.json" ], root_writable=root_writable,
-                          file_binds=[( program, program )] if program else None )
+                          required=[ home / "auth.json" ], root_writable=root_writable )
 
     def claude_cli( card: AgentCard ) -> ITaskExecutor:
         """Claude Code CLI on EG's existing subscription login, jailed like Codex.
@@ -228,7 +226,7 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
         # What the jail sees of the login: a copy without the refresh token, remade before every run.
         jail_login = Path( str( s.get( "jail_login_file", Path.home() / ".cache" / "claude_bridge" / f"{ card.name }.credentials.json" ))).expanduser()
         shell   = bool( s.get( "shell", False ))
-        common  = dict( binary=binary, model=str( s.get( "model", "sonnet" )), jail_login=jail_login,
+        common  = dict( binary=str( s.get( "binary", "codex" )), model=str( s.get( "model", "sonnet" )), jail_login=jail_login,
                         timeout_seconds=float( s.get( "timeout_seconds", 900.0 )),
                         max_turns=int( s.get( "max_turns", 40 )), secret_files=[ login ],
                         login=ClaudeLoginLifetime( login, refresh_command( binary )),
@@ -291,7 +289,7 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
         node_bin = str( Path( binary ).parent )
         lifetime = PiLoginLifetime( login, provider, pi_refresh_command( binary, model ),
                                     env={ **os.environ, "PATH": f"{ node_bin }:{ os.environ.get( 'PATH', '' ) }" })
-        common   = dict( binary=binary, model=model, jail_login=jail_login, login=lifetime, secret_files=[ login ],
+        common   = dict( binary=str( s.get( "binary", "codex" )), model=model, jail_login=jail_login, login=lifetime, secret_files=[ login ],
                          timeout_seconds=float( s.get( "timeout_seconds", 900.0 )), progress=progress_sink( events, card.name ))
 
         def jail( writes: bool ) -> BwrapJail:
@@ -341,7 +339,7 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
         "claude_cli":  claude_cli,
         "codex_cli":   codex_cli,
         "pi_coding_agent": pi_coding_agent,
-        "codex_cli_write": codex_cli_write,
+        "codex_cli_write": codex_cli_write, "codex_cli_full": codex_cli_full,
         "adw":         adw,
         "sidecar":     sidecar,
         "mechanic":    mechanic,

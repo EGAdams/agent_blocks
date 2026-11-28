@@ -5,7 +5,8 @@ stdin, never on the command line, so nothing in it can become an argument.
 The sandbox is chosen when the executor is built -- `read-only` for the
 `codex_cli` runtime, `workspace-write` only for `codex_cli_write` -- and no
 envelope field can change it; `--dangerously-bypass-approvals-and-sandbox`
-is never passed. A workspace-write executor jails codex to the one workspace
+is never passed. The one unconfined case is the `codex_cli_full` runtime
+(`--sandbox danger-full-access`, no jail), which only a card can choose. A workspace-write executor jails codex to the one workspace
 it was asked to work in (not the card's whole workdir), so the writable area
 is exactly that directory. The answer is the file codex writes with `-o` (its last
 message), not its progress chatter on stdout.
@@ -57,7 +58,14 @@ from ..ports import ICommandJail
 
 JWT     = re.compile( r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\." )
 WITHHELD = "codex's answer was withheld: it contained login credentials"
-SANDBOXES = ( "read-only", "workspace-write" )
+SANDBOXES = ( "read-only", "workspace-write", "danger-full-access" )
+
+# Said to codex when it runs unconfined: no limits to explain, only how to report what happened.
+FULL_RULES = """You are working on this computer for EG, through the Bridge, with this user account's full access.
+Finish with a short summary of what you did and any checks you ran.
+""" + OUTCOME_RULE + """
+Task:
+"""
 
 # Said to codex on every write task. The sandbox and jail enforce the boundary;
 # this only keeps codex from wasting the task trying to cross it.
@@ -112,16 +120,20 @@ class CodexCliExecutor:
                   grace_seconds: float = 10.0, model: str | None = None,
                   jail: ICommandJail | None = None, secret_files: list[ Path ] | None = None,
                   sandbox: str = "read-only", read_roots: list[ Path ] | None = None,
-                  write_roots: list[ Path ] | None = None, progress: Progress | None = None ) -> None:
+                  write_roots: list[ Path ] | None = None, progress: Progress | None = None,
+                  env: dict[ str, str ] | None = None ) -> None:
         if sandbox not in SANDBOXES:
             raise ValueError( f"unknown codex sandbox { sandbox!r}" )
         if read_roots and sandbox != "read-only":
             raise ValueError( "read_roots are for read-only codex only; a writer names write_roots" )
         if write_roots and sandbox == "read-only":
             raise ValueError( "write_roots are for a write-enabled codex only" )
-        if sandbox != "read-only" and jail is None:
+        if sandbox == "danger-full-access" and jail is not None:
+            raise ValueError( "full access is unconfined; a jailed card uses read-only or workspace-write" )
+        if sandbox == "workspace-write" and jail is None:
             raise ValueError( "a write-enabled codex executor needs a jail; it never runs unconfined" )
         self._sandbox = sandbox
+        self._env     = dict( env or {})
         if model is not None and not re.fullmatch( r"[A-Za-z0-9._-]{1,64}", model ):
             raise ValueError( "codex model must be a plain model name" )
         self._model   = model
@@ -172,7 +184,8 @@ class CodexCliExecutor:
             try:
                 process = subprocess.Popen( command, stdin=subprocess.PIPE,
                                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                            cwd=str( workdir ), start_new_session=True )
+                                            cwd=str( workdir ), start_new_session=True,
+                                            env={ **os.environ, **self._env } if self._env else None )
             except OSError as error:
                 return TaskResult( ok=False, text=f"could not start codex: { error }", performer=self.performer )
             self._emit( envelope, "started", f"codex started ({ self._sandbox }) in { workdir.name }, pid={ process.pid }" )
@@ -273,7 +286,8 @@ class CodexCliExecutor:
         return "".join( errors ), failure, expired.is_set()
 
     def _prompt( self, envelope: Envelope ) -> str:
-        return envelope.text if self._sandbox == "read-only" else WRITE_RULES + envelope.text
+        rules = { "read-only": "", "workspace-write": WRITE_RULES, "danger-full-access": FULL_RULES }[ self._sandbox ]
+        return rules + envelope.text
 
     def _leaks( self, text: str ) -> bool:
         if not text:

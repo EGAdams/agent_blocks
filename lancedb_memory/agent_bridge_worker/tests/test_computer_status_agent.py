@@ -52,7 +52,7 @@ def run( prompt: str, operation: str = "inspect" ):
 
 
 def test_dad_is_in_machines_json_and_no_other_lane_serves_the_agent():
-    assert ( DAD.alias, DAD.agent, DAD.post_office_agents ) == ( "DAD", "dad-computer", ( "dad-codex", "dad-codex-writer" ))
+    assert ( DAD.alias, DAD.agent, DAD.post_office_agents ) == ( "DAD", "dad-computer", ( "dad-codex", ))
     assert "dad-computer" in Machine.lane_agents( MACHINES )
 
 
