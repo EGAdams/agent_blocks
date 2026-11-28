@@ -23,11 +23,16 @@ except the one read named below. Report each result, including any refusal, word
       It shows AGENTS.md present and equal to HEAD; AppArmor enabled and active (the profile list needs root);
       lancedb, pyarrow and claude_agent_sdk missing from lancedb_memory/.venv. Do not call dependencies complete.
 
-3. rq_c59a849c59e89020990b67e1 (supervisor logs in the Object Debugger). Do NOT close it yet. The "overlapping edits"
-   blocker is stale (letta-code a1dfe4b7 is live). Checked in a browser 2026-11-28: the Object Debugger (ADW Parent)
-   shows a Supervisors panel for SQMC, BATI and R46. Dad's computer is not one of its machine choices, and supervisor
-   tool calls appear on the Terminal tab, not in that panel. Deliverable d1 was credited from a task that reported
-   Blocked; record that. d2 (the deploy task) has not been submitted: submit it only when EG says to.
+3. rq_c59a849c59e89020990b67e1 (supervisor logs in the Object Debugger). The "overlapping edits" blocker is stale
+   (letta-code a1dfe4b7 is live). Browser-verified on SQMC 2026-11-28 about 13:49 EST: the Object Debugger (ADW Parent)
+   Supervisors panel offers This machine, SQMC, BATI, R46 and Dad's computer; selecting Dad's computer showed 162 of
+   its own supervisor records and none from other machines. Agent tool calls appear on the Terminal tab, not in that
+   panel. Deliverable d1 was credited from a task that reported Blocked; record that.
+   For d2, submit ONE deploy task with this request id (agent deploy, operation implement):
+   {"deploy":"deploy","project":"dashboard","reason":"rq_c59a849c supervisor panel with Dad's computer"}
+   Note: it releases the dashboard's working tree as it is, including other sessions' uncommitted edits, which are
+   already being served. If it succeeds, record the result and request_close as completed; if it fails, report the
+   error word for word and leave the request open. Do not submit it twice.
 
 4. rq_8cc16be063ac15f4483a7014 (stalled print follow-through). Nothing from today covers it. Its repair task
    t_a3414e65f079e6f0e0fb11c8 failed BLOCKED. Leave it open and record that.
