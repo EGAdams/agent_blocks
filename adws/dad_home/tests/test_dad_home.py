@@ -121,3 +121,17 @@ class Web(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AllowedHostsTest(unittest.TestCase):
+    """After a reboot the service starts before Tailscale is up. It must still learn its own name later."""
+
+    def test_a_name_not_known_at_start_is_learned_on_a_later_request(self):
+        from dad_home.service import AllowedHosts
+        answers = ["", "", "dads.example.ts.net"]
+        hosts = AllowedHosts(lambda: answers.pop(0) if answers else "dads.example.ts.net")
+        self.assertIn("127.0.0.1", hosts)
+        self.assertNotIn("dads.example.ts.net", hosts)       # Tailscale still down
+        self.assertIn("dads.example.ts.net", hosts)
+        self.assertNotIn("evil.example.com", hosts)
+        self.assertNotIn("", hosts)

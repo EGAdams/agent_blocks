@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections.abc import Callable, Container
 
 from .web.server import serve
 
@@ -16,5 +17,20 @@ def tailnet_name() -> str:
         return ""
 
 
+class AllowedHosts(Container):
+    """The Host names this app answers to. After a reboot the service starts before Tailscale is up, so a name not
+    known yet is asked for again when a request arrives (2026-11-28: the page answered 421 after a restart)."""
+
+    def __init__(self, name: Callable[[], str]) -> None:
+        self._lookup, self._name = name, name()
+
+    def __contains__(self, host: object) -> bool:
+        if host in ("127.0.0.1", "localhost"):
+            return True
+        if not self._name:
+            self._name = self._lookup()
+        return bool(self._name) and host == self._name
+
+
 if __name__ == "__main__":
-    serve({"127.0.0.1", "localhost", tailnet_name()} - {""})
+    serve(AllowedHosts(tailnet_name))

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Container
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -54,7 +55,7 @@ def reply(body: object, status: int = 200) -> Reply:
 
 
 class App:
-    def __init__(self, kit: Kit, adws: IOperationRunner, hosts: set[str], inspector: str = "http://127.0.0.1:8790",
+    def __init__(self, kit: Kit, adws: IOperationRunner, hosts: Container[str], inspector: str = "http://127.0.0.1:8790",
                  feed: str = "http://127.0.0.1:8765") -> None:
         self._kit, self._adws, self._hosts, self._inspector, self._feed = kit, adws, hosts, inspector, feed
 
@@ -171,7 +172,7 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-def serve(hosts: set[str]) -> None:
+def serve(hosts: Container[str]) -> None:
     kit = build()
     app = App(kit, AdwSubprocessRunner(), hosts)
     ThreadingHTTPServer(("127.0.0.1", kit.settings.port), make_handler(app)).serve_forever()
