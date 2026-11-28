@@ -109,8 +109,8 @@ class LocalRequestChecker:
         self._cli, self._briefs, self._machine, self._policy = cli, briefs, machine, policy
 
     def check(self, view: dict, quiet_hours: float) -> AgentReport:
-        said = self._cli.ask(self._briefs.followup(view, quiet_hours), self._briefs.rules(), self._policy.ask_timeout,
-                             look_only=True, no_talk=True)
+        said = self._cli.ask(self._briefs.followup(view, quiet_hours), self._briefs.rules(),
+                             self._policy.followup_timeout, look_only=True, no_talk=True)
         return to_report(self._machine.name, "followup", *said)
 
 

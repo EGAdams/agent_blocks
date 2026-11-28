@@ -64,6 +64,7 @@ class Policy(BaseModel):
     agent_timeout: int = 900            # one repair attempt
     ask_timeout: int = 300              # one answer to a peer's question
     mail_timeout: int = 180
+    followup_timeout: int = 600         # one look at one idle request
     cooldown_minutes: int = 360         # after an unresolved incident, before the ladder runs again
     settle_seconds: int = 10            # between an agent finishing and the recheck
     recheck_tries: int = 3
