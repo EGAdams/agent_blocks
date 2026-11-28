@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from ..models import TraceObject
@@ -40,7 +41,7 @@ class SssfReader:
         if not self.path.exists():
             return "absent"
         try:
-            with self._connect() as conn:
+            with closing( self._connect()) as conn:       # `with conn` alone never closes it
                 conn.execute( "SELECT 1 FROM sessions LIMIT 1" ).fetchall()
         except sqlite3.Error as exc:
             return f"unreadable: { type( exc ).__name__ }"
@@ -94,7 +95,7 @@ class SssfReader:
         if not self.path.exists():
             return []
         try:
-            with self._connect() as conn:
+            with closing( self._connect()) as conn:       # `with conn` alone never closes it
                 return conn.execute( sql, args ).fetchall()
         except sqlite3.Error:
             return []
