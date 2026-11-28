@@ -28,7 +28,8 @@ queued and mail held. Any other operation, field or machine name is refused. If 
 
 - Task `t_b13451c027711dd30e896dc9` was submitted through MCP and run by that computer's worker (adw `ddaad937`, status adw
   `920cb130`): `succeeded`, "DAD: 6/6 checks passing", 0 tokens.
-- **Not verified:** a real reboot. Boot start rests on the unit being enabled with linger on.
+- **Reboot, 2026-11-28 18:20Z:** the worker started with the boot, before any login at the screen, and answered
+  `t_2159f0e74ee704e89d3538ac` (6/6 checks). `dad-codex` was not retested after the reboot.
 
 ## Codex
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import shutil
+import urllib.request
 import sys
 import tempfile
 from pathlib import Path
@@ -366,6 +367,76 @@ def test_the_confirmed_model_reaches_the_bridge_outcome() -> None:
         assert details[ "error_source" ] == "model_mismatch"
     finally:
         h.close()
+
+
+# -- a result the gateway never answered ----------------------------------------
+
+class DroppingGateway( FakeGateway ):
+    """complete() raises each listed error in turn, then answers."""
+
+    def __init__( self, *errors: GatewayError, **kw ) -> None:
+        super().__init__( **kw )
+        self.errors = list( errors )
+        self.sends  = 0
+
+    def complete( self, *args, **kw ) -> str:
+        self.sends += 1
+        if self.errors:
+            raise self.errors.pop( 0 )
+        return super().complete( *args, **kw )
+
+
+def _unreachable() -> GatewayError:
+    return GatewayError( 0, "unreachable", "[Errno 101] Network is unreachable" )
+
+
+def test_a_network_drop_while_publishing_resends_the_result_and_not_the_work() -> None:
+    gateway = DroppingGateway( _unreachable(), GatewayError( 503, "http_error", "busy" ))
+    h, report = with_harness( gateway )
+    assert report.state == "succeeded" and gateway.sends == 3
+    assert len( h.codex.seen ) == 1
+
+
+def test_a_409_after_a_lost_answer_says_the_result_may_have_arrived() -> None:
+    gateway = DroppingGateway( _unreachable(), GatewayError( 409, "lease_invalid", "lease expired" ))
+    _, report = with_harness( gateway )
+    assert gateway.sends == 2 and "may have arrived" in report.summary
+
+
+def test_publishing_gives_up_after_the_lease_time() -> None:
+    gateway = DroppingGateway( *[ _unreachable() for _ in range( 100 )])
+    try:
+        with_harness( gateway )
+    except GatewayError as exc:
+        assert exc.status == 0
+    else:
+        raise AssertionError( "a result that never got through must not be reported as sent" )
+    assert 2 < gateway.sends <= 14      # 60 s lease, one send every 5 s
+
+
+def test_a_refusal_other_than_409_is_not_resent() -> None:
+    gateway = DroppingGateway( GatewayError( 400, "bad_request", "no" ))
+    try:
+        with_harness( gateway )
+    except GatewayError:
+        pass
+    assert gateway.sends == 1
+
+
+def test_a_reset_while_reading_the_answer_is_unreachable() -> None:
+    def reset( *args, **kw ):
+        raise ConnectionResetError( 104, "Connection reset by peer" )
+
+    original = urllib.request.urlopen
+    urllib.request.urlopen = reset
+    try:
+        HttpTaskGateway( "http://127.0.0.1:1", "x" ).next()
+    except GatewayError as exc:
+        assert exc.status == 0 and exc.code == "unreachable"
+    else:
+        raise AssertionError( "expected GatewayError" )
+    finally:
+        urllib.request.urlopen = original
 
 
 if __name__ == "__main__":

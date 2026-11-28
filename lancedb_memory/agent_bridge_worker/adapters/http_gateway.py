@@ -6,6 +6,7 @@ or an exception. The lease token travels in request bodies for the same reason.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -180,3 +181,5 @@ class HttpTaskGateway:
             raise GatewayError( exc.code, code, message ) from None
         except urllib.error.URLError as exc:
             raise GatewayError( 0, "unreachable", str( exc.reason )) from None
+        except ( OSError, http.client.HTTPException ) as exc:       # a reset or timeout while reading the answer
+            raise GatewayError( 0, "unreachable", str( exc ) or type( exc ).__name__ ) from None

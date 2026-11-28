@@ -25,6 +25,7 @@ from .ports import (GatewayError, IAgentAdapter, IClock, IExecutionPolicy, ITask
                     ITaskGatewayClient, IWorkspaceResolver, IWriteSession, Signal, WriteBlocked)
 
 MAX_EVENTS = 25
+PUBLISH_RETRY_SECONDS = 5.0     # between sends of a result the gateway never answered
 
 
 def judged_write( outcome: AgentOutcome, details: dict ) -> AgentOutcome:
@@ -192,24 +193,35 @@ class BridgeTaskRun:
             return
         o = self.outcome
         self.report.outcome, self.report.summary = o.kind, o.summary
-        try:
-            if o.kind is OutcomeKind.LEASE_LOST:
-                self.report.summary = "the gateway took the lease back; nothing was published"
-            elif o.kind is OutcomeKind.SUCCEEDED:
-                self.report.state = self._gateway.complete( self.task, True, o.summary or "done", o.body, o.performer,
-                                                            o.details )
-            elif o.details is not None:     # a write task that did not finish: say what it left behind
-                self.report.state = self._gateway.complete( self.task, False, self._unfinished( o ), o.body, o.performer,
-                                                            o.details )
-            elif o.kind is OutcomeKind.FAILED and o.body:
-                self.report.state = self._gateway.complete( self.task, False, o.summary, o.body, o.performer )
-            else:
-                self.report.state = self._gateway.fail( self.task, o.summary or o.kind.value, o.retryable,
-                                                        o.kind is OutcomeKind.CANCELLED )
-        except GatewayError as exc:
-            if exc.status != 409:
-                raise
-            self.report.summary = f"the gateway refused the result ({ exc.code }); the lease had expired"
+        if o.kind is OutcomeKind.LEASE_LOST:
+            self.report.summary = "the gateway took the lease back; nothing was published"
+            return
+        # Only the send is repeated, never the work. An outage that outlasts the lease ends in a 409.
+        deadline = self._clock.monotonic() + self.task.lease_seconds
+        unanswered = False
+        while True:
+            try:
+                self.report.state = self._send_outcome( o )
+                return
+            except GatewayError as exc:
+                if exc.status == 409:
+                    why = ( "an earlier send may have arrived" if unanswered else "the lease had expired" )
+                    self.report.summary = f"the gateway refused the result ({ exc.code }); { why }"
+                    return
+                if not ( exc.status == 0 or exc.status >= 500 ) or self._clock.monotonic() >= deadline:
+                    raise
+            unanswered = True
+            self._clock.sleep( PUBLISH_RETRY_SECONDS )
+            self._heartbeat( force=True )       # keeps the lease while the result is still on its way
+
+    def _send_outcome( self, o: AgentOutcome ) -> str:
+        if o.kind is OutcomeKind.SUCCEEDED:
+            return self._gateway.complete( self.task, True, o.summary or "done", o.body, o.performer, o.details )
+        if o.details is not None:       # a write task that did not finish: say what it left behind
+            return self._gateway.complete( self.task, False, self._unfinished( o ), o.body, o.performer, o.details )
+        if o.kind is OutcomeKind.FAILED and o.body:
+            return self._gateway.complete( self.task, False, o.summary, o.body, o.performer )
+        return self._gateway.fail( self.task, o.summary or o.kind.value, o.retryable, o.kind is OutcomeKind.CANCELLED )
 
     def finalize_task( self ) -> RunReport:
         """FinalizeTask: release the workspace, and the report the ADW prints."""
