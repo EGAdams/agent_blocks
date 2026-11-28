@@ -8,6 +8,10 @@
   6f119ef6).
 - Escalation mail now has its own 1-minute `escalation-mail.timer` (5367af7). Live proof: test request
   rq_ba1ab209 escalated 09:36, mailed 09:37 via SQMC gmail, then cancelled.
+- EG: warn 2 min, escalate 3 min. Gateway deployed (50ac229, 210/210 on host; backup
+  `~/agent_bridge_backups/RequestWatch.php.pre-3min`).
+- Cleanup of 9 old requests: none closed. Only the opening client (ChatGPT) may close them; the close text was
+  given to EG.
   Open: AUDIT-4 and 6 (Codex workspace, BATI sync and tunnel); BATI/DAD not updated.
 
 ---

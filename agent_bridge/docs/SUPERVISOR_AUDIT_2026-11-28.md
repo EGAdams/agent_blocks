@@ -102,3 +102,11 @@ One exception mail to EG sent from SQMC, adw `e61bdf14`.
   headless Chrome on SQMC. No dashboard restart (uncommitted Python edited after server start would have gone live).
 - **Cron every 20 min:** left as is. AlertWatch also refreshes on any client or worker call, so it only matters when
   nothing is calling. WATCH.md corrected.
+
+## Timers and cleanup, same day
+
+- EG chose warn at 2 min, escalate at 3 (was 5 and 10). Gateway deployed (50ac229), 210/210 on the host.
+- Nine old requests checked. None closed: `request_close` is limited to the client that opened it (ChatGPT), and
+  `completed` is refused when any linked task failed. Recommended `cancelled` for rq_2efbd0b9, rq_e7f95a09,
+  rq_76c42445, rq_7f83c61c, rq_b3725e79. Keep rq_b0bf4a33 and rq_b8de73e2. EG to decide rq_1c9f0afc, rq_6cea62af
+  (the freezer scan was never filed under Yard Work).
