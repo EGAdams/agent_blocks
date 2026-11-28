@@ -164,9 +164,10 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
         """Codex CLI, read-only sandbox fixed in the executor; the card picks where, how long, and the jail."""
         s    = card.settings
         home = codex_home( s.get( "codex_home" ))
-        return CodexCliExecutor( Path( str( s.get( "workdir", WORKSPACE ))), binary=str( s.get( "binary", "codex" )),
+        binary, program = codex_program( str( s.get( "binary", "codex" )))
+        return CodexCliExecutor( Path( str( s.get( "workdir", WORKSPACE ))), binary=binary,
                                  timeout_seconds=float( s.get( "timeout_seconds", 900.0 )),
-                                 model=s.get( "model" ), jail=codex_jail( s.get( "jail" ), home ),
+                                 model=s.get( "model" ), jail=codex_jail( s.get( "jail" ), home, program=program ),
                                  secret_files=[ home / "auth.json" ], progress=progress_sink( events, card.name ),
                                  read_roots=[ Path( str( r )) for r in s.get( "read_roots", [])])
 
@@ -178,10 +179,11 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
         """
         s    = card.settings
         home = codex_home( s.get( "codex_home" ))
-        jail = codex_jail( s.get( "jail" ), home, root_writable=True )
+        binary, program = codex_program( str( s.get( "binary", "codex" )))
+        jail = codex_jail( s.get( "jail" ), home, root_writable=True, program=program )
         if jail is None:
             raise ValueError( f"{ card.name }: a write-enabled codex card must name a jail" )
-        return CodexCliExecutor( Path( str( s[ "workdir" ])), binary=str( s.get( "binary", "codex" )),
+        return CodexCliExecutor( Path( str( s[ "workdir" ])), binary=binary,
                                  timeout_seconds=float( s.get( "timeout_seconds", 900.0 )),
                                  model=s.get( "model" ), jail=jail, secret_files=[ home / "auth.json" ],
                                  sandbox="workspace-write", progress=progress_sink( events, card.name ),
@@ -194,13 +196,23 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
             raise ValueError( "the codex card must not use ~/.codex; it holds EG's own Codex history" )
         return home
 
-    def codex_jail( name: object, home: Path, root_writable: bool = False ) -> BwrapJail | None:
+    def codex_program( binary: str ) -> tuple[ str, Path | None ]:
+        """( what to run, a directory the jail must also show ). A standalone Codex install lives under the home
+        directory, which the jail hides (`~/.codex/packages/standalone/releases/<version>/bin/codex`, reached by a
+        link in ~/.local/bin). Only that one release directory is shown, read-only -- never ~/.codex around it."""
+        real = Path( binary ).resolve()
+        if Path( binary ).is_absolute() and real.is_file() and real.parent.name == "bin" and real.parents[ 2 ].name == "releases":
+            return str( real ), real.parents[ 1 ]
+        return binary, None
+
+    def codex_jail( name: object, home: Path, root_writable: bool = False, program: Path | None = None ) -> BwrapJail | None:
         if name is None:
             return None
         if name != "bwrap":
             raise ValueError( f"unknown jail { name !r} on the codex card; the only one is 'bwrap'" )
         return BwrapJail( WorkspacePrivatePaths(), state_dirs=[ home ], env={ "CODEX_HOME": str( home )},
-                          required=[ home / "auth.json" ], root_writable=root_writable )
+                          required=[ home / "auth.json" ], root_writable=root_writable,
+                          file_binds=[( program, program )] if program else None )
 
     def claude_cli( card: AgentCard ) -> ITaskExecutor:
         """Claude Code CLI on EG's existing subscription login, jailed like Codex.
