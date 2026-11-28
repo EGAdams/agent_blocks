@@ -110,3 +110,6 @@ One exception mail to EG sent from SQMC, adw `e61bdf14`.
   `completed` is refused when any linked task failed. Recommended `cancelled` for rq_2efbd0b9, rq_e7f95a09,
   rq_76c42445, rq_7f83c61c, rq_b3725e79. Keep rq_b0bf4a33 and rq_b8de73e2. EG to decide rq_1c9f0afc, rq_6cea62af
   (the freezer scan was never filed under Yard Work).
+- Later: EG says the R46 window problem is fixed. Both Nov 26 seed-bag scans (freezer and window scanners) filed on
+  BATI in `/home/adamsl/file_cabinet/yard_work/` (ADW 3d9d2517, 89b16149; SHA-256 checked on BATI; 6b251ae added
+  `yard_work`). rq_6cea62af can be closed `completed`, rq_1c9f0afc `cancelled`, by ChatGPT.

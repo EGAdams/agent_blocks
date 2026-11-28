@@ -12,6 +12,8 @@
   `~/agent_bridge_backups/RequestWatch.php.pre-3min`).
 - Cleanup of 9 old requests: none closed. Only the opening client (ChatGPT) may close them; the close text was
   given to EG.
+- Freezer + window seed-bag scans filed: BATI `~/file_cabinet/yard_work/` (6b251ae). Untracked
+  `adws/*dad_home*` is another session's; not touched.
   Open: AUDIT-4 and 6 (Codex workspace, BATI sync and tunnel); BATI/DAD not updated.
 
 ---
