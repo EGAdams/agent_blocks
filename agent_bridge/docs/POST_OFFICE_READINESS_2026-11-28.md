@@ -16,6 +16,14 @@ SQMC accepts from Dad's computer only replies to what it sent, and `echo`. A `to
 
 ---
 
+## Update 16:25Z: Codex tool calls are live (test D for Dad's computer)
+Commits 524d7de, d9595c2 (126 tests); Dad's computer updated. Todo `20261128T162330Z_1342c5f6_from_operator`
+(SQMC ADW abe1fdeb, run ADW efdd1d79): headless Chrome on SQMC's dashboard Terminal tab showed the first command at
+16:23:37Z and the second at 16:23:43Z; the run ended 16:23:58Z. Guard probe under `--json` (a direct harness run,
+not a mailbox todo): `git -C /nonexistent_omaps push` was blocked by the hook.
+Limits: a blocked command shows only in Codex's own message, not as a command line. Claude supervisors (SQMC, BATI,
+R46) still show nothing mid-run. This replaces row D and remaining item 3 below.
+
 ## Before the fix (about 16:10Z)
 
 **Not ready.** SQMC -> Dad's computer works. Nothing can bring the reply back by itself, and Dad's computer cannot
