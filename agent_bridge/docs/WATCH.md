@@ -43,13 +43,13 @@ and each raise and escalation is audited as `gateway-watch`.
 The watch is refreshed on any gateway request (rate-limited to
 `refresh_seconds`, 30) and never throws into the request it rides on.
 `bin/watch.php` runs one refresh from the command line. Since 2026-11-10 the
-gateway host's crontab runs it every 5 minutes, so alerts are raised and
+gateway host's crontab runs it every 20 minutes (any client or worker call also refreshes it), so alerts are raised and
 escalated even when no client or worker calls (EG's machine down overnight is
 exactly that case):
 
 ```
 MAILTO=""
-*/5 * * * * /usr/bin/flock -n ~/agent_bridge_data/watch.lock /usr/local/bin/php ~/agent_bridge/gateway/bin/watch.php ~/agent_bridge_data/bridge.php > ~/agent_bridge_data/watch.last 2>&1
+*/20 * * * * /usr/bin/flock -n ~/agent_bridge_data/watch.lock /usr/local/bin/php ~/agent_bridge/gateway/bin/watch.php ~/agent_bridge_data/bridge.php > ~/agent_bridge_data/watch.last 2>&1
 ```
 
 (absolute `/home1/tinman72/...` paths in the real entry). It never mails;

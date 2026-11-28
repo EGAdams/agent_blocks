@@ -90,3 +90,13 @@ One exception mail to EG sent from SQMC, adw `e61bdf14`.
 - Not deployed to BATI or DAD (mail diagnostic only matters there).
 - Idle follow-up covers acceptance test 5 (attention for stuck work). It reports the next step; it does not take it,
   so test 4 is still not met.
+
+## Alert fixes, same day
+
+- **Mail on escalation:** `operations/escalation_mail.py`, run by `request-followup.timer` (now every 10 min) on SQMC.
+  The 23 already escalated were noted without mail. Nothing mails if SQMC is off.
+- **Stays visible after "Got it":** a marker bottom-right on every tab (letta-code `open-requests-chip.js`), counting
+  open requests whose timer is warning or escalated. It cannot be dismissed. Cards behave as before. Verified in
+  headless Chrome on SQMC. No dashboard restart (uncommitted Python edited after server start would have gone live).
+- **Cron every 20 min:** left as is. AlertWatch also refreshes on any client or worker call, so it only matters when
+  nothing is calling. WATCH.md corrected.
