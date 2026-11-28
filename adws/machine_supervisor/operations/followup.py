@@ -18,7 +18,8 @@ MIN_QUIET_HOURS = 0.5
 PER_PASS = 3
 PER_DAY = 12
 ATTEMPTS = 2
-MAIL_HOUR = 8                   # local time: the daily summary goes at the first pass from this hour
+MAIL_HOUR = 8                   # local time: the daily summary goes from this hour, once the checks are in
+MAIL_LATEST = 12                # ...and from this hour whether or not they are
 MAILED_AT_MOST = 12
 
 
@@ -52,7 +53,7 @@ class IdleFollowUp:
             if len(outcome.checked) >= PER_PASS or len(ledger.runs) >= PER_DAY:
                 return
             earlier = ledger.records.get(key)
-            if earlier and (earlier.done or earlier.attempts >= ATTEMPTS):
+            if self._settled(earlier):
                 continue
             ledger.runs.append(now)
             record = FollowUp(request_id=finding.request_id, title=finding.title, checked_at=now,
@@ -69,10 +70,17 @@ class IdleFollowUp:
             if not record.done:
                 return                                               # a usage limit or outage: stop this pass
 
+    @staticmethod
+    def _settled(record: FollowUp | None) -> bool:
+        return record is not None and (record.done or record.attempts >= ATTEMPTS)
+
     def _summarise(self, idle: list, views: list, ledger: FollowUpLedger, outcome: FollowUpOutcome) -> None:
         local: datetime = self._clock.now().astimezone()
         today = local.date().isoformat()
         if not idle or local.hour < MAIL_HOUR or ledger.mailed_on == today:
+            return
+        waiting = any(not self._settled(ledger.records.get(key)) for key, _, _ in idle)
+        if waiting and local.hour < MAIL_LATEST and len(ledger.runs) < PER_DAY:
             return
         blocked = sum(bool(view.get("blocked_on")) for view in views)
         lines = [f"{len(views)} requests are open: {len(idle)} idle (nothing executing), {blocked} blocked.", ""]

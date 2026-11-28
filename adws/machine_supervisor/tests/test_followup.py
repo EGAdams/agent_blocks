@@ -64,3 +64,12 @@ def test_an_agent_that_cannot_answer_stops_the_pass_and_is_tried_only_twice(tmp_
     for _ in range(4):
         run.run()
     assert checker.seen == ["rq_1", "rq_1"]
+
+
+def test_the_morning_mail_waits_until_every_idle_request_has_been_looked_at(tmp_path):
+    run, _, mailer, clock = build(tmp_path, [view(n) for n in range(PER_PASS + 1)])
+    clock.at = clock.at.astimezone().replace(hour=9)
+    run.run()
+    assert mailer.mails == []
+    run.run()
+    assert len(mailer.mails) == 1 and "Not checked yet" not in mailer.mails[0].body
