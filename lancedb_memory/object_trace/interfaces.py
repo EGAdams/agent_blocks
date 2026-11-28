@@ -28,6 +28,7 @@ class ITraceReader( Protocol ):
 
     def objects( self, *, run_id: str | None = None, task_id: str | None = None, kind: str | None = None,
                  state: str | None = None, text: str | None = None, since: float | None = None,
+                 adw_id: str | None = None,
                  limit: int = 100 ) -> list[ TraceObject ]: ...         # newest activity first
 
     def events( self, *, after_seq: int = 0, object_id: str | None = None, run_id: str | None = None,

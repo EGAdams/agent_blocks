@@ -135,3 +135,72 @@ class AllowedHostsTest(unittest.TestCase):
         self.assertIn("dads.example.ts.net", hosts)
         self.assertNotIn("evil.example.com", hosts)
         self.assertNotIn("", hosts)
+
+
+class DebuggerReleaseTest(unittest.TestCase):
+    """Putting a reviewed sequence-diagram build live: refused, installed, or put back."""
+
+    def setUp(self):
+        from dad_home.debugger_release import FILES, DebuggerRelease
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.staged, self.live, self.backups = root / "staged", root / "live", root / "backups"
+        for folder, text in ((self.staged, "new"), (self.live, "old")):
+            folder.mkdir()
+            for name in FILES:
+                (folder / name).write_text(f"{text} {name}")
+        self.ran, self.healthy = [], True
+
+        class Runner:
+            def run(inner, args, timeout):
+                self.ran.append(args)
+                return (1, "tests failed") if self.tests_fail and args[-1].endswith(".py") else (0, "")
+
+        def fetch(url):
+            if not self.healthy:
+                raise OSError("down")
+            if url.endswith("/api/health"):
+                return b'{"ok": true}'
+            return (self.live / url.rsplit("/", 1)[1]).read_bytes()
+
+        self.tests_fail = False
+        self.release = DebuggerRelease(Runner(), self.staged, self.live, self.backups, fetch, wait=lambda s: None)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_steps(self):
+        context = {}
+        for step in self.release.steps():
+            step.act(context)
+        return context
+
+    def texts(self):
+        return sorted(p.read_text().split()[0] for p in self.live.iterdir())
+
+    def test_installs_the_staged_build_and_keeps_the_old_one(self):
+        context = self.run_steps()
+        self.assertEqual(self.texts(), ["new", "new"])
+        self.assertIn("live", context["line"])
+        kept = next(self.backups.iterdir())
+        self.assertTrue((kept / "adw-run-sequence.js").read_text().startswith("old"))
+        self.assertIn(["systemctl", "--user", "restart", "object-inspector.service"], self.ran)
+
+    def test_failing_checks_change_nothing(self):
+        self.tests_fail = True
+        with self.assertRaises(RuntimeError):
+            self.run_steps()
+        self.assertEqual(self.texts(), ["old", "old"])
+
+    def test_a_missing_staged_file_changes_nothing(self):
+        (self.staged / "adw-run-sequence.css").unlink()
+        with self.assertRaises(RuntimeError):
+            self.run_steps()
+        self.assertEqual(self.texts(), ["old", "old"])
+
+    def test_an_unhealthy_service_gets_the_old_build_back(self):
+        self.healthy = False
+        with self.assertRaises(RuntimeError) as failed:
+            self.run_steps()
+        self.assertIn("put back", str(failed.exception))
+        self.assertEqual(self.texts(), ["old", "old"])

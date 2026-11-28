@@ -28,12 +28,18 @@ import hashlib
 import json
 import os
 import mimetypes
+import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
+
+from agent_bridge_worker.redaction import SecretScanner
+from agent_comms.live_output import ENV_SECRET
 
 from .coverage import adw_coverage
 from .adapters.dashboard_sequence_feed import DashboardSequenceFeed
@@ -43,6 +49,7 @@ from .factory import CHECKOUT, SSSF_DB, trace_db_path
 from .inspector import Inspector
 from .interfaces import IAdwSequenceFeed
 from .models import ObjectView
+from .redact import BoundedRedactor
 from .tracer import SystemClock
 
 LED = { "succeeded": "lightgreen", "failed": "#fb6666", "stale": "#c9a0ff", "waiting": "lightblue",
@@ -106,7 +113,7 @@ class InspectionApp:
 
     def handle( self, path: str, query: dict[ str, list[ str ]]) -> tuple[ int, str, bytes ]:
         q = lambda key, default=None: ( query.get( key ) or [ default ])[ 0 ]
-        if path == "/api/adw-sequence":       # the trace store is not involved; the dashboard owns this feed
+        if path == "/api/adw-sequence":
             run = ( q( "run" ) or "" ).strip()
             if not run:
                 return self._json( 400, { "error": "run is required" })
@@ -114,7 +121,7 @@ class InspectionApp:
                 after = None if q( "after" ) in ( None, "" ) else _int( q( "after" ), 0 )
             except ValueError as exc:
                 return self._json( 400, { "error": str( exc )[ :200 ]})
-            return self._json( 200, self.sequence.run( run, after ))
+            return self._json( 200, self._sequence_page( run, after ))
         if path.startswith( "/api/" ) or path.startswith( "/fx/" ):
             try:
                 return self._json( 200, self._api( path, q ))
@@ -125,6 +132,45 @@ class InspectionApp:
             except Exception as exc:              # noqa: BLE001 -- a broken route reports, the service stays up
                 return self._json( 500, { "error": f"{ type( exc ).__name__ }: { str( exc )[ :200 ]}" })
         return self._static( path )
+
+    def _sequence_page( self, run_id: str, after: int | None ) -> dict:
+        page = self.sequence.run( run_id, after )
+        if not page.get( "ok" ):
+            return page
+        scanner, redactor = SecretScanner(), BoundedRedactor()
+
+        def safe_text( text: str, limit: int ) -> str:
+            if scanner.found( text ) or ENV_SECRET.search( text ):
+                return "[detail withheld]"
+            return redactor.text( text, limit )
+
+        for event in page[ "events" ]:
+            # The sequence UI consumes the adapted fields. Raw payloads may contain inputs.
+            event.pop( "payload", None )
+            for key in ( "message", "phase_name" ):
+                if isinstance( text := event.get( key ), str ):
+                    event[ key ] = safe_text( text, len( text ))
+        for run in page[ "runs" ]:
+            if run[ "run_id" ] != run_id:
+                continue
+            try:                    # the failure line is extra: a store that cannot be read never costs the diagram
+                with closing( SqliteTraceStore( self.db, read_only=True )) as store:
+                    tasks = store.objects( adw_id=run_id, kind="bridge.task_run", state="failed", limit=1 )
+                    if not tasks:
+                        continue
+                    task = tasks[ 0 ]
+                    agents = store.objects( adw_id=run_id, task_id=task.task_id, kind="agent.*",
+                                            state="failed", limit=1 ) if task.task_id else []
+            except sqlite3.Error:
+                continue
+            error = ( task.error or {} ).get( "message" ) or ""
+            at = datetime.fromtimestamp( task.last_event_at or task.created_at, timezone.utc )
+            run[ "failure" ] = {
+                "detail": safe_text( str( error ), 500 ),
+                "recorded_at": at.isoformat( timespec="milliseconds" ),
+                "agent": safe_text( agents[ 0 ].kind.removeprefix( "agent." ), 120 ) if agents else "",
+            }
+        return page
 
     def _api( self, path: str, q ) -> object:
         store = SqliteTraceStore( self.db, read_only=True )

@@ -200,8 +200,12 @@ class SqliteTraceStore:
 
     def objects( self, *, run_id: str | None = None, task_id: str | None = None, kind: str | None = None,
                  state: str | None = None, text: str | None = None, since: float | None = None,
+                 adw_id: str | None = None,
                  limit: int = 100 ) -> list[ TraceObject ]:
         where, args = [], []
+        if adw_id:
+            where.append( "o.adw_id = ?" )
+            args.append( adw_id )
         if run_id:
             where.append( f"{ _EFFECTIVE_RUN } = ?" )
             args.append( run_id )

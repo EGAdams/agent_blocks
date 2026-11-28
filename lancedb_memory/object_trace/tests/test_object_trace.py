@@ -514,6 +514,69 @@ def test_adw_sequence_route_asks_the_feed_and_fails_closed() -> None:
     assert seen == [ "http://dash/api/adw-debugger/run?run_id=a+b&after=2" ]
     assert DashboardSequenceFeed( "http://dash", opener=lambda u, timeout: Reply( b"[]" )).run( "r", None )[ "ok" ] is False
 
+def test_adw_sequence_distinguishes_task_failure_from_successful_workflow() -> None:
+    store, path = _store()
+    clock = Clock()
+    tracer = _tracer( store, clock )
+    with trace_scope( adw_id="r1", task_id="t1" ):
+        with tracer.begin( "agent.fixture" ) as agent:
+            agent.fail( "fixture agent failed" )
+        with tracer.begin( "bridge.task_run" ) as task:
+            task.fail( "fixture task produced no changes" )
+    clock.t += 1
+    with trace_scope( adw_id="other-run", task_id="t1" ):
+        with tracer.begin( "bridge.task_run" ) as other:
+            other.fail( "a newer failure on a different run" )
+
+    class Feed:
+        def run( self, run_id: str, after: int | None ) -> dict:
+            return {
+                "ok": True, "cursor": 3,
+                "runs": [{ "run_id": run_id, "status": "success" }],
+                "events": [] if after is not None else [
+                    { "kind": "phase_end", "status": "pass", "payload": { "password": "fixture-password" } },
+                    { "kind": "error", "message": "APP_PASSWORD=fixture-password" },
+                ],
+            }
+
+    app = InspectionApp( path, None, None, build="test", sequence=Feed() )
+    for query in ( { "run": [ "r1" ]}, { "run": [ "r1" ], "after": [ "3" ]} ):
+        status, _, body = app.handle( "/api/adw-sequence", query )
+        assert status == 200 and b"fixture-password" not in body
+        page = json.loads( body )
+        assert page[ "cursor" ] == 3
+        assert page[ "runs" ] == [{
+            "run_id": "r1", "status": "success",
+            "failure": { "detail": "fixture task produced no changes",
+                         "recorded_at": "2027-01-15T08:00:00.000+00:00", "agent": "fixture" },
+        }]
+        if page[ "events" ]:
+            assert page[ "events" ] == [{ "kind": "phase_end", "status": "pass" },
+                                       { "kind": "error", "message": "[detail withheld]" }]
+    _, _, body = app.handle( "/api/adw-sequence", { "run": [ "unrelated" ]})
+    assert "failure" not in json.loads( body )[ "runs" ][ 0 ]
+    store.close()
+
+
+def test_adw_sequence_still_draws_when_the_trace_database_cannot_be_read() -> None:
+    store, path = _store()
+    store.close()
+
+    class Feed:
+        def run( self, run_id: str, after: int | None ) -> dict:
+            return { "ok": True, "cursor": 1, "runs": [{ "run_id": run_id, "status": "success" }],
+                     "events": [{ "kind": "phase_end", "status": "pass", "payload": { "x": 1 }}] }
+
+    app = InspectionApp( path, None, None, build="test", sequence=Feed() )
+    for extra in path.parent.glob( path.name + "-*" ):
+        extra.unlink()
+    path.write_bytes( b"this is not a database" * 200 )
+    status, _, body = app.handle( "/api/adw-sequence", { "run": [ "r1" ]})
+    page = json.loads( body )
+    assert status == 200 and page[ "ok" ] and page[ "events" ] == [{ "kind": "phase_end", "status": "pass" }]
+    assert "failure" not in page[ "runs" ][ 0 ]
+
+
 if __name__ == "__main__":
     failed = 0
     tests = [( n, f ) for n, f in sorted( globals().items()) if n.startswith( "test_" ) and callable( f )]
