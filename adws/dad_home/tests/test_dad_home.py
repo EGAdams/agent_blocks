@@ -204,3 +204,17 @@ class DebuggerReleaseTest(unittest.TestCase):
             self.run_steps()
         self.assertIn("put back", str(failed.exception))
         self.assertEqual(self.texts(), ["old", "old"])
+
+
+class WorkerQueueColourTest(unittest.TestCase):
+    def test_every_queue_state_has_a_green_yellow_or_red_cue(self):
+        import re
+        static = Path(__file__).resolve().parents[1] / "web" / "static"
+        found = re.search(r"const STATE_TONES = (\{[^}]*\});", (static / "app.js").read_text())
+        self.assertIsNotNone(found, "app.js names no STATE_TONES")
+        tones = dict(re.findall(r'"?([a-z][a-z ]*?)"?: "(go|wait|bad)"', found.group(1)))
+        self.assertEqual(set(tones), set(WorkerQueueSource.STATES.values()))
+        self.assertEqual((tones["running"], tones["queued"], tones["failed"]), ("go", "wait", "bad"))
+        css = (static / "app.css").read_text()
+        for tone in ("go", "wait", "bad"):
+            self.assertIn(f'tr[data-tone="{tone}"]', css)

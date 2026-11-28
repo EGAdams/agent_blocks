@@ -20,6 +20,13 @@ input, textarea, select { font: inherit; padding: 6px 8px; border: 1px solid #9c
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; background: #fff; width: 100%; }
 th, td { border: 1px solid #d1d5db; padding: 5px 10px; text-align: left; }
+tr[data-tone="go"] { background: #dcfce7; }
+tr[data-tone="wait"] { background: #fef9c3; }
+tr[data-tone="bad"] { background: #fee2e2; }
+.state { display: inline-block; padding: 1px 12px; border-radius: 999px; font-weight: 700; white-space: nowrap; }
+tr[data-tone="go"] .state { background: #15803d; color: #fff; }
+tr[data-tone="wait"] .state { background: #facc15; color: #111; }
+tr[data-tone="bad"] .state { background: #b91c1c; color: #fff; }
 .gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .gauge { background: #fff; border: 1px solid #d1d5db; border-radius: 8px; padding: 12px; }
 .gauge strong { font-size: 2rem; }

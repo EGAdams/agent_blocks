@@ -34,11 +34,22 @@ function every(ms, task) {
   return () => { stopped = true; clearTimeout(timer); };
 }
 
+// A queue state's colour: green is moving, yellow is waiting, red needs a person. The word stays beside it.
+const STATE_TONES = { running: "go", queued: "wait", "waiting to be sent": "wait", failed: "bad", undelivered: "bad" };
+
+function tableRow(columns, cells) {
+  const at = columns.indexOf("State");
+  const row = el("tr", {}, ...cells.map((c, i) => el("td", {},
+    i === at && STATE_TONES[c] ? el("span", { className: "state", textContent: c }) : c)));
+  if (STATE_TONES[cells[at]]) row.dataset.tone = STATE_TONES[cells[at]];
+  return row;
+}
+
 const table = (data) => el("section", {}, el("h2", { textContent: data.title }),
   data.rows.length
     ? el("div", { className: "table-wrap" }, el("table", {},
         el("tr", {}, ...data.columns.map((c) => el("th", { textContent: c }))),
-        ...data.rows.map((r) => el("tr", {}, ...r.map((c) => el("td", { textContent: c }))))))
+        ...data.rows.map((r) => tableRow(data.columns, r))))
     : el("p", { textContent: data.empty }));
 
 // A page of read-only data: traced when opened or refreshed, then refreshed quietly.
