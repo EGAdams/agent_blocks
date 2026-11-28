@@ -11,7 +11,8 @@
     "banks/bank_of_america", "banks/bank_of_arkansas", "banks/chase", "banks/rocket_mortgage",
     "bills/cell_phone", "bills/electric", "bills/gas", "bills/gym_memberships", "bills/internet",
     "bills/trash", "bills/water_sewer",
-    "insurance/home"
+    "insurance/home",
+    "yard_work"
    ]
   },
   "R46": {
