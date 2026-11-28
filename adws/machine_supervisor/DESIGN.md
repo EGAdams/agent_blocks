@@ -200,3 +200,7 @@ A Bridge request whose last step finished with nothing following used to wait fo
 One request at a time, 12 agent runs a day, 2 per request a day. The network stays open for the model, so services
 on the tailnet that need no token are kept out of reach only by `guards/bash_guard.py` (boxed mode) and the rules:
 that is not a sandbox. Test interpreter in the box: `~/supervisor_venv` (pytest, pydantic).
+
+**Pause it** (EG, 2026-11-28: its "blocked" reports each raised a spoken alert):
+`touch ~/.config/machine_supervisor/continuation_paused` on SQMC; remove the file to resume. Do not stop the timer:
+the `request-continue` check sees that as a failure and a supervisor starts it again.

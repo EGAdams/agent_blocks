@@ -153,3 +153,11 @@ def test_the_box_hides_the_home_folder_and_writes_only_where_allowed(tmp_path):
     assert done.returncode == 0, done.stderr
     assert (folder / "made").exists()
     shutil.rmtree(here)
+
+
+def test_a_paused_pass_claims_nothing_and_starts_no_agent(tmp_path):
+    flag, desk = tmp_path / "paused", Desk()
+    flag.write_text("EG: too many alerts")
+    outcome = Continuation(Source(row("rq_1")), desk, Folders(), None, FileFollowUpLedger(tmp_path / "c.json"),
+                           Lock(), Clock(), Log(), 600, paused=flag.exists).run()
+    assert desk.calls == [] and "paused" in outcome.note

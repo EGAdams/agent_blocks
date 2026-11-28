@@ -139,6 +139,7 @@ class Kit:
             requests, GatewayRequestDesk("https://bridge.americansjewelry.com/api/agent-bridge/v1", desk_token),
             CloneWorkspace(work, [Path(machine.repo), home / "letta-code"], box, machine),
             BoxedContinuationAgent(boxed, briefs, machine, policy.continue_timeout),
-            FileFollowUpLedger(root / "continuation.json"), self.lock, self.clock, self.log, policy.continue_timeout)
+            FileFollowUpLedger(root / "continuation.json"), self.lock, self.clock, self.log, policy.continue_timeout,
+            paused=(home / ".config/machine_supervisor/continuation_paused").exists)
         self.mailboxes = Mailboxes(self.catalog, self.boxes, self.remote, self.probe, self.state, self.lock,
                                    self.outbox, self.clock)

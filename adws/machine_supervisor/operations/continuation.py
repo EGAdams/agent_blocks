@@ -6,6 +6,7 @@ back. Nothing here closes a request, and nothing the agent does leaves its box.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import timedelta
 
 from ..interfaces import (IClock, IContinuationAgent, IFollowUpLedger, IIdleRequests, ILock, IRequestDesk, IRunLog,
@@ -22,11 +23,15 @@ OWNER = "EG"
 
 class Continuation:
     def __init__(self, source: IIdleRequests, desk: IRequestDesk, workspace: IWorkspace, agent: IContinuationAgent,
-                 ledger: IFollowUpLedger, lock: ILock, clock: IClock, log: IRunLog, timeout: int) -> None:
+                 ledger: IFollowUpLedger, lock: ILock, clock: IClock, log: IRunLog, timeout: int,
+                 paused: Callable[[], bool] = lambda: False) -> None:
         self._source, self._desk, self._workspace, self._agent = source, desk, workspace, agent
         self._ledger, self._lock, self._clock, self._log, self._timeout = ledger, lock, clock, log, timeout
+        self._paused = paused
 
     def run(self) -> ContinuationOutcome:
+        if self._paused():                  # each piece of work ends "blocked on EG", which alerts him
+            return ContinuationOutcome(note="paused")
         with self._lock.hold("continuation") as mine:
             if not mine:
                 return ContinuationOutcome(note="another pass is running")
