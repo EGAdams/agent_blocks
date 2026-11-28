@@ -16,6 +16,7 @@ from .adapters.agent import (AgentDirectory, ClaudeCli, LocalAnswerer, LocalRepa
                              LocalTodoAgent)
 from .adapters.briefs import FileBriefWriter
 from .adapters.carrier import SshCarrier, SshRemoteAdw
+from .adapters.collection import (CollectedCarrier, FileOutgoingBox, HeldResults, NoResults, SshCollectionPoint)
 from .adapters.catalog import JsonMachineCatalog
 from .adapters.handoffs import FileHandoffBoxes
 from .adapters.codex_agent import CodexCli
@@ -28,11 +29,12 @@ from .adapters.stores import (DetachedNudge, DetachedWaker, FileEscalationLedger
 from .adapters.toast import PowerShellToast
 from .adapters.usage_limit import ClaudeUsageLimit, CodexUsageLimit
 from .operations.alerting import AllMachinesAlerter
+from .operations.collect import Collector
 from .operations.courier import Courier
 from .operations.escalate import Escalation
 from .operations.escalation_mail import EscalationMail
 from .operations.followup import IdleFollowUp
-from .operations.handlers import AlertHandler, AskHandler, HelpHandler, MailHandler
+from .operations.handlers import AlertHandler, AskHandler, EchoHandler, HelpHandler, MailHandler
 from .operations.mailbox import Mailboxes
 from .operations.receive import Receiver
 from .operations.todo import TodoPoster, TodoWorker
@@ -68,7 +70,9 @@ class Kit:
                       .register("heartbeat", HeartbeatProbe(self.catalog)))
 
         self.remote = SshRemoteAdw(machine)
-        self.courier = Courier(self.catalog, self.boxes, SshCarrier(self.remote), self.clock)
+        self.outgoing = FileOutgoingBox(root / "handoffs")
+        carrier = CollectedCarrier(SshCarrier(self.remote), machine, self.outgoing, self.clock)
+        self.courier = Courier(self.catalog, self.boxes, carrier, self.clock)
 
         briefs = FileBriefWriter(self.catalog, _PACKAGE / "prompts")
         guard = _PACKAGE / "guards" / "bash_guard.py"
@@ -92,12 +96,18 @@ class Kit:
         self.receiver = Receiver(self.catalog, self.boxes, {
             "alert": AlertHandler(self.toast), "help": HelpHandler(local, self.incidents),
             "ask": AskHandler(LocalAnswerer(cli, briefs, policy)), "mail": MailHandler(self.gmail),
+            "echo": EchoHandler(machine.hostname, machine.agent, self.clock),
         }, work_todos, self.clock, self.log)
         self.todo_poster = TodoPoster(self.catalog, self.courier)
         self.todo_worker = TodoWorker(self.catalog, self.boxes, LocalTodoAgent(cli, briefs), self.lock, self.log,
-                                      CodexUsageLimit() if codex else ClaudeUsageLimit(), self.clock)
+                                      CodexUsageLimit() if codex else ClaudeUsageLimit(), self.clock,
+                                      HeldResults(machine, self.outgoing, self.clock) if machine.collected_by
+                                      else NoResults())
+        self.collector = Collector(self.catalog, SshCollectionPoint(self.remote), self.boxes, self.receiver,
+                                   self.lock, self.log)
+        collect = DetachedNudge([machine.python, script("adw_machine_collect.py")], background, env)
         self.watch = Watch(self.catalog, self.probe, self.state, self.incidents, self.lock, self.clock, waker,
-                           self.outbox, flush_mail, work_todos, self.boxes, self.log)
+                           self.outbox, flush_mail, work_todos, self.boxes, self.log, collect)
         self.escalation = Escalation(self.catalog, self.probe, self.incidents, self.agents, self.alerter, self.mailer,
                                      self.state, self.lock, self.clock, self.log)
         # The Gateway is read with a client token (a client sees every request over REST); only SQMC runs this.

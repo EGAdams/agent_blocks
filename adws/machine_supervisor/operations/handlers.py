@@ -1,9 +1,11 @@
 """IHandoffHandler, one class per kind of handoff a peer's supervisor may send. kit.py registers them by name."""
 from __future__ import annotations
 
+import json
+
 from agent_comms.models import Envelope
 
-from ..interfaces import IAnswerer, IIncidentStore, IMailer, IRepairAgent, IToast
+from ..interfaces import IAnswerer, IClock, IIncidentStore, IMailer, IRepairAgent, IToast
 from ..models import Alert, Incident, Mail
 
 
@@ -38,6 +40,18 @@ class AskHandler:
         carried = envelope.context.get("incident")
         incident = Incident.model_validate(carried) if isinstance(carried, dict) else None
         return self._answerer.answer(envelope.sender, envelope.text, incident)
+
+
+class EchoHandler:
+    """Prove a handoff arrived and was answered, with no model: who answered, where, when, in which run."""
+    def __init__(self, hostname: str, agent: str, clock: IClock) -> None:
+        self._hostname, self._agent, self._clock = hostname, agent, clock
+
+    def handle(self, envelope: Envelope) -> str:
+        return json.dumps({"correlation": str(envelope.context.get("correlation") or envelope.id)[:80],
+                           "hostname": self._hostname, "agent": self._agent,
+                           "received_at": self._clock.now().isoformat(),
+                           "adw_id": str(envelope.context.get("received_adw") or "")[:16]})
 
 
 class MailHandler:

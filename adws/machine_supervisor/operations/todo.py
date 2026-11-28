@@ -22,7 +22,8 @@ from agent_comms.models import Envelope, TaskStatus
 
 from ..envelopes import ID_PATTERN
 from ..errors import Undelivered
-from ..interfaces import IClock, IHandoffBoxes, ILock, IMachineCatalog, IMessenger, IRunLog, ITodoAgent, IUsageLimit
+from ..interfaces import (IClock, IHandoffBoxes, ILock, IMachineCatalog, IMessenger, IResultSink, IRunLog, ITodoAgent,
+                          IUsageLimit)
 
 TASK = "todo"
 LOCK = "supervisor"
@@ -60,9 +61,11 @@ class TodoPoster:
 
 class TodoWorker:
     def __init__(self, catalog: IMachineCatalog, boxes: IHandoffBoxes, agent: ITodoAgent, lock: ILock,
-                 log: IRunLog, limit: IUsageLimit, clock: IClock) -> None:
+                 log: IRunLog, limit: IUsageLimit, clock: IClock,
+                 results: IResultSink | None = None) -> None:
         self._catalog, self._boxes, self._agent, self._lock, self._log = catalog, boxes, agent, lock, log
         self._limit, self._clock = limit, clock
+        self._results = results
 
     def work(self, only_id: str | None = None) -> list[str]:
         """One line per todo touched. An empty list means there was nothing to do or the supervisor is busy."""
@@ -104,7 +107,7 @@ class TodoWorker:
             self._boxes.release(left.model_copy(update={"context": {
                 **left.context, RESUMES: resumes + 1, "interrupted_at": self._clock.now().isoformat()}}))
             return f"todo {left.id}: interrupted; back in the queue to resume ({resumes + 1} of {MAX_RESUMES})"
-        self._boxes.settle(left.model_copy(update={
+        self._settle(left.model_copy(update={
             "error": f"the worker stopped before finishing this todo, again after {resumes} resume(s)",
             "performer": self._catalog.me().agent}), ok=False)
         return f"todo {left.id}: failed (the worker stopped before finishing it, again after resuming)"
@@ -121,11 +124,16 @@ class TodoWorker:
                 **claimed.context, NOT_BEFORE: until.isoformat(), DEFERRALS: deferrals + 1}}))
             return (f"todo {claimed.id}: usage limit, back in the queue until {until:%F %H:%M}Z -- {error[:160]}",
                     True)
-        self._boxes.settle(claimed.model_copy(update={
+        self._settle(claimed.model_copy(update={
             "result": report.model_dump_json(indent=2), "error": None if ok else error,
             "performer": self._catalog.me().agent}), ok=ok)
         return f"todo {claimed.id}: {'done' if ok else 'failed'} -- {(report.diagnosis or report.error)[:200]}", \
             until is not None
+
+    def _settle(self, envelope: Envelope, ok: bool) -> None:
+        done = self._boxes.settle(envelope, ok=ok)
+        if self._results is not None:
+            self._results.finished(done)
 
 
 def ready(envelope: Envelope, now: datetime) -> bool:

@@ -123,6 +123,7 @@
     },
     {
       "name": "DAD",
+      "collected_by": "SQMC",
       "hostname": "dadscomputer",
       "ssh": {"host": "100.100.229.107", "port": 22, "user": "adamsl"},
       "always_on": false,

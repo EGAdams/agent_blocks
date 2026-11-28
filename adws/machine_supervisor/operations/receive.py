@@ -15,6 +15,7 @@ from ..interfaces import IClock, IHandoffBoxes, IHandoffHandler, IMachineCatalog
 
 PEER_ONLY = ("alert", "help", "ask", "mail")
 DEFERRED = "todo"
+ECHO = "echo"               # plain code, no model: from a peer or from a machine this one collects
 
 
 class Receiver:
@@ -65,6 +66,9 @@ class Receiver:
         is_peer = peer is not None and peer.name != self._catalog.me().name
         if asked.task_type in PEER_ONLY and asked.task_type in self._handlers:
             return None if is_peer else f"{asked.task_type} is accepted only from another machine's supervisor"
+        if asked.task_type == ECHO and ECHO in self._handlers:
+            collected = any(m.agent == asked.sender for m in self._catalog.collected())
+            return None if is_peer or collected else f"{asked.sender} may not ask this supervisor for an echo"
         if asked.task_type == DEFERRED:
             allowed = is_peer or asked.sender in self._catalog.policy().todo_senders
             return None if allowed else f"{asked.sender} may not give this supervisor a todo"

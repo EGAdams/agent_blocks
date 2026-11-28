@@ -28,7 +28,7 @@ from machine_supervisor.errors import Undelivered                        # noqa:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Send one handoff and wait for the reply.")
     parser.add_argument("--to", required=True)
-    parser.add_argument("--type", required=True, choices=["alert", "help", "ask", "mail", "todo"])
+    parser.add_argument("--type", required=True, choices=["alert", "help", "ask", "mail", "todo", "echo"])
     parser.add_argument("--text", required=True)
     parser.add_argument("--context", default="{}")
     parser.add_argument("--timeout", type=int, default=120)

@@ -1,0 +1,74 @@
+# Post Office and supervisor readiness, 2026-11-28 (from R46)
+
+**Not ready.** SQMC -> Dad's computer works. Nothing can bring the reply back by itself, and Dad's computer cannot
+start a message to SQMC. Inspection only: no code, config, key or service changed. One read-only todo was filed.
+
+## What "Post Office" is here
+- `lancedb_memory/agent_comms` (Swarm-Forge's mailbox design): local files only (`adws/adw_data/post_office/`),
+  no network transport and no peers.
+- Between machines, envelopes are carried by the **Machine Supervisor** over SSH
+  (`~/.local/share/machine_supervisor/handoffs/`, routes in `adws/machine_supervisor/machines.json`).
+- `~/swarm-forge` on SQMC is the upstream checkout (local tmux daemon); no cross-machine part found, no daemon seen.
+- DAD has `peers: []` and no other machine names DAD as a peer, on purpose.
+
+## Matrix
+| | SQMC | BATI | R46 | Dad's computer |
+|---|---|---|---|---|
+| Commit | 6b251ae | 98a1088 (19 behind) | b95e5ed | 015e678 |
+| Bridge worker | NOT TESTED (running) | NOT TESTED (running) | NOT TESTED (running) | VERIFIED (dad-codex 15:20Z) |
+| Post Office, local | NOT TESTED | NOT TESTED | NOT TESTED | VERIFIED |
+| Post Office, cross-machine | one way to Dad VERIFIED | NOT TESTED | NOT TESTED | reply/send FAILED |
+| Machine supervisor | NOT TESTED as executor; last todo 11-27 18:23Z | NOT TESTED; 11-27 15:33Z | NOT TESTED; 11-27 16:21Z | VERIFIED 16:08-16:09Z |
+| ADW supervisor | NOT TESTED (active; does not dispatch) | none checked | none checked | none installed |
+| Watchdog (cron) | heartbeat VERIFIED | heartbeat VERIFIED | heartbeat VERIFIED | heartbeat VERIFIED; recovery NOT TESTED |
+| Dashboard feed (API) | VERIFIED | VERIFIED | VERIFIED | VERIFIED; todo tool output FAILED |
+| Overall | BLOCKED | NOT TESTED | NOT TESTED | BLOCKED |
+
+## Acceptance
+| Test | Result |
+|---|---|
+| A SQMC -> Dad -> SQMC | **FAILED** (return leg). Correlation `nov27-dad-sqmc-roundtrip-1545`, todo `20261128T160812Z_c6fc5dda_from_operator`, SQMC ADW 9b11ee9a; Dad received 16:08:13Z (receive ADW 13be21ae, work ADW cf1246fb, supervisor-dad on Codex), completed 16:09:18Z. Only the "queued" ack returned; the result stayed on Dad and was pulled by `read` (ADW 5481b0da). |
+| B Dad -> SQMC | **BLOCKED**. TCP to SQMC:2222 connects; SQMC host key unknown on Dad; no peer route; Dad's key not seen in SQMC's authorized_keys by name. |
+| C Ownership | Forward leg only: supervisor-dad claimed, ran and recorded it. Not linked to a Gateway request (operator cannot). |
+| D Live debugger | **FAILED** in part. During the run `/api/live-activity?machine=DAD` showed supervisor awake and todo claimed; no tool calls or terminal output (`codex_agent.py` captures output until exit). Browser view not looked at. |
+| E Controlled failure | NOT TESTED. The drill mails EG and alerts every machine. |
+
+## Dad's computer (supervisor's report)
+- AGENTS.md present, tracked, equal to HEAD. Heartbeat 16:08:01Z, ADW a7b8cb49, 6/6.
+- `lancedb_memory/.venv` lacks lancedb, pyarrow, claude_agent_sdk; the running supervisor was not seen to need them.
+- AppArmor enabled and active; userns restricted; bubblewrap installed; profile list needs root.
+- Failed `dad-codex-writer` 20261128T151124Z_399c2fdd: bubblewrap denied a namespace. Not replayed.
+
+## Failed handoffs (not purged)
+- BATI 519 (the 447 figure is old), SQMC 876, R46 1. BATI's are 7 distinct messages, SQMC's 15: retries of the same
+  mail/alert/help to a peer, each filing a new failed record. Reasons are SSH timeouts (SQMC and BATI have one
+  "not responding"/"timed out" each). Newest 11-27 13:27Z. SSH among SQMC, BATI, R46 answers now.
+- todo-vs-`text`: not seen again; supervisor tests 111 passed, worker agent test all passed.
+- Unread local mail on SQMC: 161 post-office, 74 scala, 13 failure-triage (older issue).
+- BATI `adw-generated-sync.service` failed (rsync protocol error).
+
+## Who owns what
+| Work | Owner | Escalation |
+|---|---|---|
+| Failing checks and todos on a machine | that machine's supervisor | SQMC -> BATI -> R46; BATI -> SQMC -> R46; R46 -> SQMC -> BATI; then HIGH PRIORITY mail. DAD: none, mail is held |
+| Queued Bridge tasks | that machine's Bridge worker | agent-bridge-supervisor (SQMC) restarts a stalled worker |
+| Open requests | the client that opened it | Gateway reports; SQMC follow-up and escalation mail. Nothing continues a request |
+
+## Requests (only ChatGPT can update its own)
+| Request | Recommendation and evidence |
+|---|---|
+| rq_4f92f1e8c6e08fd3221e28c4 | Keep open. Inspection blocker is done (ADW 46c7a735, todo above). New blocker, owner EG: choose the return route. |
+| rq_9687210f337e8999aa7de22d | Keep open. d3 shows **met** wrongly: its evidence t_8afa109d3a1639d54848a4e4 is the read of d1's SQMC todo; no reboot recovery is proven. For d2, submit one `{"supervisor":"read","machine":"DAD","id":"20261128T160812Z_c6fc5dda_from_operator"}` with the request id. |
+| rq_007918d59d9e8f64b838b2ee | Completed. Nothing to do. |
+| rq_c59a849c59e89020990b67e1 | Blocker is stale (supervisor log landed, letta-code a1dfe4b7). d1 was credited from a task that reported Blocked. Replace blocker with: todo output is not streamed. |
+| rq_8cc16be063ac15f4483a7014 | Keep open. Idle, no deliverables; its repair t_a3414e65f079e6f0e0fb11c8 failed BLOCKED and is not linked. |
+
+## Remaining, in order
+1. EG: choose the return route. Recommended: SQMC pulls Dad's results and outgoing envelopes over the SSH it already
+   has (code only, no new key). The other way, a Dad key on SQMC, must be a forced command limited to
+   `adw_machine_receive.py` with `restrict`: Codex on that computer is unrestricted and SQMC has passwordless sudo.
+2. Agent, after 1: build with a regression test, deploy by the deploy ADW, rerun A and B.
+3. Agent: stream supervisor todo output into the live feed, then rerun D in a browser.
+4. Agent: one failed record per held message, not per retry.
+5. Agent: bring BATI to main; fix its report sync.
+6. EG: approve a controlled failure drill (it sends mail).

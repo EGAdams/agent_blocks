@@ -36,5 +36,9 @@ class JsonMachineCatalog:
     def peers(self) -> list[Machine]:
         return [self.get(name) for name in self.me().peers]
 
+    def collected(self) -> list[Machine]:
+        """The machines this one collects from."""
+        return [m for m in self._machines.values() if m.collected_by == self._me]
+
     def policy(self) -> Policy:
         return self._policy

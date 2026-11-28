@@ -19,6 +19,7 @@ class IMachineCatalog(Protocol):
     def get(self, name: str) -> Machine: ...                      # KeyError for a machine not configured
     def by_agent(self, agent: str) -> Machine | None: ...
     def peers(self) -> list[Machine]: ...                         # of this machine, in wake order
+    def collected(self) -> list[Machine]: ...                     # the machines this one collects from
     def policy(self) -> Policy: ...
 
 
@@ -182,3 +183,21 @@ class IRequestSummaries(Protocol):
 class IEscalationLedger(Protocol):
     def load(self) -> EscalationLedger: ...
     def save(self, ledger: EscalationLedger) -> None: ...
+
+
+class IOutgoing(Protocol):
+    """What a collected machine has waiting for its collector."""
+    def hold(self, envelope: Envelope) -> None: ...
+    def waiting(self) -> list[Envelope]: ...
+    def done(self, envelope_id: str, taken: bool) -> bool: ...
+
+
+class IResultSink(Protocol):
+    def finished(self, todo: Envelope) -> None: ...                # a todo reached completed or failed
+
+
+class ICollectionPoint(Protocol):
+    """A collected machine, seen from its collector. Every method raises Undelivered when it cannot be reached."""
+    def waiting(self, machine: Machine) -> list[str]: ...          # envelopes as JSON
+    def deliver(self, machine: Machine, reply: Envelope) -> None: ...
+    def done(self, machine: Machine, envelope_id: str, taken: bool) -> None: ...

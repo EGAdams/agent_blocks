@@ -159,3 +159,19 @@ EG is mailed what has newly **escalated** by its own timer, `escalation-mail.tim
 (`adw_machine_escalations.py`, `operations/escalation_mail.py`, ledger `escalations.json`), so a mail is never
 behind a model check: one mail per pass, a request named again only after it moved, stalled and 6 hours passed, at
 most 12 a day. The first run only notes the backlog. If SQMC is off, nothing mails.
+
+## Collecting from a machine with no route out (added 2026-11-28, EG chose this)
+
+DAD has no peers and holds no key to any machine: Codex there is unrestricted and SQMC has passwordless sudo.
+`"collected_by": "SQMC"` on DAD's entry means SQMC takes DAD's mail over the SSH it already has.
+
+- On DAD, a finished todo becomes a reply in `handoffs/collect/`, and a handoff addressed to SQMC is held there
+  instead of carried (`CollectedCarrier`, a Decorator on `ICarrier`).
+- SQMC's watch starts `adw_machine_collect.py` every pass. It runs `adw_machine_outgoing.py` on DAD
+  (`list`, `deliver`, `taken`, `refused`). So a result arrives within about two minutes.
+- Taken: a reply that answers a handoff SQMC sent to DAD, and an `echo` request (plain code, no model: hostname,
+  time, agent, run id). Everything else is refused and set aside in `collect_refused/`. A `todo`, `help`, `ask` or
+  `mail` from DAD is never accepted. Widening `ACCEPTED` hands DAD a way to prompt or act on SQMC: ask EG first.
+- Echo: `adw_machine_handoff.py --to SQMC --type echo --text hi --context '{"correlation":"..."}'`.
+- If DAD is off, nothing is lost: it is taken on a later pass.
+- Not covered: alerts and mail from DAD still stay on DAD.

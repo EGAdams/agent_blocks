@@ -19,10 +19,11 @@ SUPERVISOR = "supervisor"
 class Watch:
     def __init__(self, catalog: IMachineCatalog, probe: IProbe, state: IWatchState, incidents: IIncidentStore,
                  lock: ILock, clock: IClock, waker: IWaker, outbox: IOutbox, flush: INudge, todo_worker: INudge,
-                 boxes: IHandoffBoxes, log: IRunLog) -> None:
+                 boxes: IHandoffBoxes, log: IRunLog, collect: INudge | None = None) -> None:
         self._catalog, self._probe, self._state, self._incidents = catalog, probe, state, incidents
         self._lock, self._clock, self._waker, self._outbox = lock, clock, waker, outbox
         self._flush, self._todo_worker, self._boxes, self._log = flush, todo_worker, boxes, log
+        self._collect = collect
 
     def look(self) -> list[CheckResult]:
         return [self._probe.look(check) for check in self._catalog.me().checks]
@@ -112,6 +113,8 @@ class Watch:
         return incident.id, f"{names}: failing; supervisor woken for incident {incident.id}"
 
     def _nudges(self, state: WatchState, now: datetime, woke: bool, lines: list[str]) -> None:
+        if self._collect is not None and self._catalog.collected():
+            self._collect.nudge()                         # quiet: it logs only what it finds
         retry = timedelta(minutes=self._catalog.policy().mail_retry_minutes)
         if self._outbox.pending() and (state.outbox_tried is None or state.outbox_tried + retry <= now):
             state.outbox_tried = now
