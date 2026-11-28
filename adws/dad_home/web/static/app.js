@@ -35,7 +35,111 @@ function every(ms, task) {
 }
 
 // A queue state's colour: green is moving, yellow is waiting, red needs a person. The word stays beside it.
-const STATE_TONES = { running: "go", queued: "wait", "waiting to be sent": "wait", failed: "bad", undelivered: "bad" };
+const STATE_TONES = { running: "go", queued: "wait", "unread reply": "wait", "waiting to be sent": "wait",
+  failed: "bad", undelivered: "bad" };
+
+// ---- A queued task's terminal: opens under its row, follows what the task does, closes on a second click -------
+const terminals = new Map();        // key -> { node, screen, cursor, timer, following }
+
+function openTerminal(task) {
+  const screen = el("div", { className: "screen", role: "log" });
+  const it = { screen, cursor: "", following: true, timer: 0,
+    node: el("div", { className: "terminal" }, el("div", { className: "terminal-head", textContent: task }), screen) };
+  screen.onscroll = () => { it.following = screen.scrollTop + screen.clientHeight >= screen.scrollHeight - 8; };
+  const write = (text, bad = false) => {
+    screen.append(el("div", { className: bad ? "line bad" : "line", textContent: text }));
+    if (it.following) screen.scrollTop = screen.scrollHeight;
+  };
+  const poll = async (trace) => {
+    try {
+      const answer = await get(`/dad/api/activity?task=${encodeURIComponent(task)}&after=${it.cursor}${trace ? "&trace=1" : ""}`);
+      if (!answer.ok) throw new Error(answer.line);
+      it.screen.querySelector(".waiting")?.remove();
+      const about = answer.data.about;
+      if (trace && !answer.data.lines.length && about) {       // nothing has happened yet: say what is waiting
+        write(`${about.kind || "task"} from ${about.from} to ${about.to}`);
+        write(about.text || "(no description)");
+      }
+      for (const line of answer.data.lines)
+        write(`${new Date(line.at).toLocaleTimeString()}  ${line.text}`, ["failed", "blocked"].includes(line.state));
+      it.cursor = answer.data.cursor;
+      if (!screen.childElementCount)
+        screen.append(el("div", { className: "line waiting", textContent: "No actions recorded yet. Waiting…" }));
+    } catch (error) {
+      write(`cannot read the actions: ${error.message}`, true);
+    }
+    if (it.node.dataset.closed !== "yes") it.timer = setTimeout(() => poll(false), 1500);
+  };
+  poll(true);
+  return it;
+}
+
+function closeTerminal(key) {
+  const it = terminals.get(key);
+  if (!it) return;
+  it.node.dataset.closed = "yes";
+  clearTimeout(it.timer);
+  it.node.remove();
+  terminals.delete(key);
+}
+
+// The terminal's own row, kept alive across the page's refreshes so nothing already shown is lost.
+const terminalRow = (key, width) => {
+  const row = el("tr", { className: "terminal-row" }, el("td", { colSpan: width }, terminals.get(key).node));
+  row.dataset.key = key;
+  return row;
+};
+
+function expandable(row, columns, cells) {
+  const task = cells[columns.indexOf("Task")];
+  const key = `${cells[columns.indexOf("Queue")]}/${task}`;
+  const toggle = () => {
+    if (terminals.has(key)) {
+      closeTerminal(key);
+      row.parentNode.querySelector(`tr[data-key="${CSS.escape(key)}"]`)?.remove();
+    } else {
+      terminals.set(key, openTerminal(task));
+      row.after(terminalRow(key, columns.length));
+    }
+    row.setAttribute("aria-expanded", String(terminals.has(key)));
+  };
+  row.classList.add("opens");
+  row.tabIndex = 0;
+  row.title = "Show what this task is doing";
+  row.setAttribute("aria-expanded", String(terminals.has(key)));
+  row.onclick = toggle;
+  row.onkeydown = (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggle(); }
+  };
+  return key;
+}
+
+function rowsOf(data) {
+  const shown = new Set();
+  const rows = data.rows.flatMap((cells) => {
+    const row = tableRow(data.columns, cells);
+    if (!data.expandable) return [row];
+    const key = expandable(row, data.columns, cells);
+    shown.add(key);
+    return terminals.has(key) ? [row, terminalRow(key, data.columns.length)] : [row];
+  });
+  // An open task that has left the queue keeps its terminal, so its last lines can still be read.
+  if (data.expandable)
+    for (const key of terminals.keys())
+      if (!shown.has(key)) {
+        const head = el("tr", { className: "opens", textContent: "", tabIndex: 0 },
+          el("td", { colSpan: data.columns.length, textContent: `${key} has left the queue. Click to close.` }));
+        const last = terminalRow(key, data.columns.length);
+        head.onclick = () => { closeTerminal(key); head.remove(); last.remove(); };
+        rows.push(head, last);
+      }
+  return rows;
+}
+
+// Reattaching a node loses its scroll position: put the followed ones back at the bottom.
+const followTerminals = () => {
+  for (const it of terminals.values()) if (it.following) it.screen.scrollTop = it.screen.scrollHeight;
+};
 
 function tableRow(columns, cells) {
   const at = columns.indexOf("State");
@@ -46,10 +150,10 @@ function tableRow(columns, cells) {
 }
 
 const table = (data) => el("section", {}, el("h2", { textContent: data.title }),
-  data.rows.length
+  data.rows.length || (data.expandable && terminals.size)
     ? el("div", { className: "table-wrap" }, el("table", {},
         el("tr", {}, ...data.columns.map((c) => el("th", { textContent: c }))),
-        ...data.rows.map((r) => tableRow(data.columns, r))))
+        ...rowsOf(data)))
     : el("p", { textContent: data.empty }));
 
 // A page of read-only data: traced when opened or refreshed, then refreshed quietly.
@@ -60,7 +164,10 @@ function dataPage(name, interval, draw) {
     const load = async (traced) => {
       const answer = await get(`/dad/api/page/${name}${traced ? "?trace=1" : ""}`);
       if (!answer.ok) throw new Error(answer.line);
-      if (alive) body.replaceChildren(...draw(answer.data));
+      if (alive) {
+        body.replaceChildren(...draw(answer.data));
+        followTerminals();
+      }
       if (traced && alive) say(`Read by ADW ${answer.adw_id}`);
     };
     const refresh = el("button", { textContent: "Refresh",
@@ -68,7 +175,7 @@ function dataPage(name, interval, draw) {
     host.append(el("div", { className: "row" }, refresh), body);
     load(true).catch((e) => say(e.message, true));
     const stop = every(interval, () => load(false));
-    return () => { alive = false; stop(); };
+    return () => { alive = false; stop(); [...terminals.keys()].forEach(closeTerminal); };
   };
 }
 

@@ -69,6 +69,8 @@ class App:
             return reply([n.model_dump() for n in self._kit.notes.list()])
         if path == "/dad/api/plan":
             return reply([i.model_dump() for i in self._kit.plan.list()])
+        if path == "/dad/api/activity":
+            return self._activity(parse_qs(query))
         if path.startswith("/dad/api/page/"):
             return self._page(path.rsplit("/", 1)[1], parse_qs(query).get("trace") == ["1"])
         if path in ("/api/adw-debugger/feed", "/api/adw-debugger/run"):
@@ -94,6 +96,16 @@ class App:
         if not isinstance(args, dict):
             return reply({"error": "not an object"}, 400)
         return reply(self._adws.run(name, args).model_dump())
+
+    def _activity(self, query: dict[str, list[str]]) -> Reply:
+        task, after = query.get("task", [""])[0], query.get("after", [""])[0]
+        try:
+            read = self._kit.activity.read(task, int(after) if after else None)
+        except ValueError as error:
+            return reply({"error": str(error)[:200]}, 400)
+        if query.get("trace") == ["1"]:         # opening a row is a run; the polls that follow are not
+            return reply(self._adws.run("activity", {"task": task}).model_dump())
+        return reply(Answer(ok=True, line="read", data=read).model_dump())
 
     def _page(self, name: str, trace: bool) -> Reply:
         source = self._kit.sources.get(name)

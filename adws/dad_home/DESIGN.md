@@ -39,3 +39,9 @@ Data lives in `~/.local/share/dad_home/` (notes, previous copies, plan, failed r
 Tests: `cd adws && uv run --with pydantic python -m unittest dad_home.tests.test_dad_home`.
 
 Rollback: `tailscale serve --https=443 off`, `systemctl --user disable --now dad-home`.
+
+**Worker Q rows** (2026-11-28): a row in "Queued and running" opens a white-on-black terminal under it and closes
+on a second click. `activity.py` reads that task's lines from the post office's `events.jsonl` through
+live_activity's reader; a row with no actions yet shows the task's description (sender, receiver, kind, filtered
+text, first 2000 characters). Opening is a run (`adw_dad_home_activity.py`); the 1.5 s polls are not. A queued reply
+nobody has read shows as "unread reply".

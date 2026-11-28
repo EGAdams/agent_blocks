@@ -5,6 +5,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .activity import TaskActivity
 from .operations import IOperation, catalog
 from .sources import PcMonitorSource, SshConnectionsSource, WorkerQueueSource
 from .stores import FileNoteStore, JsonPlanStore
@@ -44,6 +45,7 @@ class Kit:
     notes: FileNoteStore
     plan: JsonPlanStore
     operations: dict[str, IOperation]
+    activity: TaskActivity
 
 
 def build(config: Settings | None = None) -> Kit:
@@ -56,5 +58,7 @@ def build(config: Settings | None = None) -> Kit:
     notes = FileNoteStore(config.home / "notes")
     plan = JsonPlanStore(config.home / "plan.json")
     transcriber = WhisperTranscriber(runner, config.whisper_python, PACKAGE / "whisper_worker.py", config.model)
+    activity = TaskActivity(REPO / "adws/adw_data/post_office",
+                            Path.home() / ".local/share/machine_supervisor/handoffs")
     return Kit(config, runner, sources, notes, plan,
-               catalog(sources, notes, plan, transcriber, config.audio))
+               catalog(sources, notes, plan, transcriber, config.audio, activity), activity)

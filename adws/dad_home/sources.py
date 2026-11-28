@@ -30,6 +30,8 @@ class WorkerQueueSource:
                 if not path.is_file() or state is None or path.name.startswith("."):
                     continue
                 owner = path.relative_to(root).parts[0]
+                if state == "queued" and path.stem.endswith("_reply"):
+                    state = "unread reply"          # an answer nobody has read, not work waiting to be done
                 row = [queue, "" if owner == path.parent.name else owner, state, path.stem,
                        time.strftime("%Y-%m-%d %H:%M", time.localtime(path.stat().st_mtime))]
                 (failed if state in ("failed", "undelivered") else waiting).append(row)
@@ -38,7 +40,7 @@ class WorkerQueueSource:
                         notice="These are this computer's own queues. Tasks still waiting at the Bridge gateway are "
                                "not visible from here.",
                         tables=[Table(title="Queued and running", columns=columns, rows=waiting,
-                                      empty="No tasks are queued."),
+                                      empty="No tasks are queued.", expandable=True),
                                 Table(title="Failed (history)", columns=columns, rows=failed[-50:],
                                       empty="No failed tasks.")])
 

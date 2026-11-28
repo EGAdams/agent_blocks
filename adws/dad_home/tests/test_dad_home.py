@@ -44,7 +44,8 @@ class Base(unittest.TestCase):
 
     def app(self, adws=None):
         sources = {"monitor": PcMonitorSource(sample_seconds=0.01)}
-        kit = Kit(Settings(home=self.root), None, sources, self.notes, self.plan, {})
+        from dad_home.activity import TaskActivity
+        kit = Kit(Settings(home=self.root), None, sources, self.notes, self.plan, {}, TaskActivity(self.root, self.root))
         return App(kit, adws or FakeAdws(), {"localhost"}, "http://127.0.0.1:1", "http://127.0.0.1:1")
 
 
@@ -65,7 +66,7 @@ class Stores(Base):
 
     def test_operations_run_step_by_step(self):
         (self.root / "a.audio").write_bytes(b"x")
-        operations = catalog({}, self.notes, self.plan, FakeTranscriber(), self.root)
+        operations = catalog({}, self.notes, self.plan, FakeTranscriber(), self.root, None)
         context = {"args": {"audio": "../../a.audio"}}
         for step in operations["transcribe"].steps():
             step.act(context)
@@ -213,8 +214,84 @@ class WorkerQueueColourTest(unittest.TestCase):
         found = re.search(r"const STATE_TONES = (\{[^}]*\});", (static / "app.js").read_text())
         self.assertIsNotNone(found, "app.js names no STATE_TONES")
         tones = dict(re.findall(r'"?([a-z][a-z ]*?)"?: "(go|wait|bad)"', found.group(1)))
-        self.assertEqual(set(tones), set(WorkerQueueSource.STATES.values()))
+        self.assertEqual(set(tones), set(WorkerQueueSource.STATES.values()) | {"unread reply"})
         self.assertEqual((tones["running"], tones["queued"], tones["failed"]), ("go", "wait", "bad"))
         css = (static / "app.css").read_text()
         for tone in ("go", "wait", "bad"):
             self.assertIn(f'tr[data-tone="{tone}"]', css)
+
+
+class UnreadReplyAndActivityTest(unittest.TestCase):
+    TASK = "20261128T151138Z_63a10fa5_from_post-office"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        inbox = self.root / "mailboxes" / "post-office" / "inbox" / "new"
+        inbox.mkdir(parents=True)
+        (inbox / f"20_{self.TASK}_reply.json").write_text("{}")
+        working = self.root / "mailboxes" / "dad-codex" / "inbox" / "in_process"
+        working.mkdir(parents=True)
+        (working / "50_20261128T151200Z_aaaaaaaa_from_chatgpt-bridge.json").write_text("{}")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def say(self, task, phase, message):
+        with open(self.root / "events.jsonl", "a") as log:
+            log.write(json.dumps({"name": "task.output", "task_id": task, "agent": "dad-codex",
+                                  "at": "2026-11-28T15:12:00Z", "details": {"phase": phase, "message": message}}) + "\n")
+
+    def test_a_reply_nobody_read_is_called_that_and_not_queued(self):
+        page = WorkerQueueSource(self.root, self.root / "none").read()
+        states = {row[1]: row[2] for row in page.tables[0].rows}
+        self.assertEqual(states, {"post-office": "unread reply", "dad-codex": "running"})
+        self.assertTrue(page.tables[0].expandable)
+        self.assertFalse(page.tables[1].expandable)
+
+    def test_one_tasks_actions_are_read_and_then_only_the_new_ones(self):
+        from dad_home.activity import TaskActivity
+        activity = TaskActivity(self.root, self.root / "handoffs")
+        self.say(self.TASK, "command", "$ uptime")
+        self.say("20261128T000000Z_bbbbbbbb_from_other", "command", "$ not this one")
+        self.say(self.TASK, "output", "APP_PASSWORD=fixture-password")
+        first = activity.read(f"20_{self.TASK}_reply", None)
+        texts = [line["text"] for line in first["lines"]]
+        self.assertEqual(texts[0], "command: $ uptime")
+        self.assertEqual(len(texts), 2)
+        self.assertNotIn("fixture-password", texts[1])
+        self.assertEqual(activity.read(f"20_{self.TASK}_reply", first["cursor"])["lines"], [])
+        self.say(self.TASK, "finished", "codex exited 0")
+        again = activity.read(f"20_{self.TASK}_reply", first["cursor"])
+        self.assertEqual([line["text"] for line in again["lines"]], ["finished: codex exited 0"])
+
+    def test_anything_but_a_task_name_is_refused(self):
+        from dad_home.activity import TaskActivity
+        for bad in ("../../etc/passwd", "", "no-id-here"):
+            with self.assertRaises(ValueError):
+                TaskActivity(self.root, self.root / "handoffs").read(bad, None)
+
+    def queued(self, text):
+        task = "20261128T160000Z_cccccccc_from_chatgpt-bridge"
+        folder = self.root / "mailboxes" / "dad-codex" / "inbox" / "new"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"50_{task}.json").write_text(json.dumps({
+            "id": task, "sender": "chatgpt-bridge", "recipient": "dad-codex", "task_type": "implement", "text": text}))
+        from dad_home.activity import TaskActivity
+        return TaskActivity(self.root, self.root / "handoffs").read(f"50_{task}", None)
+
+    def test_a_waiting_task_with_no_actions_is_described(self):
+        read = self.queued("Fix the colours.\nKeep the words.")
+        self.assertEqual(read["lines"], [])
+        about = read["about"]
+        self.assertEqual((about["from"], about["to"], about["kind"]), ("chatgpt-bridge", "dad-codex", "implement"))
+        self.assertEqual(about["text"], "Fix the colours.\nKeep the words.")
+
+    def test_a_description_that_looks_like_a_credential_is_withheld_and_a_long_one_is_cut(self):
+        self.assertNotIn("fixture-password", self.queued("deploy\nAPP_PASSWORD=fixture-password")["about"]["text"])
+        self.assertLess(len(self.queued("a" * 9000)["about"]["text"]), 2100)
+
+    def test_a_task_whose_file_is_gone_has_no_description(self):
+        from dad_home.activity import TaskActivity
+        read = TaskActivity(self.root, self.root / "handoffs").read("50_20261128T170000Z_dddddddd_from_x", None)
+        self.assertIsNone(read["about"])

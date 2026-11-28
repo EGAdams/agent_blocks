@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from .interfaces import INoteStore, IPageSource, IPlanStore, ITranscriber
+from .interfaces import INoteStore, IPageSource, IPlanStore, ITaskActivity, ITranscriber
 from .models import Note
 
 Context = dict[str, Any]
@@ -116,7 +116,20 @@ class UpdatePlan:
         return [Step("update_plan", "Add a plan item or move it between in progress, current and completed.", apply)]
 
 
+class ReadActivity:
+    def __init__(self, activity: ITaskActivity) -> None:
+        self._activity = activity
+
+    def steps(self) -> list[Step]:
+        def read(context: Context) -> str:
+            context["data"] = self._activity.read(str(context["args"].get("task", "")), None)
+            context["line"] = f"read {len(context['data']['lines'])} actions of {context['data']['task']}"
+            return context["line"]
+
+        return [Step("read_activity", "Collect one queued task's recorded actions, read only.", read)]
+
+
 def catalog(sources: Mapping[str, IPageSource], notes: INoteStore, plan: IPlanStore, transcriber: ITranscriber,
-            audio_folder: Path) -> dict[str, IOperation]:
+            audio_folder: Path, activity: ITaskActivity) -> dict[str, IOperation]:
     return {"hello": Hello(), "note": SaveNote(notes), "transcribe": Transcribe(transcriber, audio_folder),
-            "plan": UpdatePlan(plan), **{name: ReadPage(source) for name, source in sources.items()}}
+            "plan": UpdatePlan(plan), "activity": ReadActivity(activity), **{name: ReadPage(source) for name, source in sources.items()}}

@@ -23,6 +23,14 @@ th, td { border: 1px solid #d1d5db; padding: 5px 10px; text-align: left; }
 tr[data-tone="go"] { background: #dcfce7; }
 tr[data-tone="wait"] { background: #fef9c3; }
 tr[data-tone="bad"] { background: #fee2e2; }
+tr.opens { cursor: pointer; }
+tr.opens:hover, tr.opens:focus { outline: 2px solid #1f2937; outline-offset: -2px; }
+tr.terminal-row td { padding: 0; background: #000; }
+.terminal { background: #000; color: #fff; font: 14px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.terminal-head { padding: 6px 12px; border-bottom: 1px solid #333; overflow-wrap: anywhere; }
+.screen { max-height: 40vh; min-height: 6em; overflow-y: auto; padding: 8px 12px; }
+.screen .line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.screen .line.bad { color: #ff8a8a; }
 .state { display: inline-block; padding: 1px 12px; border-radius: 999px; font-weight: 700; white-space: nowrap; }
 tr[data-tone="go"] .state { background: #15803d; color: #fff; }
 tr[data-tone="wait"] .state { background: #facc15; color: #111; }

@@ -38,3 +38,7 @@ class IPlanStore(Protocol):
 
 class ITranscriber(Protocol):
     def transcribe(self, audio: Path) -> str: ...
+
+
+class ITaskActivity(Protocol):
+    def read(self, name: str, after: int | None) -> dict: ...     # ValueError when `name` is not a task

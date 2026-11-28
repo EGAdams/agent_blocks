@@ -21,6 +21,7 @@ class Table(BaseModel):
     columns: list[str]
     rows: list[list[str]] = Field(default_factory=list)
     empty: str = "Nothing to show."
+    expandable: bool = False        # a row opens to show what its task is doing
 
 
 class PageData(BaseModel):
