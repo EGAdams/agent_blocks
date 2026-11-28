@@ -254,3 +254,19 @@ def test_the_mailbox_reader_reads_here_and_relays_from_there(sites):
     assert not ok and "may be switched off" in line
     with pytest.raises(KeyError):
         reader.status("MARS")
+
+
+def test_a_retried_message_to_an_unreachable_machine_keeps_one_failed_record(sites):
+    sites["carrier"].down.add("R46")
+    bati = sites["BATI"]
+    r46 = bati.catalog.get("R46")
+    for _ in range(3):
+        with pytest.raises(Undelivered):
+            bati.courier.send(r46, "mail", "S", {"subject": "S", "body": "B"}, 30)
+    (held,) = bati.stores.boxes.box("undelivered")
+    assert held.context["undelivered_times"] == 3 and held.context["last_undelivered_id"] != held.id
+    assert bati.stores.boxes.box("outbox") == []
+    for context in ({"subject": "S2", "body": "B"}, {"subject": "S", "body": "other"}):    # a different message
+        with pytest.raises(Undelivered):
+            bati.courier.send(r46, "mail", "S", context, 30)
+    assert len(bati.stores.boxes.box("undelivered")) == 3

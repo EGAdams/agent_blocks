@@ -36,7 +36,36 @@ class FileHandoffBoxes:
         self._move(envelope, "outbox", "sent", envelope)
 
     def undelivered(self, envelope: Envelope, why: str) -> None:
-        self._move(envelope, "outbox", "undelivered", envelope.model_copy(update={"error": why[:500]}))
+        """One record per message, however often it is retried: a held mail tried every half hour to a machine
+        that is off made hundreds of copies. The record counts the tries and keeps the latest reason and id."""
+        failed = envelope.model_copy(update={"error": why[:500]})
+        earlier = self._same_failure(envelope)
+        if earlier is None:
+            self._move(envelope, "outbox", "undelivered", failed)
+            return
+        path, held = earlier
+        counted = {**held.context, "undelivered_times": int(held.context.get("undelivered_times") or 1) + 1,
+                   "last_undelivered_id": envelope.id, "last_undelivered_at": envelope.created_at.isoformat()}
+        write_atomic(path, held.model_copy(update={"context": counted, "error": why[:500]}).model_dump_json(indent=2))
+        (self._folders["outbox"] / filename(envelope)).unlink(missing_ok=True)
+
+    def _same_failure(self, envelope: Envelope) -> tuple[Path, Envelope] | None:
+        """The newest failed record of the same message: sender, recipient, kind, text and context."""
+        def message(e: Envelope) -> tuple:
+            context = {k: v for k, v in e.context.items()
+                       if k not in ("undelivered_times", "last_undelivered_id", "last_undelivered_at")}
+            return e.sender, e.recipient, e.task_type, e.text, context
+
+        wanted, folder = message(envelope), self._folders["undelivered"]
+        paths = folder.glob(f"*_from_{envelope.sender}_to_{envelope.recipient}.json") if folder.exists() else []
+        for path in sorted(paths, key=lambda p: p.name.split("_", 1)[1], reverse=True):
+            try:
+                held = Envelope.model_validate_json(path.read_text(encoding="utf-8"))
+            except (ValueError, FileNotFoundError):
+                continue
+            if message(held) == wanted:
+                return path, held
+        return None
 
     def receive(self, envelope: Envelope) -> Envelope:
         if not ID_PATTERN.match(envelope.id):

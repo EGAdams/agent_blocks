@@ -103,6 +103,9 @@ handler and prints the reply envelope. Types: `alert`, `help`, `ask`, `mail` (pe
 and `todo` (peers and `policy.todo_senders`). `adw_machine_talk.py` is the real-time question one
 supervisor asks another during a repair; the answerer is look-only and may not ask onward.
 
+An undelivered handoff is one record per message: a retry raises `undelivered_times` on it instead of adding a
+copy (2026-11-28; older copies are left as they are).
+
 Mail falls back: this machine's Gmail connector, then each peer's, then `mail_outbox/`, retried by the
 watch every `mail_retry_minutes`.
 
