@@ -69,6 +69,8 @@
         {"name": "agent-bridge-worker-express", "kind": "unit", "target": "agent-bridge-worker-express.service", "about": "The Bridge's express-lane worker."},
         {"name": "request-followup", "kind": "unit", "target": "request-followup.timer",
          "about": "The timer that gives each idle Bridge request one read-only check and mails EG a daily summary (adw_machine_followup.py). systemctl --user status request-followup.timer request-followup.service; log in ~/.local/share/machine_supervisor/followup.log. Starting the timer is safe."},
+        {"name": "request-continue", "kind": "unit", "target": "request-continue.timer",
+         "about": "The timer that lets the supervisor take up one idle Bridge request and do its next safe step (adw_machine_continue.py). Log in ~/.local/share/machine_supervisor/continue.log. Starting the timer is safe."},
         {"name": "escalation-mail", "kind": "unit", "target": "escalation-mail.timer",
          "about": "The timer that mails EG when a Bridge request escalates, every minute (adw_machine_escalations.py). Log in ~/.local/share/machine_supervisor/escalations.log. Starting the timer is safe."},
         {"name": "scala-scanner", "kind": "unit", "target": "scala-scanner.service", "about": "Scala's scanner API."},

@@ -7,7 +7,8 @@ Rules:
 2. Do not call the Bridge, the dashboard or any other service over the network.
 3. Change files only under $folder. Do not commit: your changes are committed for you afterwards.
 4. A command the guard denies stays denied. Write what you needed in `needs`.
-5. Say only what you saw. "Tests pass" only for tests you ran and saw pass; if you could not run them, say so.
+5. Your clones show committed code, not what is running. You cannot see what is deployed or live: never say that something is, or is not, or needs deploying. Say "I could not check what is live" instead.
+6. Say only what you saw. "Tests pass" only for tests you ran and saw pass; if you could not run them, say so.
 
 Finish with exactly one JSON object as the last thing you write, and nothing after it:
 {"diagnosis": "where the request stands and what you did, in at most three plain sentences", "actions": ["each file you changed"], "believes_fixed": true or false, "needs": "the one thing a person must now do or decide, in one sentence; empty only if nothing"}
