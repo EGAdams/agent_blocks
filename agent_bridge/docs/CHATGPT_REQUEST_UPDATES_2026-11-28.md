@@ -36,3 +36,14 @@ except the one read named below. Report each result, including any refusal, word
 
 4. rq_8cc16be063ac15f4483a7014 (stalled print follow-through). Nothing from today covers it. Its repair task
    t_a3414e65f079e6f0e0fb11c8 failed BLOCKED. Leave it open and record that.
+
+5. rq_c5102b2bd9f622b8c7fe8bb5 (red failed segment on Dad's computer). The deployment blocker is cleared: reviewed and
+   deployed 2026-11-28 (agent_blocks 100a03d; deploy ADW b996d267; dashboard source on SQMC branch
+   fix/debugger-failed-run, 54781035, not merged or pushed). Browser-verified on Dad's address: run 73665f9a red "Run
+   failed" with its reason; 14f2dd42 red arrow with its error; 25f3e863 "No run failure reason was recorded";
+   b996d267 (success) nothing red. Limit: the home page Terminal tab reads another feed and does not get the
+   task-failed-while-steps-passed case. Record this and clear the blocker; request_close as completed if EG agrees.
+6. rq_f8b5d727be8d46ee9510b1f4 (Worker Q colours). Done and deployed (ab90597): running green, queued or waiting
+   yellow, failed or undelivered red, words and the local-only notice kept. Seen live: yellow and red; nothing was
+   running, so green is covered by test only. Gateway-side queue visibility was not added. Record this; if the request
+   needs that visibility too, leave it open and say so.
