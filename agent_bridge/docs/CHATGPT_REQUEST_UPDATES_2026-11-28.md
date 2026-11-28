@@ -38,8 +38,8 @@ except the one read named below. Report each result, including any refusal, word
    t_a3414e65f079e6f0e0fb11c8 failed BLOCKED. Leave it open and record that.
 
 5. rq_c5102b2bd9f622b8c7fe8bb5 (red failed segment on Dad's computer). The deployment blocker is cleared: reviewed and
-   deployed 2026-11-28 (agent_blocks 100a03d; deploy ADW b996d267; dashboard source on SQMC branch
-   fix/debugger-failed-run, 54781035, not merged or pushed). Browser-verified on Dad's address: run 73665f9a red "Run
+   deployed 2026-11-28 (agent_blocks 100a03d; deploy ADW b996d267; dashboard source merged into
+   letta-code main on SQMC, 54781035, not pushed). Browser-verified on Dad's address: run 73665f9a red "Run
    failed" with its reason; 14f2dd42 red arrow with its error; 25f3e863 "No run failure reason was recorded";
    b996d267 (success) nothing red. Limit: the home page Terminal tab reads another feed and does not get the
    task-failed-while-steps-passed case. Record this and clear the blocker; request_close as completed if EG agrees.
