@@ -2,9 +2,9 @@
 
 - Not fixed. Report: `agent_bridge/docs/SUPERVISOR_AUDIT_2026-11-28.md`. Traced ADW `67ae5c96` on SQMC.
 - 23 open requests: 16 blocked, 7 labelled running with nothing executing. Nothing continues a request.
-- Uncommitted, not deployed: Gateway `idle` phase + `next_action` (210/210), inventory ADW, mail diagnostic, and in
-  letta-code the Bridge-alert prompt. Plan for Today has AUDIT-1..6.
-- Next: EG's yes to commit/deploy, then choose who continues idle requests.
+- EG approved: committed and deployed to the Gateway, SQMC and the SQMC dashboard (a5352b9, 8cbea33; letta-code
+  2402d02b). New `request-followup.timer` on SQMC checks idle requests look-only and mails one daily summary.
+- Open: AUDIT-4..6 (Codex workspace, Gateway mail/cron/"Got it", BATI sync and tunnel); BATI/DAD not updated.
 
 ---
 

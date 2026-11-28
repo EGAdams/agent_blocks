@@ -36,7 +36,7 @@ No Bridge worker or user services on DAD.
 Not investigated: wrong-parent task linking (the 6 h adoption window limits new cases; old links remain), and
 silent queue loss (none seen; not proven absent).
 
-## Changed (local, uncommitted, NOT deployed)
+## Changed (committed, pushed and deployed after EG approved; see "Deployed")
 
 - `agent_bridge/gateway/src/RequestWatch.php` + test: `idle` phase, `next_action` in every open request view.
   Gateway suite on the host in a temp copy: 210 passed, 0 failed (first run 1 failed: my own wrong test edit).
@@ -71,3 +71,22 @@ One exception mail to EG sent from SQMC, adw `e61bdf14`.
 | EG | Choose the continuation owner (recommended: SQMC supervisor, one read-only triage todo per idle request) |
 | EG | Gateway mail and re-alert policy; cron to 5 min; `/mcp` Gmail on R46; Dad -> SQMC SSH key if DAD should send |
 | Agents | Refresh `agent_blocks_dev`; fix BATI sync port; BATI :8790 tunnel; unread Post Office mail |
+
+## Deployed, 2026-11-28 about 09:08-09:20 EST
+
+| What | Evidence |
+|---|---|
+| Gateway `RequestWatch.php` (673103c) | `php -l` ok, sha256 c6e68452...; backup `~/agent_bridge_backups/RequestWatch.php.pre-673103c`; live: 16 blocked, 7 `idle` |
+| SQMC `agent_blocks` | deploy ADW `1e64617a`, release 20261128T090935-1e64617a, health passed; later fast-forwarded to 8cbea33 |
+| SQMC dashboard (letta-code 2402d02b) | fast-forward, no restart; new text served. Others' uncommitted files untouched |
+| `request-followup.timer` on SQMC, every 30 min | 7 idle requests checked look-only; daily summary mail sent via SQMC gmail |
+
+- The legacy `adws/adws/adw_data/sssf.db` had local contents that the pull would have overwritten: backed up to
+  `~/backups/agent_blocks-20261128/`, restored after the pull.
+- The first check timed out at 300 s; fixed with a bounded brief and a 600 s limit (8cbea33). Later checks took ~30 s.
+- The watch check for the timer was deployed before the timer was enabled. SQMC's supervisor woke at 09:12
+  (incident 20261128T141203Z-sqmc-c7c69a), enabled it, passed the recheck and mailed EG. A real recovery, caused by
+  this deployment's ordering.
+- Not deployed to BATI or DAD (mail diagnostic only matters there).
+- Idle follow-up covers acceptance test 5 (attention for stuck work). It reports the next step; it does not take it,
+  so test 4 is still not met.
