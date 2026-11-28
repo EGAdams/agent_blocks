@@ -5,7 +5,10 @@
 - EG approved: committed and deployed to the Gateway, SQMC and the SQMC dashboard (a5352b9, 8cbea33; letta-code
   2402d02b). New `request-followup.timer` on SQMC checks idle requests look-only and mails one daily summary.
 - Alert fixes live: SQMC mails escalations (22bb432); dashboard marker keeps stalled requests visible (letta-code
-  6f119ef6). Open: AUDIT-4 and 6 (Codex workspace, BATI sync and tunnel); BATI/DAD not updated.
+  6f119ef6).
+- Escalation mail now has its own 1-minute `escalation-mail.timer` (5367af7). Live proof: test request
+  rq_ba1ab209 escalated 09:36, mailed 09:37 via SQMC gmail, then cancelled.
+  Open: AUDIT-4 and 6 (Codex workspace, BATI sync and tunnel); BATI/DAD not updated.
 
 ---
 

@@ -95,6 +95,7 @@ One exception mail to EG sent from SQMC, adw `e61bdf14`.
 
 - **Mail on escalation:** `operations/escalation_mail.py`, run by its own `escalation-mail.timer` (every minute) on SQMC;
   it first rode the 10-minute follow-up timer, which could add 10 minutes or more.
+  Verified live: test request rq_ba1ab209 escalated 09:36, mailed 09:37:15 via SQMC gmail, then cancelled.
   The 23 already escalated were noted without mail. Nothing mails if SQMC is off.
 - **Stays visible after "Got it":** a marker bottom-right on every tab (letta-code `open-requests-chip.js`), counting
   open requests whose timer is warning or escalated. It cannot be dismissed. Cards behave as before. Verified in
