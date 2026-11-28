@@ -33,6 +33,14 @@ R46 `20261128T163155Z_8db022f9` 16:32:05 / 16:32:23. Guard probe under `stream-j
 `git -C /nonexistent_omaps push` blocked, and the block shows as a result line. Mail-agent sends are not shown.
 BATI is no longer behind; its `adw-generated-sync.service` still fails.
 
+## Update 16:38Z: remaining defects
+- Duplicate failed records: fixed (6e65a49, 130 tests; SQMC ADW 38090df5, BATI 07d6d445, Dad fast-forwarded). One
+  record per message with `undelivered_times`. Not seen during a real outage yet. Old records were not purged.
+- BATI report sync: fixed. `~/.local/bin/sync-adw-generated` used SSH port 22; SQMC's sshd listens on 2222. Backup
+  `sync-adw-generated.bak-20261128`. Succeeded by hand 11:36:10 EST and on its timer 11:37:11. Not tracked in a repo.
+- Requests: only ChatGPT can update them. Paste-ready text: `CHATGPT_REQUEST_UPDATES_2026-11-28.md`.
+- Still not met: a real reboot of Dad's computer; Dad's missing optional Python packages (not installed).
+
 ## Before the fix (about 16:10Z)
 
 **Not ready.** SQMC -> Dad's computer works. Nothing can bring the reply back by itself, and Dad's computer cannot

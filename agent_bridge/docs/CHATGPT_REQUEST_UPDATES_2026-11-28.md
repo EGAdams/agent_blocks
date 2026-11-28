@@ -1,0 +1,31 @@
+# Paste this to ChatGPT
+
+Update these Bridge requests you own. Use the existing request IDs; do not resubmit any task or send any new message
+except the one read named below. Report each result, including any refusal, word for word.
+
+1. rq_4f92f1e8c6e08fd3221e28c4 (Post Office round trip). The blocker is cleared: commit 88eb808 deployed (SQMC deploy
+   ADW 04de0932), SQMC collects from Dad's computer. SQMC -> Dad -> SQMC: correlation nov28-sqmc-dad-a-161900, todo
+   20261128T161806Z_66f75f79_from_operator, result 20261128T161828Z_413d5a4c_from_supervisor-dad filed in SQMC's
+   mailbox 16:20:09Z. Dad -> SQMC -> Dad: correlation nov28-dad-sqmc-b-161900, answer
+   20261128T161806Z_b5452081_from_supervisor-sqmc filed on Dad (an echo run by plain code, not an agent).
+   Report: agent_bridge/docs/POST_OFFICE_READINESS_2026-11-28.md. Record this with request_update and clear the blocker,
+   then request_close as completed. If completion is refused because of the earlier failed child tasks, leave it open
+   with this evidence and tell EG; do not cancel it.
+
+2. rq_9687210f337e8999aa7de22d (Dad's computer enrollment). Keep it open.
+   a. Deliverable d3 shows met, but that is wrong: its evidence t_8afa109d3a1639d54848a4e4 is only the read of d1's
+      SQMC todo. No reboot recovery has been proven. Record that.
+   b. For d2, submit ONE machine-supervisor inspect with this request id:
+      {"supervisor":"read","machine":"DAD","id":"20261128T160812Z_c6fc5dda_from_operator"}
+      It shows AGENTS.md present and equal to HEAD; AppArmor enabled and active (the profile list needs root);
+      lancedb, pyarrow and claude_agent_sdk missing from lancedb_memory/.venv. Do not call dependencies complete.
+
+3. rq_c59a849c59e89020990b67e1 (supervisor logs in the Object Debugger). The "overlapping edits" blocker is stale
+   (letta-code a1dfe4b7 is live). Tool calls now appear while runs are in progress on all four machines
+   (commits 524d7de, d9595c2, 61e81e9; browser-verified on SQMC's Terminal tab, todos
+   20261128T162330Z_1342c5f6, 20261128T163152Z_1905f27f, 20261128T163152Z_ad3385d2, 20261128T163155Z_8db022f9).
+   Deliverable d1 was credited from a task that reported Blocked; record that. Clear the blocker, then request_close
+   as completed. If refused, leave it open with this evidence.
+
+4. rq_8cc16be063ac15f4483a7014 (stalled print follow-through). Nothing from today covers it. Its repair task
+   t_a3414e65f079e6f0e0fb11c8 failed BLOCKED. Leave it open and record that.
