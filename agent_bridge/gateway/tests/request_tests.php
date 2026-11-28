@@ -639,3 +639,26 @@ test('request supervisor: only its own token, only claim/report/release, and the
     eq(409, $late->status, 'the owner acted: the claim is gone');
     eq('idle', reqTool($w, 'request_status', ['request_id' => $id])['phase']);
 });
+
+// 2026-11-28, EG: every report ended "blocked on EG", and a spoken alert and a mail followed three minutes later.
+test('request supervisor: a filed report waits quietly; the owner or new work makes it alert again', function () {
+    list($w, $sup) = supervisedWorld();
+    $id = reqTool($w, 'request_open', ['title' => 'Quiet report', 'agents' => ['codex']])['request_id'];
+    $w->clock->t += 200;
+    eq(200, supervise($w, $sup, $id, ['action' => 'claim'])->status);
+    eq(200, supervise($w, $sup, $id, ['action' => 'report', 'finding' => 'f', 'blocked_on' => 'EG must review', 'blocked_owner' => 'EG'])->status);
+    $escalations = function () use ($w, $id) { return count(array_keys(requestEvents($w, $id), 'escalated', true)); };
+    $before = $escalations();              // it had already escalated while idle, before the claim
+    $w->clock->t += 3600;
+    alertsNow($w);
+    eq(null, requestAlert($w, 'request_blocked', $id), 'a report is not an alarm');
+    $view = reqTool($w, 'request_status', ['request_id' => $id]);
+    eq('blocked', $view['phase']);
+    eq('waiting', $view['timer'], 'so no escalation mail either');
+    eq('EG must review', $view['blocked_on'], 'still listed with what it needs');
+    eq($before, $escalations(), 'nothing new escalates');
+    reqTool($w, 'request_update', ['request_id' => $id, 'blocked_on' => 'the printer is off']);
+    $w->clock->t += 3600;
+    alertsNow($w);
+    ok(requestAlert($w, 'request_blocked', $id) !== null, "the owner's own blocker alerts as before");
+});

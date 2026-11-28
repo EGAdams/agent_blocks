@@ -205,6 +205,14 @@ final class RequestPolicy
         return $out;
     }
 
+    /** The request supervisor's report stands: it filed what is needed and from whom, and nothing has moved since.
+     *  The report keeps its label with no claim; the owner acting clears both (RELEASED). */
+    private static function reported(array $req, array $out): bool
+    {
+        return $out['phase'] === 'blocked' && (string) ($req['supervised_label'] ?? '') !== ''
+            && (string) ($req['supervised_by'] ?? '') === '' && $out['progress_at'] <= (int) $req['last_progress_at'];
+    }
+
     private function timers(array $req, array &$out, bool $unassigned, ?array $active, int $now): void
     {
         $epoch = $out['progress_at'];
@@ -214,6 +222,11 @@ final class RequestPolicy
         if ($out['phase'] === 'blocked') {
             $out['events'][] = ['blocked', 'blocked@' . substr(sha1($out['blocked_on']), 0, 12),
                                 ['blocked_on' => $out['blocked_on'], 'owner' => (string) $req['blocked_owner']]];
+        }
+        if (self::reported($req, $out)) {          // EG, 2026-11-28: it waits on a person; listed, not alarmed
+            $out['timer'] = 'waiting';
+            $out['deadline_at'] = null;
+            return;
         }
         if ($unassigned && $out['phase'] === 'queued' && $age >= $this->threshold('accept_seconds')) {
             $out['events'][] = ['not_assigned', 'not_assigned' . $at, $info];
@@ -901,8 +914,11 @@ final class RequestWatch
             if ($finding === '' || $needs === '' || $owner === '') {
                 throw new BridgeError(422, 'invalid_request', 'a report needs finding, blocked_on and blocked_owner');
             }
-            $this->store->set($row['id'], self::RELEASED + ['progress_note' => 'Supervisor: ' . $finding, 'blocked_on' => $needs,
-                                           'blocked_owner' => $owner, 'last_progress_at' => $now, 'updated_at' => $now]);
+            // the claim ends, the label stays: it marks the blocker as the supervisor's report (see reported())
+            $this->store->set($row['id'], ['supervised_by' => null, 'supervised_until' => null,
+                                           'supervised_label' => $who->label, 'progress_note' => 'Supervisor: ' . $finding,
+                                           'blocked_on' => $needs, 'blocked_owner' => $owner, 'last_progress_at' => $now,
+                                           'updated_at' => $now]);
             $this->store->event($row['id'], 'progress', null, ['note' => $finding, 'by' => $who->label], $now);
             $this->store->event($row['id'], 'blocked', null, ['blocked_on' => $needs, 'owner' => $owner, 'by' => $who->label], $now);
         } elseif ($action === 'release') {
