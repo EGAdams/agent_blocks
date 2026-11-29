@@ -1,7 +1,8 @@
 """Collecting from a machine that cannot reach us, and handing it its answers.
 
 The collected machine runs an unrestricted agent, so what is taken from it is narrow and enforced here:
-a reply only to a handoff this machine sent to it, and a request only of a type in ACCEPTED, which are
+a reply only to a handoff this machine sent to it (or passed on to it, see relay.py: that reply is then delivered
+to the supervisor that asked), and a request only of a type in ACCEPTED, which are
 handled by plain code. Nothing it says can wake an agent here.
 """
 from __future__ import annotations
@@ -48,7 +49,10 @@ class Collector:
             for machine in self._catalog.collected():
                 try:
                     for raw in self._point.waiting(machine):
-                        lines.append(f"collect {machine.name}: {self._one(machine, raw, adw_id)}")
+                        try:
+                            lines.append(f"collect {machine.name}: {self._one(machine, raw, adw_id)}")
+                        except Undelivered as error:      # one answer that cannot go on must not hold up the rest
+                            lines.append(f"collect {machine.name}: kept for the next pass ({error})")
                 except Undelivered as error:
                     lines.append(f"collect {machine.name}: not reached ({error})")
             for line in lines:
@@ -62,7 +66,7 @@ class Collector:
             return "skipped something that is not a handoff"
         try:
             if item.kind is MessageKind.REPLY:
-                said = file_reply(self._boxes, machine.agent, item)
+                said = file_reply(self._boxes, machine.agent, item) + self._onward(machine, item)
             else:
                 said = self._request(machine, item, adw_id)
         except Refused as error:
@@ -70,6 +74,15 @@ class Collector:
             return f"refused: {error}"
         self._point.done(machine, item.id, taken=True)
         return said
+
+    def _onward(self, machine: Machine, reply: Envelope) -> str:
+        """The answer to a passed-on todo goes to the supervisor that asked. Raises Undelivered to try again."""
+        asked = self._boxes.find(reply.correlation_id or "")
+        origin = self._catalog.by_agent(asked[1].sender) if asked else None
+        if origin is None or origin.name not in machine.relay_from:
+            return ""
+        self._point.deliver(origin, reply)
+        return f", delivered to {origin.name}"
 
     def _request(self, machine: Machine, item: Envelope, adw_id: str) -> str:
         if item.sender != machine.agent or item.task_type not in ACCEPTED \

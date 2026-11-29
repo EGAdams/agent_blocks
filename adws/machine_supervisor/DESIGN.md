@@ -180,6 +180,10 @@ DAD has no peers and holds no key to any machine: Codex there is unrestricted an
 - Taken: a reply that answers a handoff SQMC sent to DAD, and an `echo` request (plain code, no model: hostname,
   time, agent, run id). Everything else is refused and set aside in `collect_refused/`. A `todo`, `help`, `ask` or
   `mail` from DAD is never accepted. Widening `ACCEPTED` hands DAD a way to prompt or act on SQMC: ask EG first.
+- Relay (2026-11-28, EG asked): `"relay_from": ["BATI"]` on DAD lets BATI's supervisor give it a todo. BATI carries
+  it to SQMC (`RelayedCarrier`), SQMC passes it on over its own SSH (`operations/relay.py`), and the collector
+  delivers the result back to BATI's mailbox, within about two minutes. Only a `todo`, only from the named
+  supervisor, never twice. BATI files only a reply to something it sent. No key is added anywhere; it needs SQMC up.
 - Echo: `adw_machine_handoff.py --to SQMC --type echo --text hi --context '{"correlation":"..."}'`.
 - If DAD is off, nothing is lost: it is taken on a later pass.
 - Not covered: alerts and mail from DAD still stay on DAD.

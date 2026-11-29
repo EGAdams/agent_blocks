@@ -11,7 +11,7 @@ from agent_comms.models import Envelope
 
 from ..envelopes import last_json_line
 from ..errors import Undelivered
-from ..interfaces import IRemoteAdw
+from ..interfaces import ICarrier, IMachineCatalog, IRemoteAdw
 from ..models import Machine, Ran
 from .runtime import run
 
@@ -49,3 +49,15 @@ class SshCarrier:
             return Envelope.model_validate_json(line)
         except ValueError as error:
             raise Undelivered(f"{machine.name} answered with something that is not a handoff: {error}"[:300]) from None
+
+
+class RelayedCarrier:
+    """ICarrier Decorator. A handoff for a machine this one may only reach through its collector goes there."""
+    def __init__(self, inner: ICarrier, catalog: IMachineCatalog) -> None:
+        self._inner, self._catalog = inner, catalog
+
+    def carry(self, machine: Machine, envelope: Envelope, timeout: int) -> Envelope:
+        me = self._catalog.me().name
+        if me in machine.relay_from and machine.collected_by not in ("", me):
+            return self._inner.carry(self._catalog.get(machine.collected_by), envelope, timeout)
+        return self._inner.carry(machine, envelope, timeout)

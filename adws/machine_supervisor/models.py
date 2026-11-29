@@ -44,6 +44,7 @@ class Machine(BaseModel):
     codex: str = ""                     # its absolute path, when cli is codex
     peers: list[str] = Field(default_factory=list)  # who is woken next, in order
     collected_by: str = ""             # no route out of here: that machine collects results and echoes over its SSH
+    relay_from: list[str] = Field(default_factory=list)  # whose supervisor todos the collector passes on to here
     checks: list[Check] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
 

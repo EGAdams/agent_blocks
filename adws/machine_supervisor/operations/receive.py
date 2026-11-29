@@ -20,9 +20,9 @@ ECHO = "echo"               # plain code, no model: from a peer or from a machin
 
 class Receiver:
     def __init__(self, catalog: IMachineCatalog, boxes: IHandoffBoxes, handlers: dict[str, IHandoffHandler],
-                 todo_worker: INudge, clock: IClock, log: IRunLog) -> None:
+                 todo_worker: INudge, clock: IClock, log: IRunLog, relay=None) -> None:
         self._catalog, self._boxes, self._handlers = catalog, boxes, handlers
-        self._todo_worker, self._clock, self._log = todo_worker, clock, log
+        self._todo_worker, self._clock, self._log, self._relay = todo_worker, clock, log, relay
 
     def receive(self, raw: str) -> Envelope:
         """Returns the reply. Raises Refused only for text that is not a handoff addressed to this machine."""
@@ -31,6 +31,8 @@ class Receiver:
             asked = Envelope.model_validate_json(raw)
         except ValueError as error:
             raise Refused(f"not a handoff: {str(error)[:200]}") from None
+        if asked.recipient != me and self._relay is not None and self._relay.takes(asked):
+            return self._relay.pass_on(asked)
         if asked.recipient != me or asked.kind is not MessageKind.REQUEST or not envelopes.ID_PATTERN.match(asked.id) \
                 or not envelopes.NAME_PATTERN.match(asked.sender):
             raise Refused(f"not a request for {me}")

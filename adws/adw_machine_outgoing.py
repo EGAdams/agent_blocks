@@ -8,6 +8,8 @@
     adw_machine_outgoing.py list                  what is waiting to be collected
     adw_machine_outgoing.py taken|refused --id I  the collector has it / will not take it
     adw_machine_outgoing.py deliver < reply.json  file a reply to something this machine asked
+
+`deliver` is also run on a machine in another's `relay_from`, to hand it the answer to a passed-on todo.
 """
 import argparse
 import sys
@@ -43,9 +45,14 @@ def main() -> int:
     else:
         try:
             reply = Envelope.model_validate_json(sys.stdin.read())
-            if not me.collected_by:
-                raise Refused(f"{me.name} is not a collected machine")
-            ok, line = True, file_reply(kit.boxes, kit.catalog.get(me.collected_by).agent, reply)
+            origin = kit.catalog.by_agent(reply.sender)
+            if me.collected_by:
+                sender = kit.catalog.get(me.collected_by).agent
+            elif origin is not None and me.name in origin.relay_from:
+                sender = origin.agent
+            else:
+                raise Refused(f"{me.name} takes no delivery from {reply.sender[:40]}")
+            ok, line = True, file_reply(kit.boxes, sender, reply)
         except (ValueError, Refused) as error:
             ok, line = False, str(error)[:300]
         kit.log.line(f"outgoing: {line}")

@@ -15,7 +15,7 @@ from supervisor_audit.adapters import GatewayRequestSource
 from .adapters.agent import (AgentDirectory, ClaudeCli, LocalAnswerer, LocalRepairAgent, LocalRequestChecker,
                              LocalTodoAgent)
 from .adapters.briefs import FileBriefWriter
-from .adapters.carrier import SshCarrier, SshRemoteAdw
+from .adapters.carrier import RelayedCarrier, SshCarrier, SshRemoteAdw
 from .adapters.collection import (CollectedCarrier, FileOutgoingBox, HeldResults, NoResults, SshCollectionPoint)
 from .adapters.catalog import JsonMachineCatalog
 from .adapters.handoffs import FileHandoffBoxes
@@ -40,6 +40,7 @@ from .operations.followup import IdleFollowUp
 from .operations.handlers import AlertHandler, AskHandler, EchoHandler, HelpHandler, MailHandler
 from .operations.mailbox import Mailboxes
 from .operations.receive import Receiver
+from .operations.relay import Relay
 from .operations.todo import TodoPoster, TodoWorker
 from .operations.watch import Watch
 
@@ -74,7 +75,7 @@ class Kit:
 
         self.remote = SshRemoteAdw(machine)
         self.outgoing = FileOutgoingBox(root / "handoffs")
-        carrier = CollectedCarrier(SshCarrier(self.remote), machine, self.outgoing, self.clock)
+        carrier = CollectedCarrier(RelayedCarrier(SshCarrier(self.remote), self.catalog), machine, self.outgoing, self.clock)
         self.courier = Courier(self.catalog, self.boxes, carrier, self.clock)
 
         briefs = FileBriefWriter(self.catalog, _PACKAGE / "prompts")
@@ -102,7 +103,7 @@ class Kit:
             "alert": AlertHandler(self.toast), "help": HelpHandler(local, self.incidents),
             "ask": AskHandler(LocalAnswerer(cli, briefs, policy)), "mail": MailHandler(self.gmail),
             "echo": EchoHandler(machine.hostname, machine.agent, self.clock),
-        }, work_todos, self.clock, self.log)
+        }, work_todos, self.clock, self.log, Relay(self.catalog, self.boxes, carrier, self.clock, self.log))
         self.todo_poster = TodoPoster(self.catalog, self.courier)
         self.todo_worker = TodoWorker(self.catalog, self.boxes, LocalTodoAgent(cli, briefs), self.lock, self.log,
                                       CodexUsageLimit() if codex else ClaudeUsageLimit(), self.clock,
