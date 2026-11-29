@@ -41,7 +41,7 @@ const STATE_TONES = { running: "go", queued: "wait", "unread reply": "wait", "wa
 // ---- A queued task's terminal: opens under its row, follows what the task does, closes on a second click -------
 const terminals = new Map();        // key -> { node, screen, cursor, timer, following }
 
-function openTerminal(task) {
+function openTerminal(task, failed) {
   const screen = el("div", { className: "screen", role: "log" });
   const it = { screen, cursor: "", following: true, timer: 0,
     node: el("div", { className: "terminal" }, el("div", { className: "terminal-head", textContent: task }), screen) };
@@ -56,13 +56,15 @@ function openTerminal(task) {
       if (!answer.ok) throw new Error(answer.line);
       it.screen.querySelector(".waiting")?.remove();
       const about = answer.data.about;
-      if (trace && !answer.data.lines.length && about) {       // nothing has happened yet: say what is waiting
+      // Nothing has happened yet, or it failed: say what the task is before anything else.
+      if (about && (failed || !answer.data.lines.length)) {
         write(`${about.kind || "task"} from ${about.from} to ${about.to}`);
         write(about.text || "(no description)");
       }
       for (const line of answer.data.lines)
         write(`${new Date(line.at).toLocaleTimeString()}  ${line.text}`, ["failed", "blocked"].includes(line.state));
       it.cursor = answer.data.cursor;
+      if (about && failed) write(`Why it failed: ${about.error || "no failure reason was recorded."}`, true);
       if (!screen.childElementCount)
         screen.append(el("div", { className: "line waiting", textContent: "No actions recorded yet. Waiting…" }));
     } catch (error) {
@@ -90,15 +92,19 @@ const terminalRow = (key, width) => {
   return row;
 };
 
+const rowKey = (columns, cells) =>
+  ["Queue", "Agent", "Task"].map((name) => cells[columns.indexOf(name)]).join("/");
+
 function expandable(row, columns, cells) {
   const task = cells[columns.indexOf("Task")];
-  const key = `${cells[columns.indexOf("Queue")]}/${task}`;
+  const failed = STATE_TONES[cells[columns.indexOf("State")]] === "bad";
+  const key = rowKey(columns, cells);
   const toggle = () => {
     if (terminals.has(key)) {
       closeTerminal(key);
       row.parentNode.querySelector(`tr[data-key="${CSS.escape(key)}"]`)?.remove();
     } else {
-      terminals.set(key, openTerminal(task));
+      terminals.set(key, openTerminal(task, failed));
       row.after(terminalRow(key, columns.length));
     }
     row.setAttribute("aria-expanded", String(terminals.has(key)));
@@ -114,19 +120,18 @@ function expandable(row, columns, cells) {
   return key;
 }
 
-function rowsOf(data) {
-  const shown = new Set();
+// `listed` is every openable row on the page; `keepLost` marks the one table that holds terminals with no row.
+function rowsOf(data, listed, keepLost) {
   const rows = data.rows.flatMap((cells) => {
     const row = tableRow(data.columns, cells);
     if (!data.expandable) return [row];
     const key = expandable(row, data.columns, cells);
-    shown.add(key);
     return terminals.has(key) ? [row, terminalRow(key, data.columns.length)] : [row];
   });
   // An open task that has left the queue keeps its terminal, so its last lines can still be read.
-  if (data.expandable)
+  if (data.expandable && keepLost)
     for (const key of terminals.keys())
-      if (!shown.has(key)) {
+      if (!listed.has(key)) {
         const head = el("tr", { className: "opens", textContent: "", tabIndex: 0 },
           el("td", { colSpan: data.columns.length, textContent: `${key} has left the queue. Click to close.` }));
         const last = terminalRow(key, data.columns.length);
@@ -149,11 +154,11 @@ function tableRow(columns, cells) {
   return row;
 }
 
-const table = (data) => el("section", {}, el("h2", { textContent: data.title }),
-  data.rows.length || (data.expandable && terminals.size)
+const table = (data, listed = new Set(), keepLost = false) => el("section", {}, el("h2", { textContent: data.title }),
+  data.rows.length || (keepLost && [...terminals.keys()].some((key) => !listed.has(key)))
     ? el("div", { className: "table-wrap" }, el("table", {},
         el("tr", {}, ...data.columns.map((c) => el("th", { textContent: c }))),
-        ...rowsOf(data)))
+        ...rowsOf(data, listed, keepLost)))
     : el("p", { textContent: data.empty }));
 
 // A page of read-only data: traced when opened or refreshed, then refreshed quietly.
@@ -179,8 +184,14 @@ function dataPage(name, interval, draw) {
   };
 }
 
+function tablesOf(list) {
+  const openable = list.filter((t) => t.expandable);
+  const listed = new Set(openable.flatMap((t) => t.rows.map((cells) => rowKey(t.columns, cells))));
+  return list.map((t) => table(t, listed, t === openable[0]));
+}
+
 const tables = (data) => [el("p", { textContent: [data.notice, `Taken ${data.taken_at}`].filter(Boolean).join(" · ") }),
-                          ...data.tables.map(table)];
+                          ...tablesOf(data.tables)];
 
 const gauges = (data) => [el("p", { textContent: `Taken ${data.taken_at}` }),
   el("div", { className: "gauges" }, ...data.gauges.map((g) => el("div", { className: "gauge" },

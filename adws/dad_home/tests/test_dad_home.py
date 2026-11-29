@@ -247,7 +247,7 @@ class UnreadReplyAndActivityTest(unittest.TestCase):
         states = {row[1]: row[2] for row in page.tables[0].rows}
         self.assertEqual(states, {"post-office": "unread reply", "dad-codex": "running"})
         self.assertTrue(page.tables[0].expandable)
-        self.assertFalse(page.tables[1].expandable)
+        self.assertTrue(page.tables[1].expandable)
 
     def test_one_tasks_actions_are_read_and_then_only_the_new_ones(self):
         from dad_home.activity import TaskActivity
@@ -295,3 +295,21 @@ class UnreadReplyAndActivityTest(unittest.TestCase):
         from dad_home.activity import TaskActivity
         read = TaskActivity(self.root, self.root / "handoffs").read("50_20261128T170000Z_dddddddd_from_x", None)
         self.assertIsNone(read["about"])
+
+    def failed(self, error):
+        task = "20261128T180000Z_eeeeeeee_from_chatgpt-bridge"
+        for box, extra in (("completed", {}), ("failed", {"error": error})):    # an older copy has no reason
+            folder = self.root / "mailboxes" / "dad-codex" / "inbox" / box
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"50_{task}.json").write_text(json.dumps({"sender": "chatgpt-bridge", "recipient": "dad-codex",
+                                                                "task_type": "implement", "text": "do it", **extra}))
+        from dad_home.activity import TaskActivity
+        return TaskActivity(self.root, self.root / "handoffs"), f"50_{task}"
+
+    def test_a_failed_task_says_why_filtered_and_only_on_the_first_look(self):
+        activity, name = self.failed("BLOCKED: EG must approve")
+        first = activity.read(name, None)
+        self.assertEqual(first["about"]["error"], "BLOCKED: EG must approve")
+        self.assertIsNone(activity.read(name, first["cursor"])["about"])
+        activity, name = self.failed("login APP_PASSWORD=fixture-password refused")
+        self.assertNotIn("fixture-password", activity.read(name, None)["about"]["error"])

@@ -42,7 +42,7 @@ class WorkerQueueSource:
                         tables=[Table(title="Queued and running", columns=columns, rows=waiting,
                                       empty="No tasks are queued.", expandable=True),
                                 Table(title="Failed (history)", columns=columns, rows=failed[-50:],
-                                      empty="No failed tasks.")])
+                                      empty="No failed tasks.", expandable=True)])
 
 
 class SshConnectionsSource:

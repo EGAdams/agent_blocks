@@ -36,7 +36,8 @@ class TaskActivity:
         if not found:
             raise ValueError("that is not a task")
         task, source = found.group(0), PostOfficeEventSource(self._post_office, "DAD")
-        if after is None:
+        first_look = after is None
+        if first_look:
             log = self._post_office / "events.jsonl"
             after = max(0, log.stat().st_size - LOOK_BACK) if log.is_file() else 0
         cursor, lines = after, {}
@@ -48,21 +49,30 @@ class TaskActivity:
             if moved <= cursor:
                 break
             cursor = moved
-        return {"task": task, "cursor": cursor, "lines": list(lines.values())[-MOST:], "about": self._about(name)}
+        return {"task": task, "cursor": cursor, "lines": list(lines.values())[-MOST:],
+                "about": self._about(name) if first_look else None}
 
     def _about(self, name: str) -> dict | None:
-        """What the queue file asks for. `name` has been checked: no path or pattern characters."""
+        """What the queue file asks for, and why it failed if it did. `name` has been checked: no path or pattern
+        characters. A copy that carries a failure reason wins over one that does not."""
+        found = None
         for root in (self._post_office / "mailboxes", self._handoffs):
-            for path in root.rglob(f"{name}.json") if root.is_dir() else []:
+            for path in sorted(root.rglob(f"{name}.json")) if root.is_dir() else []:
                 try:
                     asked = json.loads(path.read_text(encoding="utf-8"))
-                    text = str(asked.get("text") or "")
-                    if SecretScanner().found(text) or ENV_SECRET.search(text) or JWT.search(text):
-                        text = WITHHELD
-                    elif len(text) > TEXT:
-                        text = text[:TEXT] + f"… ({len(text) - TEXT} more characters)"
-                    return {"from": str(asked.get("sender", ""))[:60], "to": str(asked.get("recipient", ""))[:60],
-                            "kind": str(asked.get("task_type", ""))[:40], "text": text}
+                    about = {"from": str(asked.get("sender", ""))[:60], "to": str(asked.get("recipient", ""))[:60],
+                             "kind": str(asked.get("task_type", ""))[:40], "text": _shown(asked.get("text")),
+                             "error": _shown(asked.get("error"))}
                 except (OSError, ValueError, AttributeError):
                     continue
-        return None
+                if found is None or (about["error"] and not found["error"]):
+                    found = about
+        return found
+
+
+def _shown(value: object) -> str:
+    """A task's own words, bounded; withheld whole if anything in them looks like a credential."""
+    text = str(value or "")
+    if SecretScanner().found(text) or ENV_SECRET.search(text) or JWT.search(text):
+        return WITHHELD
+    return text if len(text) <= TEXT else text[:TEXT] + f"… ({len(text) - TEXT} more characters)"
