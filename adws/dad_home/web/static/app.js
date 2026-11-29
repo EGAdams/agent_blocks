@@ -38,24 +38,31 @@ function every(ms, task) {
 const STATE_TONES = { running: "go", queued: "wait", "unread reply": "wait", "waiting to be sent": "wait",
   failed: "bad", undelivered: "bad" };
 
-// ---- A queued task's terminal: opens under its row, follows what the task does, closes on a second click -------
-const terminals = new Map();        // key -> { node, screen, cursor, timer, following }
+// ---- Worker Q rows open a terminal -------------------------------------------------------------------------
+// A terminal closes only when its row is clicked again (EG, 2026-11-28). So the queue page keeps one view for
+// the life of the browser tab: refreshes edit rows in place and never move or rebuild an open terminal, a row
+// whose task leaves the queue stays while it is open, leaving the page only pauses the reading, and which rows
+// are open is remembered across a reload.
+const OPEN_KEY = "dad-queue-open";
+const rowKey = (columns, cells) => ["Queue", "Agent", "Task"].map((name) => cells[columns.indexOf(name)]).join("/");
 
-function openTerminal(task, failed) {
+function openTerminal(task, failed, trace) {
   const screen = el("div", { className: "screen", role: "log" });
-  const it = { screen, cursor: "", following: true, timer: 0,
-    node: el("div", { className: "terminal" }, el("div", { className: "terminal-head", textContent: task }), screen) };
-  screen.onscroll = () => { it.following = screen.scrollTop + screen.clientHeight >= screen.scrollHeight - 8; };
+  const node = el("div", { className: "terminal" }, el("div", { className: "terminal-head", textContent: task }), screen);
+  let cursor = "", following = true, timer = 0, closed = false, paused = false, busy = false;
+  screen.onscroll = () => { following = screen.scrollTop + screen.clientHeight >= screen.scrollHeight - 8; };
+  const follow = () => { if (following) screen.scrollTop = screen.scrollHeight; };
   const write = (text, bad = false) => {
     screen.append(el("div", { className: bad ? "line bad" : "line", textContent: text }));
-    if (it.following) screen.scrollTop = screen.scrollHeight;
+    follow();
   };
-  const poll = async (trace) => {
+  const poll = async (traced) => {
+    busy = true;
     try {
-      const answer = await get(`/dad/api/activity?task=${encodeURIComponent(task)}&after=${it.cursor}${trace ? "&trace=1" : ""}`);
+      const answer = await get(`/dad/api/activity?task=${encodeURIComponent(task)}&after=${cursor}${traced ? "&trace=1" : ""}`);
       if (!answer.ok) throw new Error(answer.line);
-      it.screen.querySelector(".waiting")?.remove();
-      const about = answer.data.about;
+      screen.querySelector(".waiting")?.remove();
+      const about = answer.data.about;          // comes with the first look only
       // Nothing has happened yet, or it failed: say what the task is before anything else.
       if (about && (failed || !answer.data.lines.length)) {
         write(`${about.kind || "task"} from ${about.from} to ${about.to}`);
@@ -63,116 +70,190 @@ function openTerminal(task, failed) {
       }
       for (const line of answer.data.lines)
         write(`${new Date(line.at).toLocaleTimeString()}  ${line.text}`, ["failed", "blocked"].includes(line.state));
-      it.cursor = answer.data.cursor;
+      cursor = answer.data.cursor;
       if (about && failed) write(`Why it failed: ${about.error || "no failure reason was recorded."}`, true);
       if (!screen.childElementCount)
         screen.append(el("div", { className: "line waiting", textContent: "No actions recorded yet. Waiting…" }));
     } catch (error) {
       write(`cannot read the actions: ${error.message}`, true);
     }
-    if (it.node.dataset.closed !== "yes") it.timer = setTimeout(() => poll(false), 1500);
+    busy = false;
+    if (!closed && !paused) timer = setTimeout(poll, 1500);
   };
-  poll(true);
-  return it;
-}
-
-function closeTerminal(key) {
-  const it = terminals.get(key);
-  if (!it) return;
-  it.node.dataset.closed = "yes";
-  clearTimeout(it.timer);
-  it.node.remove();
-  terminals.delete(key);
-}
-
-// The terminal's own row, kept alive across the page's refreshes so nothing already shown is lost.
-const terminalRow = (key, width) => {
-  const row = el("tr", { className: "terminal-row" }, el("td", { colSpan: width }, terminals.get(key).node));
-  row.dataset.key = key;
-  return row;
-};
-
-const rowKey = (columns, cells) =>
-  ["Queue", "Agent", "Task"].map((name) => cells[columns.indexOf(name)]).join("/");
-
-function expandable(row, columns, cells) {
-  const task = cells[columns.indexOf("Task")];
-  const failed = STATE_TONES[cells[columns.indexOf("State")]] === "bad";
-  const key = rowKey(columns, cells);
-  const toggle = () => {
-    if (terminals.has(key)) {
-      closeTerminal(key);
-      row.parentNode.querySelector(`tr[data-key="${CSS.escape(key)}"]`)?.remove();
-    } else {
-      terminals.set(key, openTerminal(task, failed));
-      row.after(terminalRow(key, columns.length));
-    }
-    row.setAttribute("aria-expanded", String(terminals.has(key)));
+  poll(trace);
+  return {
+    node,
+    follow,
+    pause() { paused = true; clearTimeout(timer); },
+    resume() { if (paused) { paused = false; if (!busy) poll(false); } },
+    close() { closed = true; clearTimeout(timer); node.remove(); },
   };
-  row.classList.add("opens");
-  row.tabIndex = 0;
-  row.title = "Show what this task is doing";
-  row.setAttribute("aria-expanded", String(terminals.has(key)));
-  row.onclick = toggle;
-  row.onkeydown = (event) => {
-    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggle(); }
-  };
-  return key;
 }
 
-// `listed` is every openable row on the page; `keepLost` marks the one table that holds terminals with no row.
-function rowsOf(data, listed, keepLost) {
-  const rows = data.rows.flatMap((cells) => {
-    const row = tableRow(data.columns, cells);
-    if (!data.expandable) return [row];
-    const key = expandable(row, data.columns, cells);
-    return terminals.has(key) ? [row, terminalRow(key, data.columns.length)] : [row];
-  });
-  // An open task that has left the queue keeps its terminal, so its last lines can still be read.
-  if (data.expandable && keepLost)
-    for (const key of terminals.keys())
-      if (!listed.has(key)) {
-        const head = el("tr", { className: "opens", textContent: "", tabIndex: 0 },
-          el("td", { colSpan: data.columns.length, textContent: `${key} has left the queue. Click to close.` }));
-        const last = terminalRow(key, data.columns.length);
-        head.onclick = () => { closeTerminal(key); head.remove(); last.remove(); };
-        rows.push(head, last);
-      }
-  return rows;
+function cellsOf(columns, cells) {
+  const at = columns.indexOf("State");
+  return cells.map((c, i) => el("td", {},
+    i === at && STATE_TONES[c] ? el("span", { className: "state", textContent: c }) : c));
 }
 
-// Reattaching a node loses its scroll position: put the followed ones back at the bottom.
-const followTerminals = () => {
-  for (const it of terminals.values()) if (it.following) it.screen.scrollTop = it.screen.scrollHeight;
-};
+function paint(row, columns, cells) {
+  row.replaceChildren(...cellsOf(columns, cells));
+  const tone = STATE_TONES[cells[columns.indexOf("State")]];
+  if (tone) row.dataset.tone = tone; else delete row.dataset.tone;
+}
 
 function tableRow(columns, cells) {
-  const at = columns.indexOf("State");
-  const row = el("tr", {}, ...cells.map((c, i) => el("td", {},
-    i === at && STATE_TONES[c] ? el("span", { className: "state", textContent: c }) : c)));
-  if (STATE_TONES[cells[at]]) row.dataset.tone = STATE_TONES[cells[at]];
+  const row = el("tr");
+  paint(row, columns, cells);
   return row;
 }
 
-const table = (data, listed = new Set(), keepLost = false) => el("section", {}, el("h2", { textContent: data.title }),
-  data.rows.length || (keepLost && [...terminals.keys()].some((key) => !listed.has(key)))
+const remembered = () => {
+  try { return JSON.parse(sessionStorage.getItem(OPEN_KEY)) ?? []; } catch { return []; }
+};
+
+// One table that is edited, never rebuilt.
+function liveTable(index) {
+  const rows = new Map();                // key -> { row, cells, terminal, under, openedAt }
+  const title = el("h2"), none = el("p"), head = el("tr"), body = el("tbody");
+  const wrap = el("div", { className: "table-wrap" }, el("table", {}, el("thead", {}, head), body));
+  const node = el("section", {}, title, none, wrap);
+  let columns = [];
+
+  const remember = () => {
+    const others = remembered().filter((o) => o.table !== index);
+    const mine = [...rows].filter(([, e]) => e.terminal).map(([key, e]) => ({ table: index, key, cells: e.cells }));
+    try { sessionStorage.setItem(OPEN_KEY, JSON.stringify([...others, ...mine])); } catch { /* private window */ }
+  };
+  const empty = () => { none.hidden = rows.size > 0; wrap.hidden = rows.size === 0; };
+
+  const open = (entry, trace) => {
+    const task = entry.cells[columns.indexOf("Task")];
+    const failed = STATE_TONES[entry.cells[columns.indexOf("State")]] === "bad";
+    entry.terminal = openTerminal(task, failed, trace);
+    entry.under = el("tr", { className: "terminal-row" }, el("td", { colSpan: columns.length }, entry.terminal.node));
+    entry.row.after(entry.under);
+    entry.openedAt = Date.now();
+    entry.row.setAttribute("aria-expanded", "true");
+  };
+  const close = (key, entry) => {
+    entry.terminal.close();
+    entry.under.remove();
+    entry.terminal = entry.under = null;
+    entry.row.setAttribute("aria-expanded", "false");
+    if (entry.gone) { entry.row.remove(); rows.delete(key); empty(); }
+  };
+  const toggle = (key) => {
+    const entry = rows.get(key);
+    if (!entry.terminal) open(entry, true);
+    else if (Date.now() - entry.openedAt > 600) close(key, entry);   // a double tap is one click, not two
+    remember();
+  };
+
+  const add = (key, cells) => {
+    const entry = { row: tableRow(columns, cells), cells, terminal: null, under: null, openedAt: 0, gone: false };
+    entry.row.className = "opens";
+    entry.row.tabIndex = 0;
+    entry.row.title = "Click to show or hide what this task is doing";
+    entry.row.setAttribute("aria-expanded", "false");
+    entry.row.onclick = (event) => {
+      if (event.detail > 1 || String(getSelection())) return;      // a double click, or text being selected
+      toggle(key);
+    };
+    // Not the space bar: it is how a page is scrolled, and it was closing the row that still had the focus.
+    entry.row.onkeydown = (event) => { if (event.key === "Enter" && !event.repeat) toggle(key); };
+    rows.set(key, entry);
+    return entry;
+  };
+
+  return {
+    node,
+    update(data) {
+      title.textContent = data.title;
+      none.textContent = data.empty;
+      if (!columns.length) {
+        columns = data.columns;
+        head.replaceChildren(...columns.map((c) => el("th", { textContent: c })));
+      }
+      const listed = new Set();
+      let before = body.firstChild;
+      for (const cells of data.rows) {
+        const key = rowKey(columns, cells);
+        listed.add(key);
+        let entry = rows.get(key);
+        if (entry) {
+          if (entry.gone || entry.cells.join("\n") !== cells.join("\n")) paint(entry.row, columns, cells);
+          entry.cells = cells;
+          entry.gone = false;
+          before = (entry.under ?? entry.row).nextSibling;          // rows already here are never moved
+        } else {
+          entry = add(key, cells);
+          body.insertBefore(entry.row, before);
+        }
+      }
+      for (const saved of remembered().filter((o) => o.table === index)) {
+        let entry = rows.get(saved.key);
+        if (!entry) {                                              // open before a reload, and since left the queue
+          entry = add(saved.key, saved.cells);
+          body.append(entry.row);
+        }
+        if (!entry.terminal) open(entry, false);
+      }
+      for (const [key, entry] of rows) {
+        if (listed.has(key) || entry.gone) continue;
+        if (!entry.terminal) { entry.row.remove(); rows.delete(key); continue; }
+        entry.gone = true;                                          // keep it where it is until it is clicked
+        const state = entry.row.children[columns.indexOf("State")];
+        state.textContent = "left the queue";
+        delete entry.row.dataset.tone;
+      }
+      empty();
+      remember();
+    },
+    pause() { for (const e of rows.values()) e.terminal?.pause(); },
+    resume() { for (const e of rows.values()) if (e.terminal) { e.terminal.resume(); e.terminal.follow(); } },
+  };
+}
+
+function queueView() {
+  const note = el("p"), root = el("div", {}, note), list = [];
+  return {
+    attach(body) { body.append(root); list.forEach((t) => t.resume()); },
+    update(data) {
+      note.textContent = [data.notice, `Taken ${data.taken_at}`].filter(Boolean).join(" · ");
+      data.tables.forEach((table, i) => {
+        if (!list[i]) { list[i] = liveTable(i); root.append(list[i].node); }
+        list[i].update(table);
+      });
+    },
+    leave() { list.forEach((t) => t.pause()); },
+  };
+}
+
+// ---- Read-only pages ---------------------------------------------------------------------------------------
+const table = (data) => el("section", {}, el("h2", { textContent: data.title }),
+  data.rows.length
     ? el("div", { className: "table-wrap" }, el("table", {},
         el("tr", {}, ...data.columns.map((c) => el("th", { textContent: c }))),
-        ...rowsOf(data, listed, keepLost)))
+        ...data.rows.map((r) => tableRow(data.columns, r))))
     : el("p", { textContent: data.empty }));
 
+// A page that is simply drawn again from each read.
+function redrawn(draw) {
+  let body = null;
+  return { attach(into) { body = into; }, update(data) { body.replaceChildren(...draw(data)); }, leave() {} };
+}
+
 // A page of read-only data: traced when opened or refreshed, then refreshed quietly.
-function dataPage(name, interval, draw) {
+function dataPage(name, interval, view) {
   return (host) => {
     const body = el("div");
     let alive = true;
+    view.attach(body);
     const load = async (traced) => {
       const answer = await get(`/dad/api/page/${name}${traced ? "?trace=1" : ""}`);
       if (!answer.ok) throw new Error(answer.line);
-      if (alive) {
-        body.replaceChildren(...draw(answer.data));
-        followTerminals();
-      }
+      if (alive) view.update(answer.data);
       if (traced && alive) say(`Read by ADW ${answer.adw_id}`);
     };
     const refresh = el("button", { textContent: "Refresh",
@@ -180,18 +261,12 @@ function dataPage(name, interval, draw) {
     host.append(el("div", { className: "row" }, refresh), body);
     load(true).catch((e) => say(e.message, true));
     const stop = every(interval, () => load(false));
-    return () => { alive = false; stop(); [...terminals.keys()].forEach(closeTerminal); };
+    return () => { alive = false; stop(); view.leave(); };
   };
 }
 
-function tablesOf(list) {
-  const openable = list.filter((t) => t.expandable);
-  const listed = new Set(openable.flatMap((t) => t.rows.map((cells) => rowKey(t.columns, cells))));
-  return list.map((t) => table(t, listed, t === openable[0]));
-}
-
 const tables = (data) => [el("p", { textContent: [data.notice, `Taken ${data.taken_at}`].filter(Boolean).join(" · ") }),
-                          ...tablesOf(data.tables)];
+                          ...data.tables.map(table)];
 
 const gauges = (data) => [el("p", { textContent: `Taken ${data.taken_at}` }),
   el("div", { className: "gauges" }, ...data.gauges.map((g) => el("div", { className: "gauge" },
@@ -399,9 +474,9 @@ const TABS = [
   ["notes", "Notes", notesPage],
   ["plan", "Plan for Today", planPage],
   ["terminal", "Terminal", terminalPage],
-  ["queue", "Worker Q", dataPage("queue", 10000, tables)],
-  ["ssh", "SSH Connections", dataPage("ssh", 10000, tables)],
-  ["monitor", "PC Monitor", dataPage("monitor", 3000, gauges)],
+  ["queue", "Worker Q", dataPage("queue", 10000, queueView())],
+  ["ssh", "SSH Connections", dataPage("ssh", 10000, redrawn(tables))],
+  ["monitor", "PC Monitor", dataPage("monitor", 3000, redrawn(gauges))],
   ["debugger", "Object Debugger", debuggerPage],
 ];
 

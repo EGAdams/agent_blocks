@@ -46,3 +46,6 @@ on a second click. `activity.py` reads that task's lines from the post office's 
 live_activity's reader; a row with no actions yet shows the task's description (sender, receiver, kind, filtered
 text, first 2000 characters). Opening is a run (`adw_dad_home_activity.py`); the 1.5 s polls are not. A queued reply
 nobody has read shows as "unread reply".
+**A terminal closes only when its row is clicked again** (EG). The queue tab keeps one view for the browser tab's
+life and edits rows in place; leaving the tab pauses reading; open rows survive a reload (sessionStorage); a row
+whose task leaves the queue stays while open. Double clicks, double taps and the space bar do not close it.
