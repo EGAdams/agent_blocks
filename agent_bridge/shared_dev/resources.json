@@ -18,7 +18,7 @@
                                          "abstract/polling-controller.interface.js", "abstract/terminal-feed.js" ] },
     { "id": "realtime-monitor-kit",
       "title": "Monitor view updaters, fetch runners (backoff, dedup, last-good), poll scheduler, reusable web-component kit",
-      "root": "dashboard_js", "paths": [ "abstract/monitors", "components/component-kit" ] },
+      "root": "dashboard_js", "paths": [ "abstract/monitors", "abstract/not-implemented.js", "components/component-kit" ] },
     { "id": "object-trace", "title": "Object debugger backend (inspector, tracer, liveness)", "in_repo": "lancedb_memory/object_trace" },
     { "id": "live-activity", "title": "Live activity event sources (Python)", "in_repo": "adws/live_activity" },
     { "id": "architecture-docs", "title": "Bridge architecture, object debugger and discovery docs",

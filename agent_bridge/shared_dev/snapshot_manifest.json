@@ -1,6 +1,6 @@
 {
  "origin_machine": "DESKTOP-2OBSQMC",
- "published": "2026-12-01T00:40:43+00:00",
+ "published": "2026-12-01T00:49:39+00:00",
  "resources": {
   "gof-constitution": {
    "gof_debug_tacticts.md": {
@@ -459,6 +459,13 @@
      "BATI": "identical"
     },
     "sha256": "9c4df914be2c5433549827eb063a7e69ac4cbb0d4b95db41fcbddcbf7203a52e"
+   },
+   "abstract/not-implemented.js": {
+    "bytes": 763,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "6dce178e9124556edc6db33a6835edf8649244f9ffed4881ae098ad3fc97c7b6"
    },
    "components/component-kit/component-base.js": {
     "bytes": 615,
