@@ -16,12 +16,13 @@ const runner = createMonitorFetchRunner({
   },
 }, { baseMs: 1000, maxMs: 5000, notFoundMs: 5000 });
 
-function render(data) {
+function render({ data, revision }) {
   const { scrollX, scrollY } = window;
   const nextTitle = data?.title ?? "";
   const nextText = data?.text ?? "";
   if (title.textContent !== nextTitle) title.textContent = nextTitle;
   if (text.textContent !== nextText) text.textContent = nextText;
+  if (text.dataset.revision !== revision) text.dataset.revision = revision;
   const missing = data === null;
   if (title.hidden !== missing) title.hidden = missing;
   if (text.hidden !== missing) text.hidden = missing;
@@ -41,7 +42,7 @@ const source = {
     try {
       const snapshot = await runner.run("/dad/api/current-note");
       if (snapshot.stale) return showConnection(false);
-      render(snapshot.data);
+      render(snapshot);
       if (streamReady) showConnection(true);
     } catch {
       showConnection(false);

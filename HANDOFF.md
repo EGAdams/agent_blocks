@@ -1411,3 +1411,18 @@ Content hashes for all five existing notes matched before and after.
   `dad-home.service`. Private HTTPS Chromium showed Live and rendered the
   same selected note as the JSON and version 1 SSE snapshot. No live note
   edits, commit, push or gateway change. No activation steps remain.
+
+## Dad Home live Current Note edit - 2026-12-01 UTC
+
+- Verified on dadscomputer at 344ac61 plus the working-tree revision fix.
+  Headless Chromium on port 8800 used one navigation and the existing
+  shared fetch runner and scheduler. A component SSE update triggered
+  the append refresh in 23 ms. With SSE blocked, polling showed the
+  replacement in 4.928 s and the unavailable state after trash in 4.845 s.
+  Stale save was refused and the next poll kept the replacement.
+- Initial HTML and live refreshes now expose the snapshot revision as
+  data-revision on the note text element. All 36 Dad Home tests passed.
+- Removed the temporary service override and restored the original
+  selection. Confirmed the sole throwaway note is in trash and absent
+  from the active store. Dad's real note content was never requested.
+  No further activation is needed on dadscomputer. Changes are uncommitted.

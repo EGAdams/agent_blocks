@@ -98,6 +98,7 @@ class CurrentNoteHttpTest(unittest.TestCase):
     def test_note_snapshot_is_fresh_selected_only_and_reports_unavailable(self):
         page = self.get("/current-note").read()
         self.assertIn(b"&lt;script&gt;text&lt;/script&gt;", page)
+        self.assertIn(f'data-revision="{self.note.revision}"'.encode(), page)
         self.assertIn(b'<script type="module" src="/current-note.js">', page)
         route = "/dad/api/current-note"
         response = self.get(route)
@@ -107,7 +108,9 @@ class CurrentNoteHttpTest(unittest.TestCase):
         self.assertEqual(json.load(self.get(route))["data"]["text"], "new")
         self.writer.trash(changed.note_id, changed.revision)
         self.assertIsNone(json.load(self.get(route))["data"])
-        self.assertIn(b"The selected note is unavailable.", self.get("/current-note").read())
+        page = self.get("/current-note").read()
+        self.assertIn(b"The selected note is unavailable.", page)
+        self.assertIn(b'data-revision="missing"', page)
 
     def test_snapshot_and_stream_are_host_and_same_origin_guarded(self):
         for route in ("/dad/api/current-note", "/dad/api/components"):

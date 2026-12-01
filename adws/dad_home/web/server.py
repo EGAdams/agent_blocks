@@ -153,11 +153,12 @@ class App:
         return current_note(self._kit.notes.read, self._kit.settings.current_note_id)
 
     def _current_note(self) -> Reply:
-        data = self._current_note_component().data
+        snapshot = self._current_note_component()
+        data = snapshot.data
         title = escape(data.title) if data else ""
         text = escape(data.text) if data else ""
         page = (STATIC / "current-note.html").read_text(encoding="utf-8").format(
-            title=title, text=text, note_hidden="" if data else " hidden",
+            title=title, text=text, revision=escape(snapshot.revision), note_hidden="" if data else " hidden",
             missing_hidden=" hidden" if data else "")
         return Reply(200, "text/html; charset=utf-8", page.encode("utf-8"))
 
