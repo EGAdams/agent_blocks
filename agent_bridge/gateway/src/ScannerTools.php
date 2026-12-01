@@ -91,7 +91,8 @@ final class ScannerTools
         if (!isset(self::TOOLS[$name]) || !$this->scopes->allows($who, self::TOOLS[$name])) {
             return false;
         }
-        return $name !== 'scanner_start' || $this->startEnabled;
+        return $this->client->permits($who, 'scanner', 'scanners', 'scan')
+            && ($name !== 'scanner_start' || $this->startEnabled);
     }
 
     private function start(Request $r, Principal $who, array $args): array

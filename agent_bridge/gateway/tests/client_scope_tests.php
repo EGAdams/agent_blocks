@@ -49,3 +49,45 @@ test('REST status: recent_events is present and bounded', function () {
     eq(701, $status->json['recent_events'][49]['seq']);
     ok(!isset($status->json['prompt']), 'prompt leaked');
 });
+
+test('dad email: only Dad discovers and submits the matching route, only Dad worker claims', function () {
+    $dad = 'k_' . str_pad('2', 24, '0', STR_PAD_LEFT);
+    $owner = 'k_' . str_pad('3', 24, '0', STR_PAD_LEFT);
+    $w = new World([
+        'allowed_operations' => ['inspect', 'implement'],
+        'allowed_modes' => ['read_only', 'workspace_write'],
+        'client_scopes' => [
+            $dad => ['sender' => 'chatgpt-bridge', 'agents' => ['dad-email'], 'workspaces' => ['dad-email']],
+            $owner => ['sender' => 'chatgpt-bridge'],
+        ],
+        'private_agent_routes' => ['dad-email' => ['client_id' => $dad, 'sender' => 'dad-chatgpt-bridge']],
+        'agents' => [
+            ['name' => 'dad-email', 'display_name' => 'Dad Email', 'description' => 'Dad only',
+             'operations' => ['inspect', 'implement'], 'workspaces' => ['dad-email'],
+             'write_workspaces' => ['dad-email']],
+            ['name' => 'notes', 'display_name' => 'Owner Notes', 'description' => 'Owner',
+             'operations' => ['inspect'], 'workspaces' => ['notes']],
+        ],
+    ]);
+    $pinned = \AgentBridge\TokenAuthenticator::issue($w->pdo, $w->ids, $w->clock, 'worker', 'wsl-dadscomputer-machine');
+    $w->rebuild(['worker_pins' => [$pinned['id'] => ['dad-email']]]);
+    $req = ['agent' => 'dad-email', 'workspace' => 'dad-email', 'operation' => 'inspect', 'prompt' => '{"email":"list"}'];
+    eq(['notes'], array_column($w->call('GET', '/agents', $w->client2)->json['agents'], 'name'));
+    eq('dad-email', $w->call('GET', '/agents', $w->client)->json['agents'][0]['name']);
+    $ownerNotes = ['agent' => 'notes', 'workspace' => 'notes', 'operation' => 'inspect'];
+    eq(403, $w->submit($ownerNotes)->status);
+    eq(201, $w->submit($ownerNotes, $w->client2)->status);
+    eq(403, $w->submit($req, $w->client2)->status);
+    eq(403, $w->submit(['operation' => 'implement', 'approval_mode' => 'workspace_write'] + $req, $w->client2)->status);
+    eq(201, $w->submit(['operation' => 'implement', 'approval_mode' => 'workspace_write', 'prompt' => '{"email":"draft"}'] + $req)->status);
+    eq(403, $w->submit(['workspace' => 'notes'] + $req)->status);
+    eq(403, $w->submit(['agent' => 'dad-codex'] + $req)->status);
+    $task = $w->submit($req);
+    eq(201, $task->status);
+    $id = $task->json['task_id'];
+    eq(404, $w->call('GET', "/tasks/$id/result", $w->client2)->status);
+    eq(409, $w->call('POST', "/worker/tasks/$id/claim", $w->worker, ['worker_id' => 'owner'])->status);
+    $claim = $w->call('POST', "/worker/tasks/$id/claim", $pinned['token'], ['worker_id' => 'dad']);
+    eq(200, $claim->status);
+    eq('dad-chatgpt-bridge', $claim->json['sender']);
+});

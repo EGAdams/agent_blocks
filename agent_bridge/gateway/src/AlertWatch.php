@@ -642,22 +642,96 @@ final class AlertWatch
     }
 }
 
-/** Who may see and acknowledge alerts: the named ids or labels, plus every identity bound in client_scopes (EG's). */
-final class AlertViewers
+/** Shared owner visibility is explicit; a task scope grants only the caller's own records.
+ * Strategy shared by REST, MCP and appended notices. Repositories supply trusted ownership.
+ */
+final class AlertViewers implements IRecordVisibility
 {
     /** @var string[] */ private $named;
     /** @var string[] */ private $bound;
+    /** @var ITaskRepository|null */ private $tasks;
+    /** @var IRequestStore|null */ private $requests;
+    /** @var WorkerPins|null */ private $pins;
 
-    public function __construct(array $named, array $clientScopeBindings)
+    public function __construct(array $named, array $clientScopeBindings, ?ITaskRepository $tasks = null,
+                                ?IRequestStore $requests = null, ?WorkerPins $pins = null)
     {
         $this->named = array_map('strval', $named);
         $this->bound = array_map('strval', array_keys($clientScopeBindings));
+        $this->tasks = $tasks;
+        $this->requests = $requests;
+        $this->pins = $pins;
+    }
+
+    private function workerWorkspaces(Principal $who): ?array
+    {
+        return $this->pins === null ? null : $this->pins->workspacesFor($who);
     }
 
     public function allows(Principal $who): bool
     {
-        return $who->role === 'client' && (in_array($who->id, $this->named, true) || in_array($who->label, $this->named, true)
-                                           || in_array($who->id, $this->bound, true) || in_array('*', $this->named, true));
+        return $who->role === 'client' && ($this->shared($who) || in_array($who->id, $this->bound, true));
+    }
+
+    public function shared(Principal $who): bool
+    {
+        if ($who->role === 'worker') {
+            return $this->workerWorkspaces($who) === null;
+        }
+        return $who->role === 'client' && (in_array($who->id, $this->named, true)
+            || (!in_array($who->id, $this->bound, true)
+                && (in_array($who->label, $this->named, true) || in_array('*', $this->named, true))));
+    }
+
+    /** Unknown ownership, global worker alerts and label-only matches are withheld. */
+    public function visible(Principal $who, array $alert): bool
+    {
+        if ($this->shared($who)) { return true; }
+        if ($who->role === 'client' && !$this->allows($who)) { return false; }
+        $taskId = $alert['task_id'] ?? null;
+        if ($taskId !== null) {
+            $task = $this->tasks === null ? null : $this->tasks->find((string) $taskId);
+            if ($task === null) { return false; }
+            return $who->role === 'client' ? $task['client_id'] === $who->id
+                : in_array($task['workspace'], $this->workerWorkspaces($who) ?? [], true);
+        }
+        $details = $alert['details'] ?? [];
+        $details = is_string($details) ? json_decode($details, true) : $details;
+        if ($who->role !== 'client' || !is_array($details)) { return false; }
+        $requestId = $details['request_id'] ?? null;
+        if (is_string($requestId) && $this->requests !== null) {
+            $request = $this->requests->find($requestId);
+            return $request !== null && $request['client_id'] === $who->id;
+        }
+        return ($alert['kind'] ?? '') === 'status_loop' && ($details['client_id'] ?? null) === $who->id;
+    }
+
+    public function snapshot(Principal $who, array $snapshot): array
+    {
+        if ($this->shared($who)) { return $snapshot; }
+        foreach (['alerts', 'recently_resolved'] as $key) {
+            $snapshot[$key] = array_values(array_filter($snapshot[$key], function ($a) use ($who) {
+                return $this->visible($who, $a);
+            }));
+        }
+        $snapshot['unacknowledged'] = count(array_filter($snapshot['alerts'], function ($a) { return !$a['acknowledged']; }));
+        $snapshot['workers'] = [];
+        if (is_array($snapshot['requests'] ?? null)) {
+            foreach (['open', 'recently_closed'] as $key) {
+                $snapshot['requests'][$key] = array_values(array_filter($snapshot['requests'][$key], function ($r) use ($who) {
+                    $row = $this->requests === null ? null : $this->requests->find($r['request_id']);
+                    return $who->role === 'client' && $row !== null && $row['client_id'] === $who->id;
+                }));
+            }
+        }
+        return $snapshot;
+    }
+
+    public function requireAlert(Principal $who, ?array $alert): void
+    {
+        if ($alert === null || !$this->visible($who, $alert)) {
+            throw new BridgeError(404, 'not_found', 'no such alert');
+        }
     }
 }
 
@@ -667,9 +741,9 @@ final class AlertTools implements IToolFamily
     const TOOLS = ['bridge_alerts', 'bridge_alert_acknowledge'];
 
     /** @var AlertWatch */ private $watch;
-    /** @var AlertViewers */ private $viewers;
+    /** @var IRecordVisibility */ private $viewers;
 
-    public function __construct(AlertWatch $watch, AlertViewers $viewers)
+    public function __construct(AlertWatch $watch, IRecordVisibility $viewers)
     {
         $this->watch   = $watch;
         $this->viewers = $viewers;
@@ -725,11 +799,13 @@ final class AlertTools implements IToolFamily
         try {
             if ($name === 'bridge_alerts') {
                 $this->watch->refresh();
-                $out = $this->watch->snapshot();
+                $out = $this->viewers->snapshot($who, $this->watch->snapshot());
                 $this->watch->store()->markShown(array_column(array_filter($out['alerts'], function ($a) {
                     return !$a['acknowledged'];
                 }), 'alert_id'), $who->label, $out['now']);
             } else {
+                $id = isset($args['alert_id']) && is_string($args['alert_id']) ? $args['alert_id'] : '';
+                $this->viewers->requireAlert($who, $this->watch->store()->find($id));
                 $out = $this->watch->acknowledge($who, isset($args['alert_id']) ? (string) $args['alert_id'] : '',
                                                  isset($args['note']) && is_string($args['note']) ? $args['note'] : '');
             }
@@ -747,11 +823,11 @@ final class AlertNotice
     const MAX_LISTED = 5;
 
     /** @var AlertWatch */ private $watch;
-    /** @var AlertViewers */ private $viewers;
+    /** @var IRecordVisibility */ private $viewers;
     /** @var IClock */ private $clock;
     /** @var RequestWatch|null records each call, for the status-loop check */ private $requests;
 
-    public function __construct(AlertWatch $watch, AlertViewers $viewers, IClock $clock, ?RequestWatch $requests = null)
+    public function __construct(AlertWatch $watch, IRecordVisibility $viewers, IClock $clock, ?RequestWatch $requests = null)
     {
         $this->requests = $requests;
         $this->watch   = $watch;
@@ -773,8 +849,8 @@ final class AlertNotice
         }
         try {
             $now     = $this->clock->now();
-            $pending = array_values(array_filter($this->watch->store()->open(), function ($a) {
-                return $a['acknowledged_at'] === null;
+            $pending = array_values(array_filter($this->watch->store()->open(), function ($a) use ($who) {
+                return $a['acknowledged_at'] === null && $this->viewers->visible($who, $a);
             }));
             if ($pending === []) {
                 return $result;

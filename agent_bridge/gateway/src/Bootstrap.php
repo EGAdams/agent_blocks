@@ -102,11 +102,14 @@ final class Bootstrap
                                         (int) $config['printer_max_open']);
         $grants    = McpEndpoint::grants($config['allowed_operations'], $config['allowed_modes'], $config['operation_modes']);
         $clientScopes = new ClientScopes($config['client_scopes'] ?? [], $config['protected_agents'] ?? [],
-                                         $config['protected_workspaces'] ?? []);
+                                         $config['protected_workspaces'] ?? [], $config['private_agent_routes'] ?? []);
 
+        $requestStore = new SqliteRequestStore($pdo);
+        $viewers = new AlertViewers((array) ($config['alert_viewers'] ?? []), (array) ($config['client_scopes'] ?? []),
+                                    $store, $requestStore, new WorkerPins((array) ($config['worker_pins'] ?? [])));
         $reqCfg   = (array) ($config['requests'] ?? []);
-        $requests = new RequestWatch(new SqliteRequestStore($pdo), new RequestPolicy(array_intersect_key($reqCfg, RequestPolicy::defaults())),
-                                     $clock, $ids, $audit, $pdo);
+        $requests = new RequestWatch($requestStore, new RequestPolicy(array_intersect_key($reqCfg, RequestPolicy::defaults())),
+                                     $clock, $ids, $audit, $pdo, $viewers);
         $submit = new SubmitWorkflow([
             new ReceiveTaskPhase($maxBody),
             new AuthenticateTaskPhase($auth),
@@ -119,7 +122,7 @@ final class Bootstrap
             new LinkRequestPhase($requests),
         ], $audit);
 
-        $client = new ClientTasks($submit, $store, $registry, $audit);
+        $client = new ClientTasks($submit, $store, $registry, $audit, $clientScopes);
         $uploads = new SqliteUploadStore($pdo, $clock, $ids);
         $notes   = new NotesTools($client, $clientScopes, $audit, $grants, (int) ($config['notes_wait_seconds'] ?? 30), null,
                                   $uploads);
@@ -132,7 +135,6 @@ final class Bootstrap
                                    new QueueWatchPolicy(array_intersect_key($watchCfg, QueueWatchPolicy::defaults())),
                                    new AlertEscalation((array) $watchCfg['escalate_after']), $clock, $audit, $pdo,
                                    (int) $watchCfg['refresh_seconds'], $requests);
-        $viewers  = new AlertViewers((array) ($config['alert_viewers'] ?? []), (array) ($config['client_scopes'] ?? []));
         $mcp    = new McpEndpoint($auth, $client, (string) $config['memory_agent'], (string) $config['memory_workspace'],
                                   $settings->challenge(), $grants,
                                   new ScannerTools($client, $store, $scanStore, $blobs, $scopes, $audit,

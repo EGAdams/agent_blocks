@@ -11,19 +11,69 @@ final class ClientScopes
     private $bindings;
     private $protectedAgents;
     private $protectedWorkspaces;
-    public function __construct(array $bindings = [], array $protectedAgents = [], array $protectedWorkspaces = [])
+    /** @var array<string,array{client_id:string,sender:string}> agent => the one principal that may use it, and its own sender */
+    private $privateRoutes;
+    public function __construct(array $bindings = [], array $protectedAgents = [], array $protectedWorkspaces = [],
+                                array $privateRoutes = [])
     {
         $this->bindings = $bindings;
         $this->protectedAgents = $protectedAgents;
         $this->protectedWorkspaces = $protectedWorkspaces;
+        $this->privateRoutes = $privateRoutes;
     }
-    public function sender(string $id): string
+    public function sender(string $id, string $agent = '', string $workspace = ''): string
     {
+        $route = $this->privateRoutes[$agent] ?? null;
+        if ($route !== null && $workspace === $agent) {
+            return ($route['client_id'] ?? '') === $id ? (string) $route['sender'] : 'untrusted-bridge';
+        }
         return isset($this->bindings[$id]['sender']) ? (string) $this->bindings[$id]['sender']
             : 'untrusted-bridge';
     }
+    /** Discovery uses the same scope decision as submission; no foreign names or workspace paths. */
+    public function agentsFor(Principal $who, array $agents): array
+    {
+        $out = [];
+        foreach ($agents as $agent) {
+            $operations = [];
+            $workspaces = [];
+            foreach ($agent['operations'] as $operation) {
+                foreach ($agent['workspaces'] as $workspace) {
+                    if ($this->refusal($who, ['agent' => $agent['name'], 'operation' => $operation, 'workspace' => $workspace]) === null) {
+                        $operations[] = $operation;
+                        $workspaces[] = $workspace;
+                    }
+                }
+            }
+            if ($operations === []) { continue; }
+            $agent['operations'] = array_values(array_unique($operations));
+            $agent['workspaces'] = array_values(array_unique($workspaces));
+            foreach (['write_workspaces', 'run_workspaces'] as $key) {
+                if (isset($agent[$key])) { $agent[$key] = array_values(array_intersect($agent[$key], $agent['workspaces'])); }
+            }
+            $out[] = $agent;
+        }
+        return $out;
+    }
+
+    /** A private route belongs to exactly one authenticated principal, whatever its other scopes allow. */
+    private function privateRefusal(Principal $principal, array $envelope): ?string
+    {
+        $agent = $envelope['agent'];
+        $workspace = $envelope['workspace'];
+        if (!isset($this->privateRoutes[$agent]) && !isset($this->privateRoutes[$workspace])) {
+            return null;
+        }
+        $route = $this->privateRoutes[$agent] ?? null;
+        return ($route !== null && $agent === $workspace && ($route['client_id'] ?? '') === $principal->id)
+            ? null : 'authenticated identity is not authorized for this private route';
+    }
+
     public function refusal(Principal $principal, array $envelope): ?string
     {
+        if (($private = $this->privateRefusal($principal, $envelope)) !== null) {
+            return $private;
+        }
         $scope = $this->bindings[$principal->id] ?? null;
         if ($scope === null) {
             return (in_array($envelope['agent'], $this->protectedAgents, true)

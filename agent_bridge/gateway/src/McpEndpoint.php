@@ -260,7 +260,7 @@ final class McpEndpoint
                     $out = $this->client->result($who, self::taskId($args));
                     break;
                 case 'list_available_agents':
-                    $out = $this->client->agents();
+                    $out = $this->client->agents($who);
                     break;
                 default:
                     return self::toolError('unknown tool: ' . substr($name, 0, 60));

@@ -11,9 +11,12 @@ final class ClientTasks
     /** @var IAgentRegistry */  private $agents;
     /** @var IAuditLogger */    private $audit;
 
-    public function __construct(SubmitWorkflow $submit, ITaskRepository $tasks, IAgentRegistry $agents, IAuditLogger $audit)
+    /** @var ClientScopes|null */ private $scopes;
+
+    public function __construct(SubmitWorkflow $submit, ITaskRepository $tasks, IAgentRegistry $agents, IAuditLogger $audit, ?ClientScopes $scopes = null)
     {
         $this->submit = $submit;
+        $this->scopes = $scopes;
         $this->tasks  = $tasks;
         $this->agents = $agents;
         $this->audit  = $audit;
@@ -73,9 +76,20 @@ final class ClientTasks
         return self::view($task);
     }
 
-    public function agents(): array
+    public function agents(?Principal $who = null): array
     {
-        return ['agents' => $this->agents->enabledAgents()];
+        $agents = $this->agents->enabledAgents();
+        if ($who !== null && $this->scopes !== null) {
+            $agents = $this->scopes->agentsFor($who, $agents);
+        }
+        return ['agents' => $agents];
+    }
+
+    /** Named tools serving cached data must still obey the caller's task scope. */
+    public function permits(Principal $who, string $agent, string $workspace, string $operation): bool
+    {
+        return $who->role === 'client' && ($this->scopes === null || $this->scopes->refusal($who,
+            ['agent' => $agent, 'workspace' => $workspace, 'operation' => $operation]) === null);
     }
 
     private function owned(Principal $who, string $id): array
@@ -171,7 +185,7 @@ final class WorkerTasks
         return [
             'task_id'          => $task['id'],
             'lease_token'      => $task['lease_token'],
-            'sender'           => $this->clientScopes->sender($task['client_id']),
+            'sender'           => $this->clientScopes->sender($task['client_id'], $task['agent'], $task['workspace']),
             'lease_expires_at' => $task['lease_expires_at'],
             'lease_seconds'    => $this->leaseSeconds,
             'attempt'          => (int) $task['attempts'],
@@ -296,7 +310,7 @@ final class GatewayApp
     /** @var int an MCP request only: a notes_upload_chunk carries up to 256 KiB of base64 */ private $maxMcpBody;
 
     /** @var AlertWatch|null the gateway's own queue watch, refreshed on any request */ private $watch;
-    /** @var AlertViewers|null who may read and acknowledge alerts */ private $viewers;
+    /** @var IRecordVisibility|null who may read and acknowledge alerts */ private $viewers;
     /** @var string[] token ids that may claim and report on any open request */ private $supervisors;
 
     const BLOB_ROUTE = '#^/worker/scans/(scan_[0-9A-HJKMNP-TV-Z]{26})/blobs/([0-9a-f]{64})$#';
@@ -309,7 +323,7 @@ final class GatewayApp
                                 OAuthServer $oauth, int $maxBody, array $challenge, int $maxResultBody = 0,
                                 ?WorkerScans $scans = null, int $maxBlob = 0, ?WorkerDownloads $downloads = null,
                                 ?WorkerUploads $uploads = null, int $maxMcpBody = 0, ?AlertWatch $watch = null,
-                                ?AlertViewers $viewers = null, array $supervisors = [])
+                                ?IRecordVisibility $viewers = null, array $supervisors = [])
     {
         $this->supervisors   = $supervisors;
         $this->watch         = $watch;
@@ -370,8 +384,8 @@ final class GatewayApp
             return new Response($status, $view);
         }
         if ($m === 'GET' && $p === '/agents') {
-            $this->principal($r, 'client');
-            return new Response(200, $this->client->agents());
+            $who = $this->principal($r, 'client');
+            return new Response(200, $this->client->agents($who));
         }
         if (preg_match('#^/tasks/([^/]+)(/events|/result|/cancel)?$#', $p, $g)) {
             $who  = $this->principal($r, 'client');
@@ -408,11 +422,11 @@ final class GatewayApp
             if ($who === null) {
                 throw new BridgeError(401, 'unauthenticated', 'a valid bearer token is required');
             }
-            if ($who->role !== 'worker' && ($this->viewers === null || !$this->viewers->allows($who))) {
+            if ($this->viewers === null || ($who->role !== 'worker' && !$this->viewers->allows($who))) {
                 throw new BridgeError(403, 'not_allowed', 'this token may not read Bridge alerts');
             }
             $this->watch->refresh();
-            return new Response(200, $this->watch->snapshot());
+            return new Response(200, $this->viewers->snapshot($who, $this->watch->snapshot()));
         }
         if ($this->watch !== null && $this->watch->requests() !== null && preg_match('#^/requests(?:/([^/]+)(?:/(update|close|supervise))?)?$#', $p, $g)) {
             return $this->requestRoute($r, $m, $g);
@@ -425,6 +439,7 @@ final class GatewayApp
             if ($this->viewers === null || !$this->viewers->allows($who)) {
                 throw new BridgeError(403, 'not_allowed', 'this token may not acknowledge Bridge alerts');
             }
+            $this->viewers->requireAlert($who, $this->watch->store()->find($g[1]));
             $body = $this->json($r);
             return new Response(200, $this->watch->acknowledge($who, $g[1], isset($body['note']) && is_string($body['note']) ? $body['note'] : ''));
         }
@@ -497,13 +512,13 @@ final class GatewayApp
         }
         if ($id === '') {
             if ($m === 'GET') {
-                return new Response(200, $requests->listing($who, ($r->query['include_closed'] ?? '') === '1', true));
+                return new Response(200, $requests->listing($who, ($r->query['include_closed'] ?? '') === '1', $this->viewers->shared($who)));
             }
             if ($m === 'POST') {
                 return new Response(201, $requests->open($who, $this->json($r)));
             }
         } elseif ($action === '' && $m === 'GET') {
-            return new Response(200, $requests->status($who, ['request_id' => $id], true));
+            return new Response(200, $requests->status($who, ['request_id' => $id], $this->viewers->shared($who)));
         } elseif ($m === 'POST') {
             $body = ['request_id' => $id] + $this->json($r);
             return new Response(200, $action === 'update' ? $requests->update($who, $body) : $requests->close($who, $body));

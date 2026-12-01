@@ -41,6 +41,16 @@ interface ITaskAuthorizer
     public function authorize(Principal $principal, array $envelope): Decision;
 }
 
+/** Account visibility Strategy, shared by REST, MCP families and alert notices. */
+interface IRecordVisibility
+{
+    public function allows(Principal $who): bool;
+    public function shared(Principal $who): bool;
+    public function visible(Principal $who, array $alert): bool;
+    public function snapshot(Principal $who, array $snapshot): array;
+    public function requireAlert(Principal $who, ?array $alert): void;
+}
+
 /** What clients may read and write about tasks. */
 interface ITaskRepository
 {

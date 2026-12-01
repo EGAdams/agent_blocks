@@ -861,6 +861,8 @@ require __DIR__ . '/pin_tests.php';
 require __DIR__ . '/android_tests.php';
 require __DIR__ . '/bati_tests.php';
 
+require __DIR__ . '/account_isolation_tests.php';
+
 // ---- run -------------------------------------------------------------------
 
 foreach ($tests as $name => $body) {

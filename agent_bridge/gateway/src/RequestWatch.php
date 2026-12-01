@@ -558,7 +558,7 @@ final class RequestPolicy
                 . 'something, it is not being done and nothing is tracking it.',
                 'Open a request with request_open for what EG asked (with its deliverables), then do the next step, or record '
                 . 'with request_update exactly what it is waiting for.', $first,
-                ['client' => $label, 'checks' => count($checks), 'tools' => $tools]);
+                ['client_id' => $client, 'client' => $label, 'checks' => count($checks), 'tools' => $tools]);
         }
         return $out;
     }
@@ -674,13 +674,14 @@ final class SqliteRequestStore implements IRequestStore
                                    (SELECT MAX(e.created_at) FROM task_events e WHERE e.task_id = t.id) AS last_event_at
                             FROM request_tasks rt JOIN tasks t ON t.id = rt.task_id
                             LEFT JOIN task_results r ON r.task_id = t.id
-                            WHERE rt.request_id = ? ORDER BY t.created_at, t.id', [$requestId]);
+                            WHERE rt.request_id = ? AND t.client_id = (SELECT client_id FROM requests WHERE id = ?) ORDER BY t.created_at, t.id', [$requestId, $requestId]);
         $check = $this->pdo->prepare("SELECT r.details FROM tasks t JOIN task_results r ON r.task_id = t.id
-                                      WHERE t.agent = 'printer' AND t.operation = 'print_status' AND t.prompt = ?
+                                      WHERE t.agent = 'printer' AND t.operation = 'print_status' AND t.client_id = ? AND t.prompt = ?
                                       AND t.state = ? ORDER BY r.completed_at DESC LIMIT 1");
         $read  = $this->pdo->prepare("SELECT t.id, r.details FROM tasks t JOIN task_results r ON r.task_id = t.id
-                                      WHERE t.agent = ? AND t.operation = ? AND t.state = ? AND r.details LIKE ? ESCAPE '!'
+                                      WHERE t.client_id = ? AND t.agent = ? AND t.operation = ? AND t.state = ? AND r.details LIKE ? ESCAPE '!'
                                       ORDER BY r.completed_at DESC, t.id DESC LIMIT 1");
+        $owner = $this->find($requestId)['client_id'] ?? '';
         foreach ($rows as &$row) {
             $row['check_details'] = null;
             $row['handoff_details'] = null;
@@ -688,7 +689,7 @@ final class SqliteRequestStore implements IRequestStore
             $handoff = $row['state'] === TaskState::SUCCEEDED ? (RequestPolicy::json($row['result_details'])['handoff'] ?? null) : null;
             $id = is_array($handoff) && is_array($handoff['prompt'] ?? null) ? (string) ($handoff['prompt']['id'] ?? '') : '';
             if (preg_match('/^[0-9]{8}T[0-9]{6}Z_[0-9a-f]{8}_from_[a-z][a-z0-9-]{0,60}$/', $id)) {
-                $read->execute([(string) ($handoff['agent'] ?? $row['agent']), (string) ($handoff['operation'] ?? 'inspect'),
+                $read->execute([$owner, (string) ($handoff['agent'] ?? $row['agent']), (string) ($handoff['operation'] ?? 'inspect'),
                                 TaskState::SUCCEEDED, '%' . str_replace('_', '!_', $id) . '%']);
                 $hit = $read->fetch(PDO::FETCH_ASSOC);
                 $seen = $hit === false ? null : (RequestPolicy::json($hit['details'])['handoff_state'] ?? null);
@@ -698,7 +699,7 @@ final class SqliteRequestStore implements IRequestStore
                 }
             }
             if ($row['operation'] === 'print' && $row['state'] === TaskState::SUCCEEDED) {
-                $check->execute(['job=' . $row['id'], TaskState::SUCCEEDED]);
+                $check->execute([$owner, 'job=' . $row['id'], TaskState::SUCCEEDED]);
                 $found = $check->fetchColumn();
                 $row['check_details'] = $found === false ? null : $found;
             }
@@ -776,9 +777,12 @@ final class RequestWatch
     /** @var IAuditLogger */ private $audit;
     /** @var PDO */ private $pdo;
 
-    public function __construct(IRequestStore $store, RequestPolicy $policy, IClock $clock, IIdGenerator $ids, IAuditLogger $audit, PDO $pdo)
+    /** @var IRecordVisibility|null */ private $viewers;
+
+    public function __construct(IRequestStore $store, RequestPolicy $policy, IClock $clock, IIdGenerator $ids, IAuditLogger $audit, PDO $pdo, ?IRecordVisibility $viewers = null)
     {
         $this->store  = $store;
+        $this->viewers = $viewers;
         $this->policy = $policy;
         $this->clock  = $clock;
         $this->ids    = $ids;
@@ -892,7 +896,7 @@ final class RequestWatch
         $now  = $this->clock->now();
         $mine = (string) ($row['supervised_by'] ?? '') === $who->id;
         if ($action === 'claim') {
-            $a = $this->policy->assess($row, $this->store->tasks($row['id']), $this->store->outbox(), $now);
+            $a = $this->policy->assess($row, $this->store->tasks($row['id']), $this->outboxFor($row), $now);
             if (!in_array($a['phase'], ['idle', 'queued'], true)) {
                 throw new BridgeError(409, 'not_idle', 'that request is ' . $a['phase'] . ', not idle');
             }
@@ -953,7 +957,7 @@ final class RequestWatch
             throw new BridgeError(422, 'invalid_request', 'say why it is closing (what EG decided, or what the evidence is)');
         }
         $now = $this->clock->now();
-        $a   = $this->policy->assess($row, $this->store->tasks($row['id']), $this->store->outbox(), $now);
+        $a   = $this->policy->assess($row, $this->store->tasks($row['id']), $this->outboxFor($row), $now);
         $evidence = $a['evidence'];
         if ($outcome === 'completed') {
             $tasks = array_values(array_filter($this->store->tasks($row['id']), function ($t) {
@@ -1076,6 +1080,13 @@ final class RequestWatch
         return $candidates + $this->policy->loops($this->store->callsSince($window), array_values(array_unique($clients)), $now);
     }
 
+    /** The supervisor's outbox is shared machine data, unavailable to account-restricted requests. */
+    private function outboxFor(array $row): ?array
+    {
+        $who = new Principal($row['client_id'], 'client', $row['client_label']);
+        return $this->viewers === null || $this->viewers->shared($who) ? $this->store->outbox() : null;
+    }
+
     /** @return array[] open requests and those closed in the last day, as the dashboard shows them */
     public function snapshot(int $now): array
     {
@@ -1090,7 +1101,7 @@ final class RequestWatch
     /** Assesses one request, persists phase, progress and events; closes it when every deliverable has evidence. */
     private function assessAndSave(array $row, int $now): ?array
     {
-        $a = $this->policy->assess($row, $this->store->tasks($row['id']), $this->store->outbox(), $now);
+        $a = $this->policy->assess($row, $this->store->tasks($row['id']), $this->outboxFor($row), $now);
         if ($row['state'] !== 'open') {
             return $a;
         }
@@ -1141,7 +1152,7 @@ final class RequestWatch
     {
         $now   = $this->clock->now();
         $tasks = $this->store->tasks($row['id']);
-        $a     = $this->policy->assess($row, $tasks, $this->store->outbox(), $now);
+        $a     = $this->policy->assess($row, $tasks, $this->outboxFor($row), $now);
         $events = $this->store->events($row['id'], $full ? 100 : 30);
         $esc    = [];
         $recoveries = 0;
@@ -1302,9 +1313,9 @@ final class RequestTools implements IToolFamily
     const TOOLS = ['request_open', 'request_update', 'request_status', 'request_list', 'request_close'];
 
     /** @var RequestWatch */ private $requests;
-    /** @var AlertViewers */ private $viewers;
+    /** @var IRecordVisibility */ private $viewers;
 
-    public function __construct(RequestWatch $requests, AlertViewers $viewers)
+    public function __construct(RequestWatch $requests, IRecordVisibility $viewers)
     {
         $this->requests = $requests;
         $this->viewers  = $viewers;
@@ -1315,7 +1326,7 @@ final class RequestTools implements IToolFamily
         return in_array($name, self::TOOLS, true);
     }
 
-    /** EG's identities, the same as the alert tools: a request is supervised where its alerts can be read. */
+    /** Bound clients supervise their own requests; explicit owner viewers may also read shared requests. */
     public function offered(Principal $who): bool
     {
         return $this->viewers->allows($who);
@@ -1395,7 +1406,7 @@ final class RequestTools implements IToolFamily
             return ['content' => [['type' => 'text', 'text' => 'not_allowed: this client may not open supervised requests']], 'isError' => true];
         }
         try {
-            $all = $this->viewers->allows($who);
+            $all = $this->viewers->shared($who);
             switch ($name) {
                 case 'request_open':   $out = $this->requests->open($who, $args); break;
                 case 'request_update': $out = $this->requests->update($who, $args); break;

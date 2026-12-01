@@ -99,7 +99,11 @@ final class PrinterTools
         if (!isset(self::TOOLS[$name]) || !$this->scopes->allows($who, self::TOOLS[$name])) {
             return false;
         }
-        return !in_array($name, self::PRINTS, true) || $this->printEnabled;
+        $operation = self::TOOLS[$name] === 'printer:list' ? 'print_discover'
+            : (self::TOOLS[$name] === 'printer:print' ? 'print'
+                : (self::TOOLS[$name] === 'printer:cancel' ? 'print_cancel' : 'print_status'));
+        return $this->client->permits($who, 'printer', 'printers', $operation)
+            && (!in_array($name, self::PRINTS, true) || $this->printEnabled);
     }
 
     // ---- discovery: the cached answer, or a read-only discover task ---------------------

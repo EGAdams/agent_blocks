@@ -34,7 +34,15 @@ return [
          'description' => 'Reads the newest photographs off the Android phone plugged into the Windows computer by USB. Read-only.',
          'operations' => ['inspect'], 'workspaces' => ['android-photos']],
     ],
+    // A private route belongs to one authenticated principal. Agent name => the client id that may discover and use it
+    // (agent and workspace must be the same name), and the Post Office sender its tasks carry. Everyone else, including
+    // owner-bound callers with broad scopes, is refused. Example: 'dad-email' => ['client_id' => 'k_...', 'sender' => 'dad-chatgpt-bridge'].
+    'private_agent_routes' => [],
     // Token ids (not labels) of the request supervisor, which may claim an idle request and report on it.
     // It cannot close one. Give that token a client_scopes entry with no agents, so it can submit nothing.
     'request_supervisors' => [],
+    // Shared alerts/requests require explicit owner ids here. A client_scopes binding grants only its own records.
+    // During an upgrade, copy existing trusted client_scopes ids here to retain their shared owner access.
+    // Bound restricted identities never inherit shared access from labels or '*'.
+    'alert_viewers' => [],
 ];
