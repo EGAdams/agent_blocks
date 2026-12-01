@@ -68,7 +68,9 @@ class PostOfficeAgent:
                   timeout_seconds: float, poll_seconds: float = 1.0,
                   relay: Callable[[ ClaimedTask, str ], None ] | None = None, max_relayed: int = 80,
                   run_id: Callable[[], str ] = lambda: os.environ.get( "BRIDGE_ADW_ID", "" ),
-                  mirror: Callable[[ str ], None ] | None = None ) -> None:
+                  mirror: Callable[[ str ], None ] | None = None,
+                  accepted_senders: frozenset[ str ] = APPROVED_BRIDGE_SENDERS ) -> None:
+        self._allowed_senders = accepted_senders
         self._me       = sender_name
         self._sender   = sender
         self._replies  = replies
@@ -88,7 +90,7 @@ class PostOfficeAgent:
 
     def run( self, task: ClaimedTask, workdir: Path, keep_alive: Callable[[], Signal ]) -> AgentOutcome:
         sender = task.sender
-        if sender not in APPROVED_BRIDGE_SENDERS:
+        if sender not in self._allowed_senders:
             return AgentOutcome( kind=OutcomeKind.REFUSED, summary="gateway sender is not approved" )
         receipt = self._sender.send( self._request(
             sender=sender, recipient=task.agent, task_type=task.operation, text=task.prompt,

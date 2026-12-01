@@ -81,13 +81,17 @@ class ScopedPolicy:
     """Read-only operations as before, plus `implement` in `workspace_write` mode in a write-enabled workspace."""
 
     def __init__( self, agent_capabilities: dict[ str, dict[ str, bool ]], write_workspaces: frozenset[ str ],
-                  modes: frozenset[ str ] = frozenset({ "read_only", "workspace_write" })) -> None:
+                  modes: frozenset[ str ] = frozenset({ "read_only", "workspace_write" }),
+                  private_senders: dict[ str, str ] | None = None ) -> None:
         self._agents = { name: dict( caps ) for name, caps in agent_capabilities.items() }
         self._writes = frozenset( write_workspaces )
         self._modes  = frozenset( modes )
+        self._private_senders = dict( private_senders or {} )
 
     def refusal( self, task: ClaimedTask ) -> str | None:
-        if task.sender not in APPROVED_BRIDGE_SENDERS:
+        private_sender = self._private_senders.get( task.agent )
+        allowed = frozenset({ private_sender }) if private_sender else APPROVED_BRIDGE_SENDERS
+        if task.sender not in allowed:
             return "gateway sender is not approved"
         expected = MODE_FOR.get( task.operation )
         if expected is None:

@@ -24,6 +24,7 @@ from agent_bridge_worker.adapters.post_office_agent import PostOfficeAgent
 from agent_bridge_worker.adapters.workspace_lock import FlockWorkspaceLock
 from agent_bridge_worker.models import ClaimedTask, OutcomeKind, WorkspaceConfig
 from agent_bridge_worker.policy import ScopedPolicy, scoped_operations
+from agent_bridge_worker.senders import DAD_EMAIL_SENDER
 from agent_bridge_worker.ports import WriteBlocked
 from agent_bridge_worker.redaction import SecretScanner
 from agent_bridge_worker.service import BridgeTaskRun
@@ -51,6 +52,23 @@ def test_toyota_and_chatgpt_identities_get_the_same_worker_policy() -> None:
     assert policy.refusal( task( "sydney-bridge" )) is None
     assert policy.refusal( task( "chatgpt-bridge" )) is None
     assert policy.refusal( task( "someone-else" )) == "gateway sender is not approved"
+
+
+def test_private_email_sender_is_restricted_to_email() -> None:
+    policy = ScopedPolicy(
+        { "dad-email": { "inspect": False }, "dad-notes": { "inspect": False }},
+        frozenset(), private_senders={ "dad-email": DAD_EMAIL_SENDER },
+    )
+
+    def task( agent: str, sender: str ) -> ClaimedTask:
+        return ClaimedTask( task_id=TASK_ID, lease_token=LEASE, lease_expires_at=0, lease_seconds=60,
+                            attempt=1, agent=agent, workspace=agent, operation="inspect",
+                            approval_mode="read_only", prompt="{}", sender=sender )
+
+    assert policy.refusal( task( "dad-email", DAD_EMAIL_SENDER )) is None
+    assert policy.refusal( task( "dad-email", "chatgpt-bridge" )) == "gateway sender is not approved"
+    assert policy.refusal( task( "dad-notes", DAD_EMAIL_SENDER )) == "gateway sender is not approved"
+    assert policy.refusal( task( "dad-notes", "chatgpt-bridge" )) is None
 
 
 def git( root: Path, *args: str ) -> str:

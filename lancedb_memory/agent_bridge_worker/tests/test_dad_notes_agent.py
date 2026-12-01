@@ -61,7 +61,7 @@ def run( prompt: str, operation: str = "inspect", reads: Reads | None = None ):
 
 
 def test_dad_notes_is_served_only_by_dads_machine_lane():
-    assert DAD.notes_agent == "dad-notes" and DAD.post_office_agents == ( "dad-codex", )
+    assert DAD.notes_agent == "dad-notes" and DAD.post_office_agents == ( "dad-codex", "dad-email" )
     assert "dad-notes" in Machine.lane_agents( MACHINES ) and "" not in Machine.lane_agents( MACHINES )
     assert Machine.load( MACHINES, "desktop-shdbati" ).notes_agent == ""
 

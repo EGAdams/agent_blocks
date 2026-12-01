@@ -14,5 +14,8 @@ still applies its own operation, mode, workspace and approval checks.
 APPROVED_BRIDGE_SENDERS: frozenset[ str ] = frozenset({ "chatgpt-bridge", "toyota-bridge", "sydney-bridge" })
 
 
+DAD_EMAIL_SENDER = "dad-chatgpt-bridge"
+
+
 def approved_senders_text() -> str:
     return ", ".join( sorted( APPROVED_BRIDGE_SENDERS ))

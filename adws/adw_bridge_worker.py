@@ -476,7 +476,9 @@ def build_machine_application( base_url: str, worker_id: str, hooks: Any = None 
         agents = { name: TracingAgent( agent, default_tracer(), name ) for name, agent in agents.items()}
     # Agent and workspace share one name (see the chatgpt-relay note in build_application).
     lane   = frozenset( agents )
-    policy = ScopedPolicy( caps, lane, frozenset({ "read_only", "workspace_write" }))
+    from agent_bridge_worker.senders import DAD_EMAIL_SENDER
+    private_senders = { "dad-email": DAD_EMAIL_SENDER } if "dad-email" in lane else {}
+    policy = ScopedPolicy( caps, lane, private_senders=private_senders )
     return BridgeTaskRun( gateway, policy, StaticWorkspaces( workdirs ), agents, events, clock,
                           worker_id, writes=None, self_contained=lane )
 
@@ -491,6 +493,7 @@ def machine_post_office_agents( machine: Any, gateway: Any, clock: Any, agents: 
     from agent_bridge_worker.adapters.post_office_agent import PostOfficeAgent
     from agent_bridge_worker.policy import scoped_operations
     from agent_bridge_worker.ports import GatewayError
+    from agent_bridge_worker.senders import APPROVED_BRIDGE_SENDERS, DAD_EMAIL_SENDER
     from agent_comms.factory import build_post_office
     from agent_comms.models import TaskRequest
 
@@ -500,16 +503,21 @@ def machine_post_office_agents( machine: Any, gateway: Any, clock: Any, agents: 
         except GatewayError:
             pass
     kit     = kit or build_post_office( forward_failures_to_mechanic=False )
-    offered = scoped_operations( kit.registry, SENDER )
     events  = None
     for name in machine.post_office_agents:
+        sender = DAD_EMAIL_SENDER if name == "dad-email" else SENDER
+        if name == "dad-email" and machine.hostname != "dadscomputer":
+            raise RuntimeError( "Dad Email is pinned to dadscomputer" )
+        accepted = frozenset({ sender }) if name == "dad-email" else APPROVED_BRIDGE_SENDERS
+        offered = scoped_operations( kit.registry, sender )
         card = kit.registry.card( name )
         if card is None or name not in offered:
             raise RuntimeError( f"machine lane: { name } is not a post-office agent that takes Bridge work" )
         timeout = max( float( card.settings.get( "timeout_seconds", 600 )),
                        float( card.settings.get( "write_timeout_seconds", 0 ))) + 60
-        agents[ name ]   = PostOfficeAgent( SENDER, kit.dispatcher, kit.replies, kit.canceller, kit.board, kit.event_log,
-                                            TaskRequest, clock, timeout_seconds=timeout, relay=relay, mirror=mirror )
+        agents[ name ]   = PostOfficeAgent( sender, kit.dispatcher, kit.replies, kit.canceller, kit.board, kit.event_log,
+                                            TaskRequest, clock, timeout_seconds=timeout, relay=relay, mirror=mirror,
+                                            accepted_senders=accepted )
         caps[ name ]     = offered[ name ]
         workdirs[ name ] = Path( str( card.settings.get( "write_workdir", "" ))).expanduser()
         workdirs[ name ].mkdir( mode=0o700, parents=True, exist_ok=True )

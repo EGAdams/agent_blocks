@@ -453,6 +453,37 @@
       "capabilities": []
     },
     {
+      "name": "dad-email",
+      "display_name": "Dad's Email",
+      "runtime": "adw",
+      "settings": {
+        "script": "adws/adw_dad_email.py",
+        "write_workdir": "/home/adamsl/agent_blocks/adws/adw_data/dad_email_bridge/workspace",
+        "timeout_seconds": 90,
+        "request_stdin": true,
+        "sender_flag": "--sender",
+        "task_type_flag": "--operation",
+        "safe_failure": "Dad Email did not return a result. Check draft status before trying to send again."
+      },
+      "accepts_from": [
+        "dad-chatgpt-bridge"
+      ],
+      "capabilities": [
+        {
+          "task_type": "inspect",
+          "description": "List, search or read Dad's inbox, or check draft submission status",
+          "writes": false,
+          "idempotent": true
+        },
+        {
+          "task_type": "implement",
+          "description": "Prepare a draft or reply, or send a previewed draft after Dad explicitly approves",
+          "writes": true,
+          "idempotent": false
+        }
+      ]
+    },
+    {
       "name": "toyota-bridge",
       "display_name": "Toyota's authenticated bridge client",
       "runtime": "none",
