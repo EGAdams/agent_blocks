@@ -209,6 +209,29 @@ class CdpWorkflowBrowser:
             handle.write( base64.b64decode( data ))
         return True
 
+    def capture_image( self, path: str, image_format: str = "jpeg", full_page: bool = True ) -> bool:
+        """A picture of the whole page (beyond the window when `full_page`) into `path`, as evidence of what it
+        showed. Additive like `capture_png`; `screenshot` stays False. Best effort: False, never an exception --
+        and when the whole-page capture is refused, the visible part is tried before giving up."""
+        import base64
+        params: dict[ str, Any ] = { "format": image_format }
+        if image_format == "jpeg":
+            params[ "quality" ] = 85
+        attempts = [ { **params, "captureBeyondViewport": True }, params ] if full_page else [ params ]
+        for attempt in attempts:
+            try:
+                data = self._page.call( "Page.captureScreenshot", attempt, timeout_seconds=20.0 ).get( "data" )
+            except ( BrowserWorkflowError, CdpCommandError ):
+                continue
+            if data:
+                try:
+                    with open( path, "wb" ) as handle:
+                        handle.write( base64.b64decode( data ))
+                except ( OSError, ValueError ):
+                    return False
+                return True
+        return False
+
     # -- IFormControls ------------------------------------------------------------
 
     def select_option( self, element: IWorkflowElement, value: str ) -> None:

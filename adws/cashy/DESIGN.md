@@ -160,6 +160,14 @@ sequenceDiagram
 - **No pictures.** `CdpWorkflowBrowser.screenshot()` always returns False,
   and no module imports Playwright or Selenium. A page with nothing
   actionable in its HTML gets `CANNOT_READ`, which asks the person for help.
+  One exception, kept only as evidence and never read back (EG, 2026-12-01):
+  right after a confirmed sign-in, `Turn.remember_sign_in()` has
+  `ISignInScreenshots` (`documents/sign_in_screenshots.py`) save one
+  whole-page JPEG through `capture_image`, so there is a record of what the
+  account showed if the bank's site is ever gone. It goes to
+  `adw_data/cashy/sign_in_screenshots/`. Its path is kept on the session
+  (`sign_in_screenshot`) and handed back with a recent-transactions read.
+  A picture that can't be taken never fails a sign-in.
 - **The person signs in.** No action types into a field. `AwaitingLoginState`
   waits, and the reader detects a sign-in form by its password `input` type
   without ever reading a value.

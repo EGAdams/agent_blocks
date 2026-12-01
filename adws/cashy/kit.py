@@ -35,6 +35,7 @@ from .launching import AdwDebugChromeLauncher, LaunchingConnection
 from .conversation.interpreter import RuleChainInterpreter
 from .conversation.rules import default_rules
 from .documents.folder import FileDownloadVerifier, FolderDownloadWatcher
+from .documents.sign_in_screenshots import FolderSignInScreenshots
 from .finance.transfers import TextTransferRecords
 from .interfaces.observing import ICashyObserver
 from .learning.learner import TrailWorkflowLearner
@@ -132,7 +133,8 @@ class CashyKit:
             accounts=SqliteAccountBanks( self._db ), reporter=CaseFileReporter( self.data_dir / "mechanic" ),
             observers=self._observers, periods=wk.period_vocabulary(), download_directory=wk.download_directory,
             port=self.port, account_reader=TileAccountReader(), account_chooser=NamedAccountChooser(),
-            transaction_reader=DomTransactionReader() )
+            transaction_reader=DomTransactionReader(),
+            screenshots=FolderSignInScreenshots( self.data_dir / "sign_in_screenshots" ))
 
     def attaching( self ) -> PinnedTabConnection | LaunchingConnection:
         if not self._launch:

@@ -19,6 +19,17 @@ class ICashyBrowser( IBrowserAdapter, Protocol ):
         """Raise the tab's window above every other window on the desktop. Best effort; never raises."""
         ...
 
+    def capture_image( self, path: str, image_format: str = "jpeg", full_page: bool = True ) -> bool:
+        """A picture of the page into `path`, kept as evidence. Best effort: False, never raises."""
+        ...
+
+
+class ISignInScreenshots( Protocol ):
+    """Keeps a picture of the bank's page right after the person signs in, so there is a record of what the
+    accounts showed. Returns the image's path, or "" when no picture could be taken; never raises."""
+
+    def capture( self, browser: ICashyBrowser, bank: str, session_id: str ) -> str: ...
+
 
 class IBrowserConnection( Protocol ):
     """Attaches to the debug Chrome for one turn, preferring the session's tab

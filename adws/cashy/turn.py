@@ -13,7 +13,7 @@ from browser_workflows.interfaces.locating import IElementResolver
 from browser_workflows.interfaces.templating import IPeriodVocabulary
 
 from .interfaces.banks import IBankDirectory
-from .interfaces.browser import IBrowserConnection, ICashyBrowser
+from .interfaces.browser import IBrowserConnection, ICashyBrowser, ISignInScreenshots
 from .interfaces.accounts import IAccountChooser, IAccountReader, ITransactionReader
 from .interfaces.documents import IDownloadLedger, IDownloadVerifier, IDownloadWatcher
 from .interfaces.finance import IAccountBanks, ITransferRecords
@@ -23,6 +23,10 @@ from .interfaces.observing import ICashyObserver
 from .interfaces.page import IArrivalCheck, IDomReader, IOptionRanker, IRiskPolicy
 from .interfaces.session import IActionRegistry, ISessionStateMachine
 from .models import Activity, BankProfile, CashyEvent, CashySession, Intent, PageSnapshot, Question, SessionStateName
+
+
+#: the states a move to "ready" is a sign-in from (every such move is made only once the page shows a signed-in bank)
+SIGNING_IN_FROM = frozenset({ "idle", "awaiting_user_login" })
 
 
 class CashyServices:
@@ -38,7 +42,7 @@ class CashyServices:
                   reporter: IFailureReporter, observers: list[ ICashyObserver ], periods: IPeriodVocabulary,
                   download_directory: Callable[[], str ], port: int,
                   account_reader: IAccountReader, account_chooser: IAccountChooser,
-                  transaction_reader: ITransactionReader ) -> None:
+                  transaction_reader: ITransactionReader, screenshots: ISignInScreenshots | None = None ) -> None:
         self.banks      = banks
         self.machine    = machine
         self.actions    = actions
@@ -69,6 +73,7 @@ class CashyServices:
         self.account_reader     = account_reader
         self.account_chooser    = account_chooser
         self.transaction_reader = transaction_reader
+        self.screenshots        = screenshots
 
 
 class Turn:
@@ -120,8 +125,25 @@ class Turn:
 
     def move( self, to: SessionStateName ) -> None:
         if to != self.session.state:
+            signing_in = to == "ready" and self.session.state in SIGNING_IN_FROM
             self.services.machine.move( self.session, to )
             self.event( to )
+            if signing_in:
+                self.remember_sign_in()
+
+    def remember_sign_in( self ) -> None:
+        """Keep a picture of the bank's page as it is right after the person signed in (EG, 2026-12-01).
+        Every confirmed sign-in comes through here; a picture that can't be taken is not a failure."""
+        if self.services.screenshots is None:
+            return
+        try:
+            browser = self.browser()
+        except Exception:                                   # noqa: BLE001 -- no browser, no picture; still signed in
+            return
+        path = self.services.screenshots.capture( browser, self.session.bank, self.session.id )
+        if path:
+            self.session.sign_in_screenshot = path
+            self.event( "inspecting_dom", "kept a picture of the page as it was right after sign-in" )
 
     def ask( self, question: Question ) -> None:
         if self.session.state != "awaiting_user_input":

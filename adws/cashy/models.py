@@ -162,6 +162,8 @@ class CashySession( BaseModel ):
     question:        Question | None = None
     paused_from:     SessionStateName | None = None
     asked_from:      SessionStateName | None = None   # where a question was asked from
+    #: the picture of the bank's page taken right after the person last signed in ("" when none was taken)
+    sign_in_screenshot: str = ""
     updated_at:      str = Field( default_factory=utc_now )
 
 

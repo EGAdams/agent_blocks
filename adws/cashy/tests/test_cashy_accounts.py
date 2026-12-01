@@ -294,3 +294,63 @@ def test_with_no_menu_entry_the_banks_own_accounts_address_is_opened_inside_its_
     turn.run( Intent( kind="list_accounts" ))
     assert turn.ok, turn.lines
     assert _Browser.navigated == [ "https://secure.53.com/olb/accounts" ] and services.clicker.pressed == []
+
+
+# -- the picture kept right after sign-in (EG, 2026-12-01) ---------------------------------
+
+class _PictureBrowser( _Browser ):
+    def __init__( self, works: bool = True ) -> None:
+        super().__init__()
+        self.works, self.taken = works, []
+
+    def capture_image( self, path: str, image_format: str = "jpeg", full_page: bool = True ) -> bool:
+        self.taken.append(( path, image_format, full_page ))
+        if self.works:
+            Path( path ).write_bytes( b"\xff\xd8 a picture" )
+        return self.works
+
+
+def _signing_in( tmp_path: Path, state: str, works: bool = True ):
+    turn, services, _ = _turn( tmp_path, _page( TILES ), "53 Essential Checking x5938 activity" )
+    browser = _PictureBrowser( works )
+    browser.body = "53 Essential Checking x5938 activity"
+    services.connection = type( "C", (), { "attach": lambda self, target, hosts: browser })()
+    turn.session.state = state
+    return turn, browser
+
+
+def test_saying_logged_in_keeps_a_whole_page_picture_and_remembers_it( tmp_path: Path ) -> None:
+    turn, browser = _signing_in( tmp_path, "awaiting_user_login" )
+    turn.run( Intent( kind="logged_in" ))
+    assert turn.session.state == "ready" and len( browser.taken ) == 1
+    path, image_format, full_page = browser.taken[ 0 ]
+    assert image_format == "jpeg" and full_page and path.endswith( ".jpg" )
+    assert Path( path ).parent == tmp_path / "cashy" / "sign_in_screenshots" and "fifth_third_s_" in Path( path ).name
+    assert turn.session.sign_in_screenshot == path
+
+
+def test_signing_in_again_on_a_ready_session_takes_a_fresh_picture( tmp_path: Path ) -> None:
+    turn, browser = _signing_in( tmp_path, "ready" )
+    turn.run( Intent( kind="logged_in" ))
+    assert len( browser.taken ) == 1 and turn.session.sign_in_screenshot
+
+
+def test_a_picture_that_cannot_be_taken_is_not_a_failed_sign_in( tmp_path: Path ) -> None:
+    turn, _ = _signing_in( tmp_path, "awaiting_user_login", works=False )
+    turn.run( Intent( kind="logged_in" ))
+    assert turn.ok and turn.session.state == "ready" and turn.session.sign_in_screenshot == ""
+    assert not list(( tmp_path / "cashy" / "sign_in_screenshots" ).glob( "*" ))
+
+
+def test_a_read_hands_back_the_sign_in_picture_and_takes_none_if_one_is_kept( tmp_path: Path ) -> None:
+    turn, browser = _signing_in( tmp_path, "awaiting_user_login" )
+    turn.run( Intent( kind="logged_in" ))
+    turn.run( Intent( kind="recent_transactions", account="essential checking 5938", count=2 ))
+    assert turn.ok, turn.lines
+    assert len( browser.taken ) == 1 and turn.private[ "sign_in_screenshot" ] == turn.session.sign_in_screenshot
+
+
+def test_a_read_on_a_session_signed_in_before_pictures_takes_one_first( tmp_path: Path ) -> None:
+    turn, browser = _signing_in( tmp_path, "ready" )
+    turn.run( Intent( kind="recent_transactions", account="essential checking 5938", count=2 ))
+    assert turn.ok and len( browser.taken ) == 1 and Path( turn.private[ "sign_in_screenshot" ]).is_file()

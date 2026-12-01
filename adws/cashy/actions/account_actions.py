@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..models import BankAccount, Intent, PageOption, PageSnapshot, Transaction
@@ -129,6 +130,8 @@ class RecentTransactionsAction:
     def run( self, intent: Intent, turn: "Turn" ) -> None:
         count = min( max( intent.count or DEFAULT_COUNT, 1 ), MAX_COUNT )
         wanted_page = max( intent.page or 1, 1 )
+        if not _kept( turn.session.sign_in_screenshot ):
+            turn.remember_sign_in()             # signed in before pictures were kept: take it now, before moving on
         account: BankAccount | None = None
         if intent.account or intent.target:
             account = self._account_page( intent, turn )
@@ -162,7 +165,8 @@ class RecentTransactionsAction:
                          "page": wanted_page, "count": len( rows ), "asked": count, "more_available": current.more,
                          "verified": { "rows_read": len( rows ), "rows_with_date_description_amount": len( complete ),
                                        "account_confirmed_on_page": account is not None },
-                         "transactions": [ t.model_dump() for t in rows ]}
+                         "transactions": [ t.model_dump() for t in rows ],
+                         "sign_in_screenshot": turn.session.sign_in_screenshot if _kept( turn.session.sign_in_screenshot ) else "" }
         who = f" from { account.masked }" if account else ""
         short = "" if len( rows ) >= count else f" (the page offered only { len( rows )} of the { count } asked for)"
         turn.say( f"Read { len( rows )} transaction{ '' if len( rows ) == 1 else 's' }{ who }, page { wanted_page }{ short }. "
@@ -209,6 +213,11 @@ class RecentTransactionsAction:
         reader = turn.services.transaction_reader
         fresh  = _wait( turn, lambda: _changed( reader.read( turn.browser()), before ), 15.0 )
         return fresh or None
+
+
+def _kept( path: str ) -> bool:
+    """A sign-in picture that is still on disk."""
+    return bool( path ) and Path( path ).is_file()
 
 
 def _name_from( words: str ) -> str:

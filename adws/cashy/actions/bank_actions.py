@@ -135,6 +135,8 @@ class LoggedInAction:
             turn.move( "awaiting_user_login" )
             turn.halted = True
             return
+        if s.state == "ready":
+            turn.remember_sign_in()             # signed in again on a session already ready: a fresh picture too
         turn.move( "ready" )
         s.trail, s.trail_start = [], page.url
         turn.say( f"You're signed in to { bank.title }." if page.signed_in else
