@@ -1,3 +1,217 @@
+# Dad's hands-free email route (`dad-email`) live on the gateway — 2026-11-30
+
+- New Bridge agent `dad-email` (inspect + implement in its own `dad-email`
+  workspace), protected, pinned to Dad's worker token only. New opt-in config
+  key `private_agent_routes` (agent -> client_id + Post Office sender) is
+  enforced in `ClientScopes::refusal`, so even owner-bound callers with broad
+  scopes are refused. Code: `agent_bridge/gateway/src/Policy.php`,
+  `GatewayApp.php`, `Bootstrap.php`; test in `tests/client_scope_tests.php`.
+- NOT deployed from Dad's checkout: his gateway PHP files are an older base
+  and would drop discovery scoping and alert-viewer isolation. The patch was
+  ported onto this tree. Full local suite 225/225.
+- Host backup and rollback source: `~/agent_bridge_backups/dad_email_20261130T232402Z/`
+  on americansjewelry.com (bridge.php.before, bridge.sqlite.before, old src).
+- Verified live through Dad's grant (disposable tokens, no mail sent): discovery
+  shows dad-email only to Dad; other grants cannot see or submit it; scope
+  refusals (notes workspace, dad-codex workspace, owner notes, BATI); inbox
+  list, read one message, contact resolve, draft, reply preview; send refused
+  without confirm and with a wrong token; status shows unsent.
+- ADW ids (adw_dad_email, in SSSF and Object Debugger): ff8f98b6, 7feb2a58,
+  ea691fe4, 806b129a (read), 2c434926 (reply preview), 26011ca0 (success);
+  974e882b and 3265aad1 are the two deliberate refusals (fail, as intended).
+- Dad's machine: isolation ADW 22 private endpoints denied, 2 own healthy;
+  supervisor cron every 2 min, 6/6 checks passing; worker suite 359 passed.
+- Not verified: a real voice session through Dad's ChatGPT, and any real send
+  (needs EG's approval of an exact recipient, subject and body). Heartbeat
+  and timeout handling not exercised live. Dad-side worker changes
+  (senders.py, post_office_agent.py, policy.py, agents.json) are not yet merged
+  into this tree. Nothing committed.
+
+# Dad's read-only Notes route (`dad-notes`) live — 2026-11-30
+
+- Defect: Dad's notes reads went through `dad-codex implement`, so a correct
+  read was judged "COMPLETED WITHOUT CHANGES" and marked failed.
+- New Bridge agent `dad-notes` (inspect only, no write workspace), served only
+  by Dad's machine lane: `agent_bridge_worker/dad_notes_agent.py` +
+  `adapters/dad_notes_process.py` run the existing `adw_dad_home_note.py` with
+  `list`/`read` only (args on stdin). `machines.json` `notes_agent`, `Machine.notes_agent`,
+  wired in `adw_bridge_worker.build_machine_application`.
+- Gateway (live config + registry): card added, protected, pinned to
+  k_1a5a1a35d3b9530782e631c1, added to Dad's grant scope (operations unchanged);
+  dad-codex description now sends list/read to dad-notes. Backup and scripts:
+  host `~/agent_bridge_backups/dad_notes_20261130T181337Z/`.
+- Live through Dad's grant: list t_66250d46551097aaa7150337 (ADW 5bb179fb),
+  read of 20261130-173744-2938 "Test Sermon" t_84e8b6a5d392ee0bc15899c1
+  (ADW 71db7c6a), both succeeded; no copy made, note file unchanged. Dad refused
+  for dad-notes implement, owner `notes`, notes_*, BATI, SQMC codex. Isolation
+  ADW 3d0ed5e5 (22 denied, 2 own healthy). Gateway health ADW 1b649435 ok.
+- Tests: worker 358 passed; gateway 224 passed locally and on the host's PHP.
+- Not committed. Worker files copied to Dad (Dad's own WIP left alone).
+
+# Working On request follow-through closed — 2026-11-29
+
+- User requested handling escalated rq_9d219f53d2032e2ca7ac3a83.
+- Read current record: idle, no deliverables, 11 failed historical attempts,
+  76 succeeded tasks; tab already deployed with browser/test evidence.
+- Completed closure refused. Closed cancelled with explicit administrative
+  reason: superseded by verified deployment; feature/history preserved.
+- Re-read confirms state/phase cancelled and timer closed. Alert
+  al_a3a5269c659a65607ff90833 resolved, no related active alerts.
+- No new task/print/mail/code change. Report updated; evidence:
+  agent_bridge/docs/evidence/dashboard_usability_20261129/working-on-request-closure.json.
+
+---
+
+# Dashboard clutter / print handoff repaired — 2026-11-29
+
+- Report: agent_bridge/docs/DASHBOARD_USABILITY_REPAIR_2026-11-29.md.
+- Removed the floating 12-item request overlay; compact navigation notice opens
+  the complete read-only request ledger, with expandable blockers/progress/history.
+  All 25 remaining requests reachable; days/hours, desktop + 390px layout verified.
+- Fixed Notes attachment printing: private atomic outbox staging, real catalog
+  document_id request instead of rejected document_file/path. Real printer
+  PrintRequest/OutboxCatalog regression passes; no physical print submitted.
+- Fixed false full queue coverage. General head cannot inventory pinned lanes;
+  existing supervisor Decorator now reports incomplete coverage with the gap.
+  Full scoped gateway queue inventory remains unimplemented.
+- Checks: JS3105 pass/2 skip; focused Python450 pass; final Chrome startup,
+  Notes200, Terminal, complete ledger and phone no-overflow all pass. Owner
+  HTTPS dashboard/Notes200. Initial Chrome probes had network-change/startup/
+  click timeouts; final clean run passes, cause of intermediate timeouts unproven.
+- Existing deployment restart ADW f90f5aca healthy; adw-supervisor also restarted,
+  persisted coverage=false verified. Server23/23 and SSH7/7 up at triage.
+- Six old request records corrected; obsolete Dad OAuth verification request
+  rq_222587eaca27582dcd1ecf69 completed using existing production acceptance.
+  Open25:23 blocked,2 idle. Working On / restored-dashboard blockers cleared;
+  historical failed child tasks prevent completed closure, so no false closure.
+- Backup ~/backups/dashboard-usability-20261130T014629Z/ preserves prior WIP.
+  No commits/pushes, grants/credentials/auth changes, printers or new agent tasks.
+  BATI checked owner HTTPS only; BATI/R46 Git not reconciled. Other WIP preserved.
+- Next: resolve full scoped queue inventory and controlled follow-through/Execute
+  agent acceptance; reconcile actual document versions before physical printing.
+  Current report itemizes all pasted requests and links initial26-request audit.
+
+---
+
+# Dashboard access repaired — 2026-11-29
+
+- Report: agent_bridge/docs/DASHBOARD_ACCESS_REPAIR_2026-11-29.md.
+- Owner HTTPS was rejected by the enrollment gate because Serve uses loopback
+  with forwarded headers. Existing Strategy now requires configured authenticated
+  owner login AND authorized originating machine, matching local Serve route.
+  Public browsers get sign-in; API auth remains enforced. No OAuth/firewall change.
+- 358 dashboard tests pass; owner HTTPS dashboard/Notes200. Dad isolation ADW
+  32f49cff:22 denied,2 own200. Public+Dad real owner-header spoof probes401.
+- Owner key hash/trusted peers unchanged; private config0600. Source/config backup
+  ~/backups/dashboard-access-repair-20261130T013501Z/. Service restarted and active.
+- Real Chrome HTTPS+local:startup complete,nav visible,Notes200,no uncaught errors.
+- No commit/push; unrelated WIP preserved. Browser evidence/check limits in report.
+
+---
+
+# Dad enrollment completed — 2026-11-29
+
+- Current report: agent_bridge/docs/DAD_ENROLLMENT_COMPLETE_2026-11-29.md.
+- Gateway repair deployed. Existing Dad grant g_b0d8d25dd02a5cb3e65aba89 active
+  for dad-computer inspect + dad-codex implement. Six owner viewer IDs preserved;
+  grants unchanged, config0600, live source hashes match tested source.
+- Reused Dad Home Notes at https://dadscomputer.tailb8fc54.ts.net/; existing
+  independent JSON store/ADW/service, lifecycle and revision checks added. No
+  SQMC notes copied; no sandbox, execution allowlist or task approvals added.
+- Closed SQMC anonymous API, BATI TCP dashboard proxy and BATI native Windows
+  Letta API bypasses. Persistent Linux owner-service-boundary on SQMC/BATI;
+  Windows ADW-OwnerServices-TailnetBoundary. Dashboard auth covers every route.
+  Owner key stays only at SQMC ~/.config/letta-code/dashboard-access.key0600.
+- Network ADW a23a3d80: 22 negative private probes pass, 2 Dad endpoints200;
+  independent owner API/proxy probes200. No private response bodies disclosed.
+- Dad request rq_62a1a872a9c9065e5bab8e27 completed. Health task
+  t_53f0951c23fe7c1a8ce9807c / ADW291b8f8b succeeded. Codex task
+  t_471be4a8a014b15d8bb69036 succeeded as codex:danger-full-access. Real own
+  Notes CRUD/trash/restore, stale refusal and page-data agreement verified.
+- Owner actual connector23 agents; Notes task t_f7e86f15aa5b7433e9dfe45d and
+  request rq_03caf5fb8adc9405485411ef completed. Gateway d2b0db2e HTTP200;
+  dashboard e6491775 healthy; DAD supervisor55fd74da6/6, two-minute cron present.
+- Tests: gateway223/0 local+host; dashboard355; Dad Home28 local/29 Dad (his
+  existing extra test preserved); Codex/status7. Evidence directory:
+  agent_bridge/docs/evidence/dad_enrollment_completion_20261129/.
+- Original gateway backup reused: ~/agent_bridge_backups/dad_scope_20261129T151153Z/.
+  gateway-isolation/final-verify.py checks live state; verify.php is pre-deploy
+  only. Exact source/config rollback exercised on failed preflights; no stale
+  DB restore. Other host backups: ~/backups/dad-enrollment-20261129/; Windows
+  under NewUser home/backups (firewall export + portproxy dump).
+- Remaining direct UI checks: physical iPhone and Dad's actual ChatGPT thread.
+  His existing OAuth grant passed production HTTPS; 390px Chrome loaded Notes.
+  No cross-account note-sharing message sent (none requested).
+- No commits/pushes. SQMC root+letta-code have scoped WIP alongside pre-existing
+  changes. Dad's newer queue UI and deployment WIP preserved by surgical edits.
+  BATI/R46 repos not reconciled; network/service metadata inspected only. SPA,
+  catherine and unrelated changes left alone.
+
+---
+
+# Dad OAuth isolation — 2026-11-29 (repair staged; host access blocks enrollment)
+
+- User authorized gateway isolation repairs, all MCP audit, Dad account inspection,
+  regression tests and deployment/activation only after isolation passes.
+- Read `agent_bridge/docs/DAD_OAUTH_ISOLATION_2026-11-29.md` for current evidence
+  and exact next action. The prior report below describes the earlier config-only run.
+- Implemented shared `IRecordVisibility` Strategy for MCP/REST requests, alerts,
+  acknowledgements and notices; filtered discovery; device-cache scope backstops;
+  same-account request evidence; pinned-worker alert restrictions.
+- Tests: baseline 214/0; new regressions against old source 215/8 (seven behavioral
+  failures plus absent new API); final local AND gateway-host suites **223/0**.
+  Every MCP family audited: 86 tools inventoried, 75 forbidden direct calls denied.
+  Candidate policy allows only the two Dad tasks and denies 8,110 other combinations.
+  Staged owner migration preserves shared reads for all six existing bound IDs.
+- Existing backup reused: `~/agent_bridge_backups/dad_scope_20261129T151153Z/`
+  on the gateway. Its `gateway-isolation/` has original source, tested candidate,
+  `bridge.ready.php`, private SQLite clone, verifier, tests and hashes. Final staged
+  source hashes match local. Live source/config unchanged; OAuth grants unchanged.
+- BLOCKER: Dad can read SQMC dashboard and `/api/notes` unauthenticated (200,
+  no redirect; notes JSON nonempty). No response content saved/disclosed. A question
+  about restricting owner-side access is pending. Do not deploy/activate until
+  this is resolved and negative network-access tests pass. No new sandbox/approvals.
+- Dad audit: SSH private key + Codex logins + worker token, each 0600. Actual SSH
+  checks to gateway/SQMC/BATI/R46 all Permission denied, but TCP services reachable.
+  No shared mounts or password-free sudo; Docker/LXD sockets not writable.
+- Dad existing machine ADW 172542f7: 6/6 healthy. Post-office ADW execution task
+  20261129T154154Z_538e7f55_from_chatgpt-bridge succeeded via
+  `codex:danger-full-access`; exact harmless probe file verified in ~/.cache/agent_bridge.
+  This proves local existing execution, not live Dad OAuth execution after enrollment.
+- Live gateway health ADWs bcf627b0/d27fa363: HTTP 200, ok=true. Existing owner
+  connector lists 23 agents. Dad OAuth authentication/health tested only in the
+  private DB clone using the original grant ID; production tokens not issued.
+- Git: local SQMC main has this scoped WIP plus pre-existing mechanic instruction,
+  SSSF DB, catherine_agent_sdk and ad.md changes. Dad checkout has existing deployment
+  WIP, left alone. BATI/R46 Git not checked. SPA unrelated WIP untouched. No commits,
+  pushes, live changes, service restarts or rollback were performed.
+
+---
+
+# Dad client scope — 2026-11-29 (configuration not activated)
+
+- User authorized backing up and editing the live gateway configuration over
+  existing SSH port 2222, with isolation validation and rollback on failure.
+- Backup/staged candidate/evidence:
+  `~/agent_bridge_backups/dad_scope_20261129T151153Z/` on the gateway.
+- Candidate PHP syntax and task policy pass: exactly Dad's inspect and implement
+  combinations allowed; 8,110 other combinations denied; foreign task status 404.
+- Isolation fails: every `client_scopes` binding becomes an `AlertViewers` viewer,
+  granting shared alerts and other clients' request listing/status. Candidate
+  was never activated; live `bridge.php` still matches its backup, mode 0600.
+  Existing permissions and OAuth grants untouched. No Dad host changes/sandboxes.
+- Gateway health verified before/after with Deployment ADWs `e11ee75e` and
+  `380a521e`: HTTP 200, ok=true. No commits or pushes.
+- Evidence and next action:
+  `agent_bridge/docs/DAD_SCOPE_VALIDATION_2026-11-29.md`. Shared alert/request
+  authorization must be separated before this scope can meet the isolation
+  requirement. Unsandboxed `dad-codex` also retains the local account's network
+  credentials; cross-machine isolation cannot be claimed from task scopes.
+- Local unrelated WIP preserved (mechanic instruction, SSSF DB,
+  catherine_agent_sdk and untracked ad.md); other machines' Git state not checked.
+
+---
+
 # Supervisor audit - 2026-11-28 (R46)
 
 - Not fixed. Report: `agent_bridge/docs/SUPERVISOR_AUDIT_2026-11-28.md`. Traced ADW `67ae5c96` on SQMC.
