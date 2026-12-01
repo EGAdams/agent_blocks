@@ -311,3 +311,26 @@ def test_open_bank_adopts_a_tab_already_signed_in_and_never_loads_the_login_page
     assert browser.visited == [ fifth.login_url ]
     browser, _ = run( "https://evil53.com/olb/accounts", True )
     assert browser.visited == [ fifth.login_url ]
+
+
+def test_connection_opens_a_blank_tab_when_chrome_has_no_web_page():
+    from browser_session.models import DebugEndpoint
+    from browser_workflows.errors import BrowserWorkflowError
+    from cashy.connection import BLANK_PAGE, PinnedTabConnection
+
+    class Provider:
+        opened = False
+
+        def attach( self, endpoint ):
+            if not Provider.opened:
+                raise BrowserWorkflowError( "the debug Chrome at x has no open web page" )
+            return type( "B", (), { "target_id": "T1" })()
+
+    class Opener:
+        def open_page( self, endpoint, url ):
+            assert url == BLANK_PAGE
+            Provider.opened = True
+
+    connection = PinnedTabConnection( DebugEndpoint( port=1 ), Opener())
+    connection.use( Provider())
+    assert connection.attach( "", [] ).target_id == "T1"

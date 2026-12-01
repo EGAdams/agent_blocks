@@ -16,6 +16,7 @@ from browser_workflows.operations.catalog import operations as workflow_operatio
 from browser_workflows.presenting.terminal import TerminalConsole
 from browser_workflows.storage.database import SqliteDatabase
 from cdp_browser.choosers import PreferredTargetChooser
+from cdp_browser.targets import HttpTargetDirectory, LoopbackOnly
 
 from .actions.account_actions import ( ClickLoginAction, ForegroundAction, ListAccountsAction, RecentTransactionsAction,
                                       SelectAccountAction )
@@ -83,7 +84,7 @@ class CashyKit:
         self._transfers  = Path( transfers_file )
         self._banks      = list( banks or ALL_BANKS )
         self._observers  = observers if observers is not None else [ JsonlCashyObserver( self.data_dir / "events.jsonl" )]
-        self.connection  = PinnedTabConnection( DebugEndpoint( port=port ))
+        self.connection  = PinnedTabConnection( DebugEndpoint( port=port ), HttpTargetDirectory( LoopbackOnly()))
         self.workflows   = WorkflowKit( db_path, transport="cdp",
                                         cdp_chooser=PreferredTargetChooser( self.connection.preference ))
         self.connection.use( self.workflows.browser_provider())
