@@ -1,0 +1,7 @@
+{"ok": true, "line": "Read 6 transactions", "data": {"session": {"bank": "fifth_third"}, "private": {"account": {"name": "53 Essential Checking", "last4": "5938"}, "transactions": [
+{"date": "Nov 28, 2026", "description": "Online Pymt to Dte Energy", "amount": "$106.94", "direction": "debit", "status": "posted"},
+{"date": "Nov 25, 2026", "description": "Early Pay Endurance Payroll", "amount": "$407.96", "direction": "credit", "status": "posted"},
+{"date": null, "description": "5/3 Online Transfer", "amount": "$1,800.00", "direction": "debit", "status": "pending"},
+{"date": "Nov 24, 2026", "description": "Debit Card Walgreens", "amount": "$23.10", "direction": "debit", "status": "posted"},
+{"date": "Nov 23, 2026", "description": "Mystery row", "amount": "$5.00", "direction": "unknown", "status": "posted"},
+{"date": "Nov 22, 2026", "description": "Check 9338", "amount": "$200.00", "direction": "debit", "status": "posted"}]}}}
