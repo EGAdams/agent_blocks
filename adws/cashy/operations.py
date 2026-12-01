@@ -58,6 +58,8 @@ class CashyRuntime:
 
 def _outcome( reply: CashyReply, session: dict[ str, Any ] | None = None ) -> OperationOutcome:
     data = { "state": reply.state, "events": [ e.model_dump() for e in reply.events ]}
+    if reply.private:
+        data[ "private" ] = reply.private
     if session is not None:
         data[ "session" ] = session
     return ok( reply.text, **data ) if reply.ok else refused( reply.text, **data )
@@ -92,6 +94,8 @@ class CashyIntent( Operation ):
     """One step without the sentence: the flags fill the intent directly,
     and the session's State decides whether it may run now."""
     performer = "cashy"
+    #: result keys kept out of every ADW log and run record, but present in the --json-out the caller reads
+    private   = ( "private", )
 
     def __init__( self, runtime: CashyRuntime, kind: IntentKind, description: str, fields: tuple[ str, ... ] = ()) -> None:
         self._runtime    = runtime
@@ -181,6 +185,11 @@ INTENT_STEPS: list[ tuple[ IntentKind, str, tuple[ str, ... ]]] = [
     ( "go_to",            "Reach a destination (statements, transfer_activity, ...) by ADW or by exploring", ( "goal", "bank" )),
     ( "get_statement",    "Download one month's statement", ( "bank", "period", "account", "again" )),
     ( "find_transaction", "Open transfer activity for a payee, after checking it against your records", ( "target", "account", "bank" )),
+    ( "foreground",       "Bring the bank's Chrome window to the front", ()),
+    ( "click_login",      "Press the page's Log In button so the sign-in form shows; you sign in yourself", ()),
+    ( "list_accounts",    "List the accounts on the accounts page, masked to their last four digits", ()),
+    ( "select_account",   "Open one account's page, chosen by name and/or last four digits", ( "account", )),
+    ( "recent_transactions", "Read the latest transactions off an account's activity page", ( "account", "count", "page" )),
     ( "remember",         "Save how Cashy got here as a new candidate workflow version", ()),
     ( "status",           "Where the session is and what it is waiting for", ()),
     ( "stop",             "Stop here; drop any open question", ()),

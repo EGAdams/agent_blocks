@@ -42,7 +42,8 @@ class CashyAgent:
             turn.release()
             session.updated_at = utc_now()
             self._store.save( session )
-        return CashyReply( lines=turn.lines or [ "OK." ], state=session.state, ok=turn.ok, events=turn.events )
+        return CashyReply( lines=turn.lines or [ "OK." ], state=session.state, ok=turn.ok, events=turn.events,
+                           private=turn.private )
 
     def session_ids( self ) -> list[ str ]:
         return self._store.ids()

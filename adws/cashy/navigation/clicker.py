@@ -14,6 +14,7 @@ from browser_workflows.models import LocatorCandidate
 
 from ..interfaces.browser import ICashyBrowser
 from ..models import Intent, NavigationStep, PageOption, Question
+from ..storage.sanitizer import mask_text
 
 if TYPE_CHECKING:
     from ..turn import Turn
@@ -43,7 +44,7 @@ class GuardedOptionClicker:
         before = browser.current_url
         if not turn.session.trail:
             turn.session.trail_start = before
-        turn.event( "navigating", f"clicking '{ option.text }'" )
+        turn.event( "navigating", f"clicking '{ mask_text( option.text ) }'" )
         element.click()
         settle( browser, before )
         turn.session.trail.append( NavigationStep( action="click", text=option.text, css=option.css, tag=option.tag,

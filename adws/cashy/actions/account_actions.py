@@ -1,0 +1,279 @@
+"""Commands for hands-free account reading: bring the window up, press the button that shows the sign-in form,
+list the accounts, pick one, read its latest activity.
+
+Nothing here types, submits or pays. A sign-in button is pressed only while no password field is showing (once it
+is showing, the next button submits it, and that is the person's to press). An account is chosen only from the
+tiles `TileAccountReader` found, and every press still goes through the risk policy, so an agent can never press
+anything consequential. The words of a transaction never enter `turn.say` -- the lines are what every log keeps --
+only `turn.private`, which reaches the caller and nothing else.
+"""
+from __future__ import annotations
+
+import re
+import time
+from typing import TYPE_CHECKING
+
+from ..models import BankAccount, Intent, PageOption, PageSnapshot, Transaction
+from ..page.ranker import ACTIONABLE
+from .page_actions import arrive
+
+if TYPE_CHECKING:
+    from ..turn import Turn
+
+DEFAULT_COUNT = 10
+MAX_COUNT     = 25
+MAX_PAGES     = 8
+WAIT_SECONDS  = 20.0
+
+
+def _wait( turn: "Turn", ready, seconds: float = WAIT_SECONDS ):
+    """Poll `ready()` until it returns something truthy; the page is a single-page app and fills in late."""
+    deadline = time.monotonic() + seconds
+    value = ready()
+    while not value and time.monotonic() < deadline:
+        time.sleep( 0.5 )
+        value = ready()
+    return value
+
+
+class ForegroundAction:
+    """Raise the banking window above everything else on the desktop. Best effort, and it says which."""
+
+    def run( self, intent: Intent, turn: "Turn" ) -> None:
+        raised = turn.browser().bring_to_front()
+        turn.event( "navigating", "bring the bank's window to the front" )
+        turn.say( "The bank's window is in front." if raised else
+                  "I asked Chrome to raise the bank's window but could not confirm it is in front." )
+
+
+class ClickLoginAction:
+    """Press the page's Log In button so the sign-in form appears. The person signs in themselves."""
+
+    def run( self, intent: Intent, turn: "Turn" ) -> None:
+        bank = turn.bank
+        if bank is None:
+            turn.fail( "Which bank? Open one first." )
+            return
+        raised = turn.browser().bring_to_front()
+        page = turn.read_page()
+        if page.login_form:
+            turn.say( "The sign-in form is already showing" + ( " and the window is in front." if raised else "." )
+                      + " Please sign in yourself; I will not type or submit it. Tell me when you are logged in." )
+            turn.move( "awaiting_user_login" )
+            return
+        if page.signed_in:
+            turn.say( "You are already signed in; there is no Log In button to press." )
+            return
+        words = [ w for w in bank.login_words ]
+        ranked = [ r for r in turn.services.ranker.rank( page.options, words ) if _is_login_button( r.option, words )]
+        if not ranked:
+            turn.fail( "I do not see a Log In button on this page." )
+            return
+        if len( ranked ) > 1 and ranked[ 0 ].score - ranked[ 1 ].score < 0.5:
+            turn.fail( "More than one Log In button matches (" + ", ".join( r.option.text for r in ranked[ :3 ])
+                       + "); I will not guess." )
+            return
+        if not turn.services.clicker.press( turn, ranked[ 0 ].option ):
+            return
+        after = _wait( turn, lambda: turn.read_page() if turn.read_page().login_form else None, 12.0 )
+        if after is None:
+            turn.fail( "I pressed Log In, but the sign-in form did not appear." )
+            return
+        turn.move( "awaiting_user_login" )
+        turn.say( "The sign-in form is showing. Please sign in yourself; I will not type anything. "
+                  "Tell me when you are logged in." )
+
+
+def _is_login_button( option: PageOption, words: list[ str ]) -> bool:
+    """A short caption that IS a login phrase. 'Log in to see rates' and 'Forgot username' are not it."""
+    caption = " ".join( re.findall( r"[a-z]+", ( option.text or option.label ).casefold()))
+    return option.kind in ACTIONABLE and caption in { " ".join( re.findall( r"[a-z]+", w.casefold())) for w in words }
+
+
+class ListAccountsAction:
+    def run( self, intent: Intent, turn: "Turn" ) -> None:
+        page = ensure_accounts_page( turn )
+        if page is None:
+            return
+        accounts = turn.services.account_reader.accounts( page.options )
+        turn.private = { "accounts": [ { "number": i, "name": a.name, "last4": a.last4, "masked": a.masked }
+                                       for i, a in enumerate( accounts, 1 )]}
+        turn.say( f"I see { len( accounts ) } account{ '' if len( accounts ) == 1 else 's' }: "
+                  + "; ".join( a.masked for a in accounts ) + "." )
+
+
+class SelectAccountAction:
+    def run( self, intent: Intent, turn: "Turn" ) -> None:
+        page = ensure_accounts_page( turn )
+        if page is None:
+            return
+        accounts = turn.services.account_reader.accounts( page.options )
+        choice   = turn.services.account_chooser.choose( accounts, intent.account or intent.target )
+        if choice.account is None:
+            turn.fail( choice.why + ( ". Accounts here: " + "; ".join( a.masked for a in choice.candidates )
+                                      if choice.candidates else "." ))
+            return
+        account = choice.account
+        if not turn.services.clicker.press( turn, account.option ):
+            return
+        if not _wait( turn, lambda: on_account_page( turn, account )):
+            turn.fail( f"I pressed { account.masked } but could not confirm its page opened." )
+            return
+        turn.session.task.goal   = "account_activity"
+        turn.session.task.status = "completed"
+        turn.private = { "selected": { "name": account.name, "last4": account.last4 }}
+        turn.say( f"Selected { account.masked }; its page is open." )
+
+
+class RecentTransactionsAction:
+    def run( self, intent: Intent, turn: "Turn" ) -> None:
+        count = min( max( intent.count or DEFAULT_COUNT, 1 ), MAX_COUNT )
+        wanted_page = max( intent.page or 1, 1 )
+        account: BankAccount | None = None
+        if intent.account or intent.target:
+            account = self._account_page( intent, turn )
+            if account is None:
+                return
+        reader = turn.services.transaction_reader
+        found  = _wait( turn, lambda: _rows( reader.read( turn.browser())))
+        if not found:
+            turn.fail( "This is not an account activity page, or its transactions have not loaded"
+                       + ( "; select an account first." if account is None else "." ))
+            return
+        current = reader.read( turn.browser())
+        for _ in range( wanted_page - 1 ):                  # the page the caller asked for
+            current = self._next( turn, current )
+            if current is None:
+                turn.fail( f"There is no page { wanted_page } of activity." )
+                return
+        rows: list[ Transaction ] = list( current.transactions )
+        presses = 0
+        while len( rows ) < count and current.more and presses < MAX_PAGES:        # fewer than asked: the next page
+            following = self._next( turn, current )
+            if following is None:
+                break
+            presses += 1
+            current = following
+            rows += current.transactions
+        rows = rows[ :count ]
+        complete = [ t for t in rows if t.date and t.description and t.amount ]
+        turn.private = { "account": { "name": account.name, "last4": account.last4 } if account else {},
+                         "page": wanted_page, "count": len( rows ), "asked": count, "more_available": current.more,
+                         "verified": { "rows_read": len( rows ), "rows_with_date_description_amount": len( complete ),
+                                       "account_confirmed_on_page": account is not None },
+                         "transactions": [ t.model_dump() for t in rows ]}
+        who = f" from { account.masked }" if account else ""
+        short = "" if len( rows ) >= count else f" (the page offered only { len( rows )} of the { count } asked for)"
+        turn.say( f"Read { len( rows )} transaction{ '' if len( rows ) == 1 else 's' }{ who }, page { wanted_page }{ short }. "
+                  "The rows are in the result, not in this line." )
+
+    @staticmethod
+    def _account_page( intent: Intent, turn: "Turn" ) -> BankAccount | None:
+        """Make sure the named account's page is the one showing. None (already said why) when it cannot be."""
+        page     = turn.read_page()
+        accounts = turn.services.account_reader.accounts( page.options )
+        words    = intent.account or intent.target
+        chosen   = turn.services.account_chooser.choose( accounts, words ).account if accounts else None
+        if chosen is None:
+            # not on the accounts list: perhaps already on that account's own page
+            body = turn.browser().body_text()
+            digits = re.findall( r"(?<!\d)\d{4}(?!\d)", words )
+            if digits and all( d in body for d in digits ) and _rows( turn.services.transaction_reader.read( turn.browser())):
+                return BankAccount( option=PageOption( number=0, kind="other", tag="", text="", css="" ),
+                                    name=_name_from( words ), last4=digits[ 0 ])
+            select = Intent( kind="select_account", account=intent.account, target=intent.target )
+            SelectAccountAction().run( select, turn )
+            if turn.halted or not turn.ok:
+                return None
+            page = turn.read_page()
+            return _selected( turn )
+        if on_account_page( turn, chosen ):
+            return chosen
+        SelectAccountAction().run( Intent( kind="select_account", account=intent.account, target=intent.target ), turn )
+        if turn.halted or not turn.ok:
+            return None
+        return chosen
+
+    @staticmethod
+    def _next( turn: "Turn", current ):
+        page = turn.read_page()
+        bank = turn.bank
+        ranked = turn.services.ranker.rank( page.options, bank.more_words if bank else [ "next", "load more" ])
+        ranked = [ r for r in ranked if _is_more_control( r.option )]
+        if len( ranked ) != 1:                    # none, or two controls that could both be "more": never guess
+            return None
+        before = [ t.model_dump() for t in current.transactions ]
+        if not turn.services.clicker.press( turn, ranked[ 0 ].option ):
+            return None
+        reader = turn.services.transaction_reader
+        fresh  = _wait( turn, lambda: _changed( reader.read( turn.browser()), before ), 15.0 )
+        return fresh or None
+
+
+def _name_from( words: str ) -> str:
+    return " ".join( w for w in re.findall( r"[A-Za-z]+", words )).strip() or "account"
+
+
+def _selected( turn: "Turn" ) -> BankAccount | None:
+    chosen = turn.private.get( "selected" ) if hasattr( turn, "private" ) else None
+    if not chosen:
+        return None
+    return BankAccount( option=PageOption( number=0, kind="other", tag="", text="", css="" ),
+                        name=chosen[ "name" ], last4=chosen[ "last4" ])
+
+
+def _rows( page ):
+    return page if page.ready and page.transactions else None
+
+
+def _changed( page, before: list[ dict ]):
+    return page if page.ready and page.transactions and [ t.model_dump() for t in page.transactions ] != before else None
+
+
+def _is_more_control( option: PageOption ) -> bool:
+    """A short caption that asks for more of the same list. Not 'Next steps' or 'Pay next bill'."""
+    caption = " ".join( re.findall( r"[a-z]+", ( option.text or option.label ).casefold()))
+    return option.kind in ACTIONABLE and caption in { "next", "next page", "load more", "show more", "view more",
+                                                      "more", "more transactions", "load more transactions",
+                                                      "show more transactions", "view more transactions" }
+
+
+def on_account_page( turn: "Turn", account: BankAccount ) -> bool:
+    """Does the page now showing belong to this account? Its name and last four are on it, and it lists rows."""
+    try:
+        body = turn.browser().body_text()
+    except Exception:                                        # noqa: BLE001 -- mid-navigation; the caller waits and asks again
+        return False
+    words = [ w for w in re.findall( r"[a-z0-9]+", account.name.casefold()) if len( w ) > 1 ]
+    text  = body.casefold()
+    return account.last4 in body and all( w in text for w in words ) \
+        and bool( turn.services.transaction_reader.read( turn.browser()).ready )
+
+
+def ensure_accounts_page( turn: "Turn" ) -> PageSnapshot | None:
+    """The page that lists the accounts, reached from wherever the session is. None (already said why) if not."""
+    s = turn.session
+    if s.state == "awaiting_user_login":
+        page = turn.read_page()
+        if not page.signed_in:
+            turn.fail( "Human sign-in is required first: please sign in to " + ( turn.bank.title if turn.bank else "the bank" )
+                       + ", then tell me you are logged in." )
+            return None
+        turn.move( "ready" )
+    page = turn.read_page()
+    if page.login_form or page.signed_in is False:
+        turn.fail( "The session is signed out: human authentication is required. Use click_login to show the form, "
+                   "sign in yourself, then tell me you are logged in." )
+        return None
+    if turn.services.account_reader.accounts( page.options ):
+        return page
+    if not arrive( turn, "accounts" ):
+        return None if not turn.ok or turn.halted else _final( turn )
+    return _final( turn )
+
+
+def _final( turn: "Turn" ) -> PageSnapshot | None:
+    page = _wait( turn, lambda: turn.read_page() if turn.services.account_reader.accounts( turn.read_page().options ) else None )
+    if page is None:
+        turn.fail( "I could not find the accounts list on this page." )
+    return page

@@ -47,6 +47,11 @@ class BankProfile( BaseModel ):
     hosts:            list[ str ]
     signed_in_words:  list[ str ] = Field( default_factory=lambda: [ "sign out", "log out", "log off", "logout", "signout" ])
     goals:            dict[ str, GoalVocabulary ] = Field( default_factory=dict )
+    #: the captions of the button that opens the sign-in form (never the one that submits it)
+    login_words:      list[ str ] = Field( default_factory=lambda: [ "log in", "login", "sign in", "sign on" ])
+    #: the captions of the control that shows the next page of activity
+    more_words:       list[ str ] = Field( default_factory=lambda: [ "next page", "next", "load more", "show more", "more",
+                                                                     "view more", "more transactions" ])
 
 
 # -- the page ------------------------------------------------------------------
@@ -90,6 +95,7 @@ IntentKind = Literal[
     "open_bank", "logged_in", "go_to", "click", "click_number", "list_options", "go_back", "stop", "pause",
     "resume", "try_another", "remember", "save_adw", "get_statement", "find_transaction", "status",
     "confirm", "deny", "answer", "help", "unknown",
+    "foreground", "click_login", "list_accounts", "select_account", "recent_transactions",
 ]
 
 
@@ -103,6 +109,8 @@ class Intent( BaseModel ):
     period:  Period | None = None
     account: str = ""                      # a masked account, "•6285"
     again:   bool = False                  # "download it again"
+    count:   int = 0                       # how many transactions ("the last 10"); 0 means the default
+    page:    int = 0                       # which page of activity (1 is the newest); 0 means the first
 
 
 class Question( BaseModel ):
@@ -168,6 +176,9 @@ class CashyReply( BaseModel ):
     state:  SessionStateName
     ok:     bool = True
     events: list[ CashyEvent ] = Field( default_factory=list )
+    #: what the caller asked to be told but no log may hold (a transaction's words and amount). It travels in the
+    #: reply only; `lines` and `events` -- what every observer and run record sees -- never carry it.
+    private: dict = Field( default_factory=dict )
 
     @property
     def text( self ) -> str:
@@ -260,3 +271,48 @@ class DeskHandoff( BaseModel ):
 
     agent: str
     name:  str
+
+
+# -- accounts and their activity ------------------------------------------------
+
+Direction = Literal[ "debit", "credit", "unknown" ]
+TxStatus  = Literal[ "pending", "posted", "unknown" ]
+
+
+class BankAccount( BaseModel ):
+    """One account tile on the accounts page: its name and the last four digits the bank itself shows.
+    No balance -- nothing here asks for one -- and never a full number."""
+    model_config = ConfigDict( frozen=True )
+
+    option: PageOption
+    name:   str
+    last4:  str
+
+    @property
+    def masked( self ) -> str:
+        return f"{ self.name } •{ self.last4 }"
+
+
+class AccountChoice( BaseModel ):
+    """Which account the words named: one, none, or several (then the caller must say more)."""
+    account:    BankAccount | None = None
+    candidates: list[ BankAccount ] = Field( default_factory=list )
+    why:        str = ""
+
+
+class Transaction( BaseModel ):
+    """One row of the account activity page, as the page printed it. A field the page did not show is None:
+    nothing is inferred, estimated or filled in."""
+    date:        str | None = None          # the date text as shown, e.g. "Nov 28, 2026"
+    description: str | None = None
+    amount:      str | None = None          # unsigned, as shown, e.g. "$12.34"
+    direction:   Direction = "unknown"      # debit or credit, only when the page shows the sign or says so
+    status:      TxStatus = "unknown"       # pending or posted, only when the page says so
+    balance:     str | None = None          # a running balance printed on the row itself; None when it prints none
+    day_balance: str | None = None          # the balance the page prints in this row's date header, when it does
+
+
+class TransactionPage( BaseModel ):
+    transactions: list[ Transaction ] = Field( default_factory=list )
+    more:         bool = False             # a "next / load more" control is on the page
+    ready:        bool = False             # an activity list was found at all

@@ -81,7 +81,7 @@ class BrowserOperationPhase( LifecycleLogged, IPhase ):
                             description=self._operation.description )
 
     def act( self, handle: IPhaseHandle ) -> OperationOutcome:
-        hidden = tuple( getattr( self._operation, "redact", ()))
+        hidden = tuple( getattr( self._operation, "redact", ())) + tuple( getattr( self._operation, "private", ()))
         handle.log( args=_loggable( self._args, hidden ))
         outcome = self._operation.run( self._args )
         handle.log( ok=outcome.ok, line=outcome.line, data=_loggable( outcome.data, hidden ))

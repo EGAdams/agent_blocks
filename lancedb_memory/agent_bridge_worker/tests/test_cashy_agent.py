@@ -213,6 +213,56 @@ def test_gateway_asks_for_pinned_and_probes_for_pin_support():
     assert not Recording( "https://bridge.example/v1", "t" ).supports_pins()     # an old gateway ignores it
 
 
+def req( what, **more ):
+    return { "cashy": what, "machine": "R46", "session": "s", **more }
+
+
+def test_account_operations_pass_account_count_and_page_as_flags():
+    cmds = FakeCommands()
+    out  = run( agent( cmds ), task( req( "recent_transactions", account="Essential Checking 5938", count=10 ), "inspect" ))
+    assert out.kind == OutcomeKind.SUCCEEDED, out.summary
+    assert cmds.calls[ 0 ] == ( "recent_transactions", { "session": "s", "actor": "chatgpt-bridge",
+                                                         "account": "Essential Checking 5938", "count": "10" })
+    run( agent( cmds ), task( req( "select_account", account="5938" )))
+    assert cmds.calls[ 1 ][ 0 ] == "select_account"
+
+
+def test_navigation_operations_are_implement_and_reads_are_inspect():
+    for what in ( "foreground", "click_login" ):
+        assert run( agent(), task( req( what ))).kind == OutcomeKind.SUCCEEDED
+        assert run( agent(), task( req( what ), "inspect" )).kind == OutcomeKind.REFUSED
+    assert run( agent(), task( req( "list_accounts" ), "inspect" )).kind == OutcomeKind.SUCCEEDED
+    assert run( agent(), task( req( "select_account", account="5938" ), "inspect" )).kind == OutcomeKind.REFUSED
+
+
+def test_bad_account_count_page_are_refused_and_nothing_runs():
+    cmds = FakeCommands()
+    for prompt in ( req( "select_account" ), req( "list_accounts", account="x" ), req( "recent_transactions", count=0 ),
+                    req( "recent_transactions", count=26 ), req( "recent_transactions", count=True ),
+                    req( "recent_transactions", page="2" ), req( "recent_transactions", account="a;rm -rf /" ),
+                    req( "status", count=3 )):
+        assert run( agent( cmds ), task( prompt, "inspect" )).kind == OutcomeKind.REFUSED, prompt
+    assert cmds.calls == []
+
+
+def test_private_result_reaches_the_caller_but_not_the_summary():
+    class Reading( FakeCommands ):
+        def start( self, adw, flags ):
+            r = super().start( adw, flags )
+            r.answer[ "data" ][ "private" ] = { "transactions": [{ "description": "ACME PAYROLL", "amount": "12.00" }]}
+            r.answer[ "line" ] = "Read 1 transaction."
+            return r
+    out = run( agent( Reading()), task( req( "recent_transactions", account="5938" ), "inspect" ))
+    assert out.details[ "result" ][ "transactions" ][ 0 ][ "description" ] == "ACME PAYROLL"
+    assert "ACME" not in out.summary and out.summary.endswith( "Read 1 transaction." )
+
+
+def test_uv_argv_knows_the_new_adws():
+    u = UvCashyCommands( Path( "/uv" ), Path( "/adws" ), Path( "/" ))
+    argv = u.argv( "recent_transactions", { "session": "s", "account": "Essential Checking 5938", "count": "10" }, "/r" )
+    assert argv[ 3 ] == "/adws/adw_cashy_recent_transactions.py" and "--account=Essential Checking 5938" in argv
+
+
 if __name__ == "__main__":
     import pytest
     sys.exit( pytest.main([ "-q", __file__ ]))

@@ -19,7 +19,8 @@ ALWAYS: frozenset[ IntentKind ] = frozenset({ "status", "help", "stop", "pause",
 #: Asking for a bank page: needs a signed-in session.
 SIGNED_IN: frozenset[ IntentKind ] = frozenset({ "go_to", "click", "click_number", "list_options", "go_back",
                                                  "try_another", "get_statement", "find_transaction",
-                                                 "remember", "save_adw" })
+                                                 "remember", "save_adw", "foreground", "click_login",
+                                                 "list_accounts", "select_account", "recent_transactions" })
 #: Starting something new.
 STARTS: frozenset[ IntentKind ] = frozenset({ "open_bank", "get_statement", "find_transaction" })
 
@@ -45,7 +46,9 @@ class IdleState( BaseState ):
     needs a bank names which one."""
     name    = "idle"
     accepts = ALWAYS | STARTS | { "logged_in", "list_options", "click", "click_number", "go_back", "go_to",
-                                  "resume", "remember", "save_adw", "answer" }
+                                  "resume", "remember", "save_adw", "answer",
+                                  "foreground", "click_login", "list_accounts", "select_account",
+                                  "recent_transactions" }
 
 
 class AwaitingLoginState( BaseState ):
@@ -53,7 +56,8 @@ class AwaitingLoginState( BaseState ):
     only page request it takes is 'I'm logged in', which it checks."""
     name    = "awaiting_user_login"
     accepts = ALWAYS | { "logged_in", "open_bank", "list_options", "resume", "get_statement", "find_transaction",
-                         "go_to", "answer" }
+                         "go_to", "answer", "foreground", "click_login", "list_accounts", "select_account",
+                         "recent_transactions" }
 
     def refusal( self, intent: Intent, turn: "Turn" ) -> str:
         return "I'm waiting for you to sign in. Tell me when you're logged in."

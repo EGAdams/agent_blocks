@@ -14,6 +14,7 @@ from browser_workflows.interfaces.templating import IPeriodVocabulary
 
 from .interfaces.banks import IBankDirectory
 from .interfaces.browser import IBrowserConnection, ICashyBrowser
+from .interfaces.accounts import IAccountChooser, IAccountReader, ITransactionReader
 from .interfaces.documents import IDownloadLedger, IDownloadVerifier, IDownloadWatcher
 from .interfaces.finance import IAccountBanks, ITransferRecords
 from .interfaces.learning import IProcedureMemory, IWorkflowRegistry, IWorkflowResolver, IWorkflowSaver
@@ -35,7 +36,9 @@ class CashyServices:
                   statements: IStatementLocator, watcher: IDownloadWatcher, verifier: IDownloadVerifier,
                   ledger: IDownloadLedger, transfers: ITransferRecords, accounts: IAccountBanks,
                   reporter: IFailureReporter, observers: list[ ICashyObserver ], periods: IPeriodVocabulary,
-                  download_directory: Callable[[], str ], port: int ) -> None:
+                  download_directory: Callable[[], str ], port: int,
+                  account_reader: IAccountReader, account_chooser: IAccountChooser,
+                  transaction_reader: ITransactionReader ) -> None:
         self.banks      = banks
         self.machine    = machine
         self.actions    = actions
@@ -63,6 +66,9 @@ class CashyServices:
         self.periods    = periods
         self.download_directory = download_directory
         self.port       = port
+        self.account_reader     = account_reader
+        self.account_chooser    = account_chooser
+        self.transaction_reader = transaction_reader
 
 
 class Turn:
@@ -73,6 +79,7 @@ class Turn:
         self.lines:  list[ str ] = []
         self.events: list[ CashyEvent ] = []
         self.ok      = True
+        self.private: dict = {}                 # for the caller only; never in `lines`, `events` or a log
         self.halted  = False                    # asked a question or failed: later sentences wait
         self._browser: ICashyBrowser | None = None
         self._downloads_set = False

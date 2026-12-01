@@ -1,0 +1,243 @@
+"""Offline: listing accounts, choosing one, reading its activity -- against sanitized page fixtures.
+
+Nothing here has a browser. The activity page is a saved, invented list (`fixtures/activity_list.html`) in the shape
+Fifth Third's page uses; the account tiles are options as `DomPageReader` produces them.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from cashy.models import CashySession, Intent, PageOption, PageSnapshot, TransactionPage
+from cashy.page.accounts import NamedAccountChooser, TileAccountReader
+from cashy.page.transactions import DomTransactionReader, rows_from_html
+
+FIXTURES = Path( __file__ ).parent / "fixtures"
+
+
+def _tile( n: int, text: str, kind: str = "link" ) -> PageOption:
+    return PageOption( number=n, kind=kind, tag="a", text=text, css=f"#t{ n }", href="javascript:;" )
+
+
+TILES = [
+    _tile( 1, "53 Essential Checking x5938 $1,111.11 Available" ),
+    _tile( 2, "River of Life 1 x6285 $9.99 Available" ),
+    _tile( 3, "5/3 Relationship Money Market x8245 $5.00 Available" ),
+    _tile( 4, "MyAdvance™ x5938 $2.00 Balance" ),
+    _tile( 5, "Pay bills x1234", ),
+    _tile( 6, "Send money x1111", "button" ),
+    _tile( 7, "Statements" ),
+]
+
+
+# -- the tiles ---------------------------------------------------------------------
+
+def test_tiles_become_accounts_with_only_a_name_and_four_digits() -> None:
+    found = TileAccountReader().accounts( TILES )
+    assert [ a.masked for a in found ] == [ "53 Essential Checking •5938", "River of Life 1 •6285",
+                                            "5/3 Relationship Money Market •8245", "MyAdvance™ •5938" ]
+    assert all( "$" not in a.masked for a in found )
+
+
+def test_an_action_is_never_an_account() -> None:
+    names = [ a.name for a in TileAccountReader().accounts( TILES )]
+    assert not any( n.lower().startswith(( "pay", "send" )) for n in names )
+
+
+@pytest.mark.parametrize( "words, last4", [
+    ( "Essential Checking", "5938" ), ( "essential checking ending in 5938", "5938" ),
+    ( "river of life", "6285" ), ( "8245", "8245" ), ( "6285", "6285" ), ( "myadvance 5938", "5938" ),
+])
+def test_an_account_is_chosen_by_name_or_digits( words: str, last4: str ) -> None:
+    choice = NamedAccountChooser().choose( TileAccountReader().accounts( TILES ), words )
+    assert choice.account is not None and choice.account.last4 == last4, choice.why
+
+
+def test_digits_shared_by_two_accounts_are_not_guessed() -> None:
+    choice = NamedAccountChooser().choose( TileAccountReader().accounts( TILES ), "5938" )
+    assert choice.account is None and len( choice.candidates ) == 2 and "name" in choice.why
+
+
+@pytest.mark.parametrize( "words", [ "pay bills", "send money 1111", "statements", "9999", "checking 6285", "" ])
+def test_nothing_unlisted_is_chosen( words: str ) -> None:
+    assert NamedAccountChooser().choose( TileAccountReader().accounts( TILES ), words ).account is None
+
+
+# -- the rows --------------------------------------------------------------------------
+
+def test_rows_are_read_as_printed_and_nothing_more() -> None:
+    page = rows_from_html(( FIXTURES / "activity_list.html" ).read_text(), more=True )
+    assert page.ready and page.more
+    got = [( t.date, t.description, t.amount, t.direction, t.status, t.balance, t.day_balance ) for t in page.transactions]
+    assert got == [
+        ( "11/27/2026", "Sample Payroll Deposit", "$2,000.00", "credit", "posted", None, "$1,111.11" ),
+        ( "11/27/2026", "Sample Grocery Store",   "$45.67",    "debit",  "posted", None, "$1,111.11" ),
+        ( "11/24/2026", "Check # 1001",           "$1,200.00", "debit",  "posted", None, "$2,222.22" ),
+    ]
+
+
+def test_a_beginning_balance_line_is_not_a_transaction() -> None:
+    page = rows_from_html(( FIXTURES / "activity_list.html" ).read_text())
+    assert not any( "BALANCE" in ( t.description or "" ) for t in page.transactions )
+
+
+def test_a_pending_row_is_marked_pending_and_an_unsigned_amount_has_no_direction() -> None:
+    html = ( '<ul class="transaction-list"><li class="transaction-list__transaction"><span class="data-block__date">11/29/2026</span>'
+            '<span class="data-block__description">Pending Sample Merchant</span><span class="data-block__secondary">$5.00</span></li></ul>' )
+    [ row ] = rows_from_html( html ).transactions
+    assert row.status == "pending" and row.direction == "unknown" and row.amount == "$5.00"
+
+
+def test_a_row_with_no_amount_keeps_none_rather_than_a_guess() -> None:
+    html = ( '<ul class="transaction-list"><li class="transaction-list__transaction"><span class="data-block__date">11/29/2026</span>'
+            '<span class="data-block__description">Sample</span></li></ul>' )
+    [ row ] = rows_from_html( html ).transactions
+    assert row.amount is None and row.direction == "unknown" and row.status == "unknown"
+
+
+def test_a_page_without_a_list_is_not_ready() -> None:
+    class Browser:
+        def _evaluate( self, script ): return { "html": "", "more": False }
+    assert DomTransactionReader().read( Browser()) == TransactionPage()    # type: ignore[arg-type]
+
+
+# -- the commands ------------------------------------------------------------------------
+
+class _Browser:
+    target_id = "t"
+    current_url = "https://secure.example/olb/accounts"
+
+    def __init__( self ) -> None:
+        self.body = "Accounts"
+        self.raised = False
+
+    def body_text( self ) -> str: return self.body
+    def bring_to_front( self ) -> bool:
+        self.raised = True
+        return True
+    def release( self ) -> None: ...
+
+
+class _Clicker:
+    def __init__( self, browser: _Browser, after_body: str ) -> None:
+        self.pressed: list[ str ] = []
+        self._browser, self._after = browser, after_body
+
+    def press( self, turn, option, approved: bool = False ) -> bool:
+        self.pressed.append( option.text )
+        self._browser.body = self._after
+        return True
+
+
+class _Reader:
+    def __init__( self, *pages: PageSnapshot ) -> None: self._pages = list( pages )
+    def snapshot( self, browser, bank ) -> PageSnapshot: return self._pages[ 0 ] if len( self._pages ) == 1 else self._pages.pop( 0 )
+
+
+class _Rows:
+    def __init__( self, html_by_body: dict[ str, str ], browser: _Browser ) -> None:
+        self._html, self._browser = html_by_body, browser
+    def read( self, browser ) -> TransactionPage:
+        html = self._html.get( self._browser.body, "" )
+        return rows_from_html( html ) if html else TransactionPage()
+
+
+def _turn( tmp_path: Path, page: PageSnapshot, after_body: str, actor: str = "toyota" ):
+    from cashy.kit import CashyKit
+    from cashy.turn import Turn
+    kit = CashyKit( port=9, db_path=tmp_path / "db.sqlite", data_dir=tmp_path / "cashy",
+                    transfers_file=tmp_path / "none.txt", observers=[])
+    services, browser = kit.services(), _Browser()
+    services.reader = _Reader( page )
+    services.clicker = _Clicker( browser, after_body )
+    services.transaction_reader = _Rows({ after_body: ( FIXTURES / "activity_list.html" ).read_text()}, browser )
+    services.connection = type( "C", (), { "attach": lambda self, target, hosts: browser })()
+    turn = Turn( CashySession( id="s", state="ready", bank="fifth_third" ), services, actor )
+    return turn, services, browser
+
+
+def _page( options: list[ PageOption ], signed_in: bool | None = True, login: bool = False ) -> PageSnapshot:
+    return PageSnapshot( url="https://secure.example/olb/accounts", title="Accounts", options=options,
+                         signed_in=signed_in, login_form=login )
+
+
+def test_list_accounts_reports_names_and_digits_and_no_money( tmp_path: Path ) -> None:
+    turn, _, _ = _turn( tmp_path, _page( TILES ), "x" )
+    turn.run( Intent( kind="list_accounts" ))
+    said = " ".join( turn.lines )
+    assert turn.ok and "Essential Checking •5938" in said
+    assert "$" not in said and "1,111" not in said
+    assert [ a[ "last4" ] for a in turn.private[ "accounts" ]] == [ "5938", "6285", "8245", "5938" ]
+
+
+def test_select_account_presses_only_the_named_tile_and_confirms_the_page( tmp_path: Path ) -> None:
+    body = "53 Essential Checking x5938 activity"
+    turn, services, _ = _turn( tmp_path, _page( TILES ), body )
+    turn.run( Intent( kind="select_account", account="essential checking 5938" ))
+    assert turn.ok, turn.lines
+    assert services.clicker.pressed == [ TILES[ 0 ].text ]
+
+
+@pytest.mark.parametrize( "words", [ "pay bills", "send money", "5938", "nothing like it" ])
+def test_selecting_never_presses_an_action_or_a_guess( tmp_path: Path, words: str ) -> None:
+    turn, services, _ = _turn( tmp_path, _page( TILES ), "x" )
+    turn.run( Intent( kind="select_account", account=words ))
+    assert not turn.ok and services.clicker.pressed == []
+
+
+def test_a_signed_out_session_is_a_human_authentication_report_not_a_click( tmp_path: Path ) -> None:
+    turn, services, _ = _turn( tmp_path, _page([], signed_in=False, login=True ), "x" )
+    turn.run( Intent( kind="list_accounts" ))
+    assert not turn.ok and "human authentication" in " ".join( turn.lines ).lower() and services.clicker.pressed == []
+
+
+def test_recent_transactions_keep_the_rows_out_of_every_line_and_event( tmp_path: Path ) -> None:
+    body = "53 Essential Checking x5938 activity"
+    turn, _, _ = _turn( tmp_path, _page( TILES ), body )
+    turn.run( Intent( kind="recent_transactions", account="essential checking 5938", count=2 ))
+    assert turn.ok, turn.lines
+    assert [ t[ "description" ] for t in turn.private[ "transactions" ]] == [ "Sample Payroll Deposit", "Sample Grocery Store" ]
+    everything = " ".join( turn.lines ) + " ".join( e.detail for e in turn.events )
+    for secret in ( "Sample", "2,000", "45.67", "Check #" ):
+        assert secret not in everything
+
+
+def test_asking_for_more_than_the_page_has_says_so_and_invents_nothing( tmp_path: Path ) -> None:
+    body = "53 Essential Checking x5938 activity"
+    turn, _, _ = _turn( tmp_path, _page( TILES ), body )
+    turn.run( Intent( kind="recent_transactions", account="essential checking 5938", count=10 ))
+    assert turn.private[ "count" ] == 3 and turn.private[ "asked" ] == 10 and "only 3 of the 10" in " ".join( turn.lines )
+
+
+def test_the_new_commands_are_registered_and_known_to_the_states( tmp_path: Path ) -> None:
+    from cashy.session.states import SIGNED_IN
+    from cashy.kit import CashyKit
+    kit = CashyKit( port=9, db_path=tmp_path / "db.sqlite", data_dir=tmp_path / "cashy", transfers_file=tmp_path / "n.txt", observers=[])
+    for kind in ( "foreground", "click_login", "list_accounts", "select_account", "recent_transactions" ):
+        assert kind in SIGNED_IN and kit.actions().action( kind ).__class__.__name__ != "UnknownAction"
+
+
+def test_click_login_presses_one_login_button_and_never_a_form_field( tmp_path: Path ) -> None:
+    login = _tile( 1, "Log In", "button" )
+    forgot = _tile( 2, "Forgot username or password", "link" )
+    form = PageSnapshot( url="https://secure.example/login", title="Sign in", options=[ login ], signed_in=False, login_form=True )
+    turn, services, _ = _turn( tmp_path, _page([ forgot, login ], signed_in=False ), "x" )
+    services.reader = _Reader( _page([ forgot, login ], signed_in=False ), form )
+    turn.run( Intent( kind="click_login" ))
+    assert turn.ok, turn.lines
+    assert services.clicker.pressed == [ "Log In" ] and turn.session.state == "awaiting_user_login"
+
+
+def test_click_login_does_not_press_again_when_the_form_is_already_showing( tmp_path: Path ) -> None:
+    form = PageSnapshot( url="https://secure.example/login", title="Sign in", options=[ _tile( 1, "Log In", "button" )],
+                         signed_in=False, login_form=True )
+    turn, services, _ = _turn( tmp_path, form, "x" )
+    turn.run( Intent( kind="click_login" ))
+    assert services.clicker.pressed == [] and "sign in yourself" in " ".join( turn.lines )
+
+
+def test_click_login_with_no_such_button_reports_it( tmp_path: Path ) -> None:
+    turn, services, _ = _turn( tmp_path, _page([ _tile( 1, "Forgot username", "link" )], signed_in=False ), "x" )
+    turn.run( Intent( kind="click_login" ))
+    assert not turn.ok and services.clicker.pressed == []

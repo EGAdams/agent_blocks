@@ -8,8 +8,11 @@ The prompt is JSON written by code (ChatGPT's `submit_agent_task` to agent `cash
     {"cashy": "logged_in",    "machine": "R46", "session": "r46-bridge"}      # only after EG says he is signed in
     {"cashy": "list_options", "machine": "R46", "session": "r46-bridge"}
 
-    inspect    read_only        status | list_options | read_page
-    implement  workspace_write  open_bank | logged_in | pause | resume | stop
+    {"cashy": "list_accounts",       "machine": "R46", "session": "r46-bridge"}
+    {"cashy": "recent_transactions", "machine": "R46", "session": "r46-bridge", "account": "Essential Checking 5938", "count": 10}
+
+    inspect    read_only        status | list_options | read_page | list_accounts | recent_transactions
+    implement  workspace_write  open_bank | logged_in | pause | resume | stop | foreground | click_login | select_account
 
 `machine` and `session` are required, every time: a task that names another machine is refused here with both
 names, and never runs on this one. (The gateway already offers a `cashy-r46` task only to R46's own worker --
@@ -35,14 +38,21 @@ from .models import AgentOutcome, ClaimedTask, OutcomeKind
 from .ports import IClock, Signal
 
 PERFORMER = "cashy"
-READS     = frozenset({ "status", "list_options", "read_page" })
-WRITES    = frozenset({ "open_bank", "logged_in", "pause", "resume", "stop" })
+READS     = frozenset({ "status", "list_options", "read_page", "list_accounts", "recent_transactions" })
+WRITES    = frozenset({ "open_bank", "logged_in", "pause", "resume", "stop", "foreground", "click_login", "select_account" })
 #: the ADW each operation runs (read_page and list_options are the same step)
 ADWS      = { "status": "status", "list_options": "read_page", "read_page": "read_page", "open_bank": "open_bank",
-              "logged_in": "logged_in", "pause": "pause", "resume": "resume", "stop": "stop" }
+              "logged_in": "logged_in", "pause": "pause", "resume": "resume", "stop": "stop",
+              "foreground": "foreground", "click_login": "click_login", "list_accounts": "list_accounts",
+              "select_account": "select_account", "recent_transactions": "recent_transactions" }
 SESSION   = re.compile( r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}" )
 BANK      = re.compile( r"[A-Za-z][A-Za-z0-9_ -]{0,40}" )
-FIELDS    = frozenset({ "cashy", "machine", "session", "bank" })
+FIELDS    = frozenset({ "cashy", "machine", "session", "bank", "account", "count", "page" })
+ACCOUNT   = re.compile( r"[A-Za-z0-9][A-Za-z0-9 ™®.&/'#•x*-]{0,59}" )
+#: which operations take which of the optional fields
+TAKES     = { "account": frozenset({ "select_account", "recent_transactions" }),
+              "count": frozenset({ "recent_transactions" }), "page": frozenset({ "recent_transactions" }) }
+MAX_COUNT, MAX_PAGE = 25, 8
 
 
 class CashyCommandFailed( Exception ):
@@ -150,6 +160,22 @@ class CashyMachineAgent:
                 flags[ "launch_chrome" ] = "true"
         elif "bank" in request:
             return self._refused( f"{ what } takes no bank; the session already knows it" )
+        for field, ops in TAKES.items():
+            if field in request and what not in ops:
+                return self._refused( f"{ what } takes no { field }" )
+        if what == "select_account" and "account" not in request:
+            return self._refused( 'select_account needs an account, e.g. "account": "Essential Checking 5938"' )
+        if "account" in request:
+            account = request[ "account" ]
+            if not isinstance( account, str ) or not ACCOUNT.fullmatch( account.strip()):
+                return self._refused( 'account is a name and/or the last four digits, e.g. "Essential Checking 5938" (at most 60 characters)' )
+            flags[ "account" ] = account.strip()
+        for field, top in ( "count", MAX_COUNT ), ( "page", MAX_PAGE ):
+            if field in request:
+                value = request[ field ]
+                if isinstance( value, bool ) or not isinstance( value, int ) or not 1 <= value <= top:
+                    return self._refused( f"{ field } is a whole number from 1 to { top }" )
+                flags[ field ] = str( value )
         if keep_alive() != "continue":
             return AgentOutcome( kind=OutcomeKind.CANCELLED, performer=PERFORMER, summary="cancelled before it started" )
         try:
@@ -200,8 +226,13 @@ class CashyMachineAgent:
                     "tab": tab, "url": saved.get( "url", "" ), "title": title,
                     "task": saved.get( "task", {}), "question": saved.get( "question", "" ),
                     "events": data.get( "events", [])[ -20: ]}
+        #: what the caller asked to be told (accounts, transactions). It reaches the caller in this result and
+        #: nowhere else: not the summary, not a log line, not the events above.
+        private = data.get( "private" ) if isinstance( data.get( "private" ), dict ) else {}
+        if private:
+            details[ "result" ] = private
         where   = f"[{ self._machine.alias } { self._machine.hostname } session { session }: { details[ 'state' ] or '?' }]"
-        body    = f"{ line }\n\n{ where }\n\n" + json.dumps( details, indent=1, default=str )[ :12000 ]
+        body    = f"{ line }\n\n{ where }\n\n" + json.dumps( details, indent=1, default=str )[ :30000 ]
         summary = f"{ where } { line.splitlines()[ 0 ] if line else '' }".strip()[ :300 ]
         if ok:
             return AgentOutcome( kind=OutcomeKind.SUCCEEDED, performer=PERFORMER, summary=summary, body=body, details=details )

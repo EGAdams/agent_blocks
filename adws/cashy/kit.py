@@ -17,6 +17,8 @@ from browser_workflows.presenting.terminal import TerminalConsole
 from browser_workflows.storage.database import SqliteDatabase
 from cdp_browser.choosers import PreferredTargetChooser
 
+from .actions.account_actions import ( ClickLoginAction, ForegroundAction, ListAccountsAction, RecentTransactionsAction,
+                                      SelectAccountAction )
 from .actions.bank_actions import LoggedInAction, OpenBankAction
 from .actions.learning_actions import RememberAction
 from .actions.page_actions import ClickAction, ClickNumberAction, GoBackAction, GoToAction, ListOptionsAction, TryAnotherAction
@@ -46,6 +48,8 @@ from .navigation.playback import OperationPlaybackRunner
 from .navigation.statements import CalendarStatementLocator
 from .observing.mechanic import CaseFileReporter
 from .observing.observers import JsonlCashyObserver
+from .page.accounts import NamedAccountChooser, TileAccountReader
+from .page.transactions import DomTransactionReader
 from .page.arrival import HeadingArrivalCheck
 from .presenting.desk import CashyDesk, HttpDebugChromeProbe
 from .presenting.handoff import WordHandoffDetector
@@ -126,7 +130,8 @@ class CashyKit:
             ledger=self.ledger(), transfers=TextTransferRecords( self._transfers ),
             accounts=SqliteAccountBanks( self._db ), reporter=CaseFileReporter( self.data_dir / "mechanic" ),
             observers=self._observers, periods=wk.period_vocabulary(), download_directory=wk.download_directory,
-            port=self.port )
+            port=self.port, account_reader=TileAccountReader(), account_chooser=NamedAccountChooser(),
+            transaction_reader=DomTransactionReader() )
 
     def attaching( self ) -> PinnedTabConnection | LaunchingConnection:
         if not self._launch:
@@ -149,6 +154,8 @@ class CashyKit:
             "save_adw": RememberAction(), "get_statement": GetStatementAction(),
             "find_transaction": FindTransactionAction(), "status": StatusAction(), "help": HelpAction(),
             "confirm": ConfirmAction(), "deny": DenyAction(), "answer": AnswerAction(),
+            "foreground": ForegroundAction(), "click_login": ClickLoginAction(), "list_accounts": ListAccountsAction(),
+            "select_account": SelectAccountAction(), "recent_transactions": RecentTransactionsAction(),
         }, fallback=UnknownAction())
 
     def agent( self ) -> CashyAgent:
