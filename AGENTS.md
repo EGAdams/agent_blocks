@@ -8,6 +8,12 @@
 - Avoid long explanations, repeated conclusions, and unnecessary formatting.
 - Use plain language. Explain technical terms only when they are necessary.
 
+## Architecture rule
+
+Before any architectural change, read the GoF design constitution:
+`agent_bridge/shared_dev/snapshot/gof-constitution/gof_design_constitution.md`. Before building anything that updates
+live (pages, pollers, object views), look at `agent_bridge/shared_dev/README.md` and reuse what is listed there.
+
 ## Current handoff
 
 `HANDOFF.md` in this directory is the current checkpoint: what the last shift

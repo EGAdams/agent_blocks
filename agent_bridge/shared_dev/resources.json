@@ -1,0 +1,27 @@
+{
+  "origin_machine": "DESKTOP-2OBSQMC",
+  "origin_roots": {
+    "toolbox": "/home/adamsl/tactical_debug_toolbox",
+    "dashboard_js": "/home/adamsl/letta-code/dashboard/js"
+  },
+  "peers": { "BATI": { "host": "desktop-shdbati", "roots": { "toolbox": "/home/adamsl/tactical_debug_toolbox", "dashboard_js": "/home/adamsl/letta-code/dashboard/js" } } },
+  "resources": [
+    { "id": "gof-constitution", "must_read_before": "any architectural change",
+      "title": "GoF design constitution and debugging strategy",
+      "root": "toolbox", "paths": [ "gof_design_constitution.md", "gof_debug_tacticts.md" ] },
+    { "id": "realtime-object-debugger-ui",
+      "title": "ADW debugger and run-sequence browser components (live object/run view)",
+      "root": "dashboard_js", "paths": [ "adw-debugger", "adw-run-sequence" ] },
+    { "id": "realtime-page-updaters",
+      "title": "Dynamic page updaters: live-activity view, widget registry, polling, terminal feed",
+      "root": "dashboard_js", "paths": [ "implementation/dom-live-activity.js", "abstract/mounted-widget-registry.js",
+                                         "abstract/polling-controller.interface.js", "abstract/terminal-feed.js" ] },
+    { "id": "realtime-monitor-kit",
+      "title": "Monitor view updaters, fetch runners (backoff, dedup, last-good), poll scheduler, reusable web-component kit",
+      "root": "dashboard_js", "paths": [ "abstract/monitors", "components/component-kit" ] },
+    { "id": "object-trace", "title": "Object debugger backend (inspector, tracer, liveness)", "in_repo": "lancedb_memory/object_trace" },
+    { "id": "live-activity", "title": "Live activity event sources (Python)", "in_repo": "adws/live_activity" },
+    { "id": "architecture-docs", "title": "Bridge architecture, object debugger and discovery docs",
+      "in_repo_files": [ "agent_bridge/docs/ARCHITECTURE.md", "agent_bridge/docs/OBJECT_DEBUGGER.md", "agent_bridge/docs/DISCOVERY.md", "agent_bridge/docs/WATCH.md" ] }
+  ]
+}

@@ -1,3 +1,11 @@
+# Shared development resources channel (read only) — 2026-11-30
+
+- `agent_bridge/shared_dev/`: allowlisted, hash-checked copy of the GoF constitution and the live-update code
+  (ADW debugger UI, page updaters, monitor kit), published from SQMC, carried by Git; `list`/`show`/`verify` anywhere,
+  `publish` on SQMC only. `AGENTS.md` now makes the constitution required reading. No gateway change.
+- BATI finding: its `adw-debugger`/`adw-run-sequence` and `gof_debug_tacticts.md` differ from SQMC's (SQMC is newer).
+- Dad's checkout is dirty and 4e736e4 behind; copied the folder in additively rather than pulling.
+
 # Dad's hands-free email route (`dad-email`) live on the gateway — 2026-11-30
 
 - New Bridge agent `dad-email` (inspect + implement in its own `dad-email`

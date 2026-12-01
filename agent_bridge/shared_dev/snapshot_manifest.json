@@ -1,0 +1,567 @@
+{
+ "origin_machine": "DESKTOP-2OBSQMC",
+ "published": "2026-12-01T00:40:43+00:00",
+ "resources": {
+  "gof-constitution": {
+   "gof_debug_tacticts.md": {
+    "bytes": 6188,
+    "peers": {
+     "BATI": "differs"
+    },
+    "sha256": "20da881efad701e867d433df0fb6416412310eb1eea0c65be8794ed2035aadc0"
+   },
+   "gof_design_constitution.md": {
+    "bytes": 7526,
+    "peers": {
+     "BATI": "absent"
+    },
+    "sha256": "ab318d5576ae1c440ffada1edb94cfe57c19f859a1dfe6d459e7e9b837fa8415"
+   }
+  },
+  "realtime-monitor-kit": {
+   "abstract/monitors/display/count-display-adapter.js": {
+    "bytes": 397,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "b1e9cc5fdf56447a18a5f249e60cb7eecca44e08767951b99b93cb6ff161198c"
+   },
+   "abstract/monitors/display/display-adapter-factory.js": {
+    "bytes": 427,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "d3567f4bab9cb7a981fd4fb59c92312db910210f513d61207e2cb943f995f395"
+   },
+   "abstract/monitors/display/display-adapter.js": {
+    "bytes": 239,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "c60134841f8663117805df0dfe09f74f730b335c54648457b6d6f8fca1c50594"
+   },
+   "abstract/monitors/display/monitor-view-updater.js": {
+    "bytes": 668,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "897c42c4ea03a61c36c35ffbfebdf9f79363f60c6d0996a02b2fddc754fef77a"
+   },
+   "abstract/monitors/display/percent-display-adapter.js": {
+    "bytes": 385,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "4bae394b96a00dbd58b554afd618e5a067b5e1776366a3e5bef24d5cf7a0dbf4"
+   },
+   "abstract/monitors/fetch/backoff-fetch-runner.js": {
+    "bytes": 1249,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "c95ff3575e1b64c43697d42bf9b9b15cbd97f00f9f7a3760ebd012ca9a6c357c"
+   },
+   "abstract/monitors/fetch/dedup-fetch-runner.js": {
+    "bytes": 560,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "10b606b43d6d9bbb8574aa67936589e143b2168a19b94b767a647ffae59ac6a4"
+   },
+   "abstract/monitors/fetch/fetch-runner.interface.js": {
+    "bytes": 364,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "9d07928101296d9c08f5b4c72ed244d478a7e5a3491ea6995cf5cb8428c82fca"
+   },
+   "abstract/monitors/fetch/fetch-runner.js": {
+    "bytes": 455,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "55f5ca25bf3ae67ea8656e050ac561ae624b97c40e5927a5c97c29a39b243d7c"
+   },
+   "abstract/monitors/fetch/last-good-fetch-runner.js": {
+    "bytes": 851,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "9fa23fd5b555df3b2be3b42e0a1e39ec5c9025a4d718d82180da25e279f4faef"
+   },
+   "abstract/monitors/fetch/monitor-fetch-runner.js": {
+    "bytes": 589,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "15ca9fec62d3e22945a2a08dc74bc9406d1618d115e4b45ec72890df07b2b537"
+   },
+   "abstract/monitors/gauges/alert-count-gauge.js": {
+    "bytes": 583,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "25e10d9eca9c586620d519ac4b2791b8119e73c58e5bf8f8f02a8a32c7562d1c"
+   },
+   "abstract/monitors/gauges/gauge-factory.js": {
+    "bytes": 936,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "2ddb28692802424a0a7cd3c083cf3f320cf6cb628d46ab1f64c6cd040c2d1e04"
+   },
+   "abstract/monitors/gauges/gauge-registry.js": {
+    "bytes": 611,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "d9e531d20f5228d585c9a55ffc7b520aab0232002f6068da973e665c46afb1ea"
+   },
+   "abstract/monitors/gauges/gauge.js": {
+    "bytes": 837,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "25eb9ab45c8f4b6f39d2741829453e453c1745d52dd4caad45bfd365bb26b6ba"
+   },
+   "abstract/monitors/gauges/half-dial-config.js": {
+    "bytes": 1195,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "b60b8b82cc8589292c4bd14e028e4e573a2d185c5c34a28efc1948d9b587c053"
+   },
+   "abstract/monitors/gauges/healthy-ratio-gauge.js": {
+    "bytes": 521,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "6dc8eae541b2a7553ad671b1c94fe603b193ed825349951711d5de83f9ad8d83"
+   },
+   "abstract/monitors/gauges/percent-used-gauge.js": {
+    "bytes": 477,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "f0ac378782dbd48994b8aea2f3dbbacdbfa53d59124c4fb0f08e349830457f64"
+   },
+   "abstract/monitors/gauges/quota-left-gauge.js": {
+    "bytes": 471,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "ad267b550e542baa7769d28e610a0bf8f83b7013c79e00f554f7d04bd1ae6cc6"
+   },
+   "abstract/monitors/interfaces/monitor-led-data.js": {
+    "bytes": 363,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "ec77e25ac16a989e0127e485feb3b44a62ecc1621ee2c84cb625da65f4b6e512"
+   },
+   "abstract/monitors/interfaces/monitor-led.js": {
+    "bytes": 1159,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "e778a759af2e1017ba86a457c112f759864e72d8c3456b20fc84889c4c9802d8"
+   },
+   "abstract/monitors/interfaces/observer.interface.js": {
+    "bytes": 352,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "8268686aef3bc1487e7fe8445e1df48072c69d74020db072d47bce5d3caf0c9a"
+   },
+   "abstract/monitors/interfaces/query-result-processor.interface.js": {
+    "bytes": 570,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "fd12a0d4306e164ca391642ed2f12700f31fd76b4adc5e52795c8dd74fc13aaa"
+   },
+   "abstract/monitors/interfaces/subject.interface.js": {
+    "bytes": 704,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "7a745abe9390958ba98be4b624fd7830af26cc64b6323601a5520433e11781cc"
+   },
+   "abstract/monitors/levels/level-palette.js": {
+    "bytes": 595,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "9d9825a5d3dc5fe1e91a7236cd46acf9ad32a411e997d681cf763d90c4212235"
+   },
+   "abstract/monitors/levels/level-rank.js": {
+    "bytes": 562,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "df17ae1cf2e4b75a54bf4c77a6ade70e8eaed320615d6205e1375578bf301f1f"
+   },
+   "abstract/monitors/levels/status-level.js": {
+    "bytes": 747,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "44ce530d2c2ff439456bb463378f861cd6b06ef74817b7c89f3314a2830e6297"
+   },
+   "abstract/monitors/sources/monitor-catalog.js": {
+    "bytes": 5318,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "0fbf0ab8de3c68213b3968a1ab80ffdfec29b4156a1c54b0f7516ac4dc152e89"
+   },
+   "abstract/monitors/sources/monitor-snapshot.js": {
+    "bytes": 1100,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "ba9852ca0540104e4c384631afcbb9cde7d4bfccc390b9740560083406d08aef"
+   },
+   "abstract/monitors/sources/monitor-source-factory.js": {
+    "bytes": 636,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "e45e5fd249920e0d6548ac7a684c3c7edcaaa54b0e0b725d437d2f48d522f1e6"
+   },
+   "abstract/monitors/sources/monitor-source.js": {
+    "bytes": 1454,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "344700f7e69687ed1bd5695bc55befa0a3f99714639fa8fe524c9b741510df07"
+   },
+   "abstract/monitors/sources/parsers/agent-activity-parser.js": {
+    "bytes": 857,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "4df0ee0c9ceeda60ae687b3b06d7cbbdb0e8f115707f5bee449f7714f6a1b9bc"
+   },
+   "abstract/monitors/sources/parsers/agent-health-parser.js": {
+    "bytes": 875,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "644000b7e244d4aa81be108eb46fe5cf4339ecbbbd7071e7fc5161776018a51a"
+   },
+   "abstract/monitors/sources/parsers/bridge-poll-parser.js": {
+    "bytes": 1025,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "54d8a094d32c15e1a7564c70239215f61bfea32396965676412e4aa58efa7cb3"
+   },
+   "abstract/monitors/sources/parsers/chatgpt-account-parser.js": {
+    "bytes": 967,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "f44ca716517f1d38a849f1ee64eb773b32fc8ad9d0d36ed8309153f3f5331aeb"
+   },
+   "abstract/monitors/sources/parsers/code-status-parser.js": {
+    "bytes": 656,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "f111a7ac6969f3170f9ef910029086281d03c1bd4ff2454701c872f37bb9f775"
+   },
+   "abstract/monitors/sources/parsers/codex-sync-parser.js": {
+    "bytes": 966,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "d17c6728ed257ea4dc7542a3b75f18c423501fea44e3251fce04f1867ad0631a"
+   },
+   "abstract/monitors/sources/parsers/function-processor.js": {
+    "bytes": 527,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "b2799f2925f6cc2dcecebac83e8c274c0d409122e47be7c16a2a2f7d48fe312b"
+   },
+   "abstract/monitors/sources/parsers/gateway-requests-parser.js": {
+    "bytes": 1762,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "35215fbde4a7197a60470774ccf479df4bba45fa1dbe8a06c4f5904b1b4faa33"
+   },
+   "abstract/monitors/sources/parsers/intake-halt-parser.js": {
+    "bytes": 650,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "3572cc5a14fdf597114aabcf8eb3fb634d967c99b43048578989228eb066bede"
+   },
+   "abstract/monitors/sources/parsers/model-stats-parser.js": {
+    "bytes": 1378,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "164a8a19d6d23656e1bb1460c08e17859dc8431b3e9bdccc84781cb9da1be25e"
+   },
+   "abstract/monitors/sources/parsers/parse-helpers.js": {
+    "bytes": 1074,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "d433201833dc4900c175ed86fd48ae360c8f7f80cd9616d06ba64ae032168334"
+   },
+   "abstract/monitors/sources/parsers/pc-metrics-parser.js": {
+    "bytes": 970,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "d1cb47a0bdce739e2a8d4e2b77dd96c9e16cb9e421f1cc69962a5777c7633a29"
+   },
+   "abstract/monitors/sources/parsers/printer-parser.js": {
+    "bytes": 1265,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "3f97eab58a7282aa9907eb28a01c0f2408062dbe2d7f9433a9d7fb7019c39323"
+   },
+   "abstract/monitors/sources/parsers/receptionist-alerts-parser.js": {
+    "bytes": 1045,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "b0160e710ae2c908ba386243fd059bf940fea3dfb22e6f6db598858226a44ccd"
+   },
+   "abstract/monitors/sources/parsers/scanner-intake-parser.js": {
+    "bytes": 562,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "bcb4e40a1657bb182741f7c904365a97e6bc05bd3b06e90bf2684cc47b828e05"
+   },
+   "abstract/monitors/sources/parsers/server-health-parser.js": {
+    "bytes": 793,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "7ea632c022d0113cf1fdfc9a445bff3267d91a5a1bf9fb37b7de2c7f3178ff36"
+   },
+   "abstract/monitors/sources/parsers/ssh-health-parser.js": {
+    "bytes": 932,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "ba360d83ed5e2a4bc25491160cfdb7f2c6c3cb037685e4cccab775f9236e1e58"
+   },
+   "abstract/monitors/sources/parsers/token-rate-parser.js": {
+    "bytes": 931,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "deb2b6d3a1fc5bcef7edce43d62f8ee37a7827ac613de4886ede8047e3db448b"
+   },
+   "abstract/monitors/sources/parsers/worker-activity-parser.js": {
+    "bytes": 1050,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "c576d066ef9bfbd2ec9f27409dc7be8052a2cf29413784c92e42b69d979ac975"
+   },
+   "abstract/monitors/sources/parsers/wsl-interop-parser.js": {
+    "bytes": 688,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "d6ab29a383d58a39b4c612009e5b2e306476752bb5cf166b5563c26d4bd27397"
+   },
+   "abstract/monitors/sources/poll-scheduler.js": {
+    "bytes": 1103,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "3047bbda9692d967c773d1122a18f571a46f520536919f1af47d05b46b9d9c7b"
+   },
+   "abstract/monitors/sources/preset-snapshot.js": {
+    "bytes": 583,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "045c578c38aa83b1d6297b7aec1ab1beeda862beb07ca32896739905cb754bc8"
+   },
+   "abstract/monitors/svg/arc-path.js": {
+    "bytes": 549,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "75f1309bf6d8127456783011eea059fbdbacf5a297a6d787165818d2f491dbab"
+   },
+   "abstract/monitors/svg/chrome-key-svg.js": {
+    "bytes": 1365,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "c225c90d50879e3fcd6f70607e00552068f0525921c0db0189513017b11c7c15"
+   },
+   "abstract/monitors/svg/donut-svg.js": {
+    "bytes": 1389,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "4065b4575383ceaf7f99fd9e29f3bdfcf0b7cda6a3dacb5883124e26c97d5ddc"
+   },
+   "abstract/monitors/svg/duration-label.js": {
+    "bytes": 340,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "945d07dca9bc183e3dfb4e0ea927401f2a7a667524ff5860df96c56f5e0857d6"
+   },
+   "abstract/monitors/svg/led-svg.js": {
+    "bytes": 591,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "afa9a4daf8e2cafb0ad23422f8b61972dc0290f8fcca0a755731736d839ec52e"
+   },
+   "abstract/monitors/svg/push-button-bank-svg.js": {
+    "bytes": 1670,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "124259d921dcbb9d0fcbc7746cb0bca401788c7f1034dd5bfedecbedf23f5faa"
+   },
+   "abstract/monitors/svg/ring-svg.js": {
+    "bytes": 981,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "ab1bee7922d62c5261dd23d59e9705062aa97d1b83d4feb99146aaedddb5415e"
+   },
+   "abstract/monitors/svg/sparkline-svg.js": {
+    "bytes": 1381,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "80ebba7b81233bde745183a4fba169addf12867f4e950a48ef74520745c7abea"
+   },
+   "abstract/monitors/svg/svg-escape.js": {
+    "bytes": 234,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "ea23d41f7913169d423f1b57d1a3618a74d5f19707b5b029988039529c5deb83"
+   },
+   "abstract/monitors/tab-alert-observer.js": {
+    "bytes": 900,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "9c4df914be2c5433549827eb063a7e69ac4cbb0d4b95db41fcbddcbf7203a52e"
+   },
+   "components/component-kit/component-base.js": {
+    "bytes": 615,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "388d1638e429b2d02a7f407f27287f43ecc7b0e5003228007c621c526ac37f49"
+   },
+   "components/component-kit/component.js": {
+    "bytes": 509,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "4837c3f2d68d8166e3a30dd4e3de6ad8c1a946945197c4cb8489f80aefa8e463"
+   },
+   "components/component-kit/define-once.js": {
+    "bytes": 199,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "8e1cfaeb81025eafd414648fad38988de251859eab15142ad9f497bf49d8d32b"
+   },
+   "components/component-kit/new-component.js": {
+    "bytes": 2623,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "3b9b2e764bbea46d16fde6998068a3c28668c6c55eaac7dd7724e40f32df5898"
+   },
+   "components/component-kit/template-loader.js": {
+    "bytes": 912,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "c31c31be5a8d50b61eaf1c5c2949668eff7e137710f34939ba51f40eafbc69b9"
+   },
+   "components/component-kit/wrap.js": {
+    "bytes": 2548,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "94c1c95bb831a1cf39b3962dbc9314ec60bee14a1ffc9deb2c83c49899cf9b3d"
+   }
+  },
+  "realtime-object-debugger-ui": {
+   "adw-debugger/adw-debugger.css": {
+    "bytes": 6931,
+    "peers": {
+     "BATI": "differs"
+    },
+    "sha256": "229a8959e38ed8d7f5d4269ccaed7d24432baaa9ee7b88c16b6b8571f089962e"
+   },
+   "adw-debugger/adw-debugger.js": {
+    "bytes": 147174,
+    "peers": {
+     "BATI": "differs"
+    },
+    "sha256": "bdfe11a6fd448468f530da3568a82966e8d12fb0d51c2a9bf5414e8b743af7cc"
+   },
+   "adw-run-sequence/adw-run-sequence.css": {
+    "bytes": 5903,
+    "peers": {
+     "BATI": "differs"
+    },
+    "sha256": "2b7a796d9a8a5a30d01f847f4a670adb5324eaf93703ce74deb7276b6452e1b0"
+   },
+   "adw-run-sequence/adw-run-sequence.js": {
+    "bytes": 136155,
+    "peers": {
+     "BATI": "differs"
+    },
+    "sha256": "a441a0968f23da5fd827b4ba4dd68cac92d7e5faf04906cf773101ea0e7af267"
+   }
+  },
+  "realtime-page-updaters": {
+   "abstract/mounted-widget-registry.js": {
+    "bytes": 2622,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "8d43a8e7297e910030f228d988b2abfb1ab4a4ef53b3423dda35fff8b046ffbb"
+   },
+   "abstract/polling-controller.interface.js": {
+    "bytes": 1948,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "5863c1bb688ff871ef642166fbce9b70dcddd606074a56751cc87a70b2c727a5"
+   },
+   "abstract/terminal-feed.js": {
+    "bytes": 11100,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "ca81a143aecbf7f09154605fe35e488c2eaf26749a25abae3ab4fe992e5991a8"
+   },
+   "implementation/dom-live-activity.js": {
+    "bytes": 9930,
+    "peers": {
+     "BATI": "identical"
+    },
+    "sha256": "3c61b5bb0dab07c34a6b23133b02cb0509bc6642e76a69f331456a8cef185947"
+   }
+  }
+ }
+}
