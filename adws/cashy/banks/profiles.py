@@ -37,6 +37,7 @@ FIFTH_THIRD = BankProfile(
     key="fifth_third", title="Fifth Third", names=[ "fifth third", "5/3", "fifth 3rd", "5th 3rd" ],
     login_url="https://www.53.com/content/fifth-third/en/login.html",
     hosts=[ "53.com" ],
+    accounts_url="https://secure.53.com/olb/accounts",
 )
 
 BANK_OF_AMERICA = BankProfile(

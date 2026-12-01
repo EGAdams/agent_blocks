@@ -113,6 +113,9 @@ class _Browser:
         self.body = "Accounts"
         self.raised = False
 
+    navigated: list[ str ] = []
+
+    def navigate( self, url: str ) -> None: self.navigated.append( url )
     def body_text( self ) -> str: return self.body
     def bring_to_front( self ) -> bool:
         self.raised = True
@@ -257,6 +260,7 @@ def test_list_accounts_from_an_activity_page_presses_one_named_accounts_entry( t
 def test_two_accounts_entries_are_a_guess_so_nothing_is_pressed_by_that_route( tmp_path: Path, monkeypatch ) -> None:
     import cashy.actions.account_actions as module
     monkeypatch.setattr( module, "arrive", lambda turn, goal: False )
+    monkeypatch.setattr( _Browser, "current_url", "https://elsewhere.example/x" )
     a = PageOption( number=1, kind="link", tag="a", text="Accounts", css="nav" )
     b = PageOption( number=2, kind="link", tag="a", text="My Accounts", css="nav" )
     turn, services, _ = _turn( tmp_path, _page([ a, b ]), "x" )
@@ -280,3 +284,13 @@ def test_more_that_appends_to_the_list_does_not_repeat_the_rows_already_held( tm
         del RecentTransactionsAction._next
     descriptions = [ x[ "description" ] for x in turn.private.get( "transactions", [])]
     assert descriptions == [ "row 1", "row 2", "row 3", "row 4", "row 5" ], ( descriptions, turn.lines )
+
+
+def test_with_no_menu_entry_the_banks_own_accounts_address_is_opened_inside_its_site( tmp_path: Path ) -> None:
+    _Browser.navigated.clear()
+    turn, services, browser = _turn( tmp_path, _page([]), "x" )
+    browser.current_url = "https://secure.53.com/olb/accounts/accountDetails"
+    services.reader = _Reader( _page([]), _page( TILES ))
+    turn.run( Intent( kind="list_accounts" ))
+    assert turn.ok, turn.lines
+    assert _Browser.navigated == [ "https://secure.53.com/olb/accounts" ] and services.clicker.pressed == []

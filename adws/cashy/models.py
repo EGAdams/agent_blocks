@@ -49,6 +49,8 @@ class BankProfile( BaseModel ):
     goals:            dict[ str, GoalVocabulary ] = Field( default_factory=dict )
     #: the captions of the button that opens the sign-in form (never the one that submits it)
     login_words:      list[ str ] = Field( default_factory=lambda: [ "log in", "login", "sign in", "sign on" ])
+    #: the bank's own address for its accounts list, opened when a menu entry is not on offer (read-only: a plain page load)
+    accounts_url:     str = ""
     #: the captions of the control that shows the next page of activity
     more_words:       list[ str ] = Field( default_factory=lambda: [ "next page", "next", "load more", "show more", "more",
                                                                      "view more", "more transactions" ])

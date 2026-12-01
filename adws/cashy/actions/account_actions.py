@@ -276,6 +276,10 @@ def ensure_accounts_page( turn: "Turn" ) -> PageSnapshot | None:
         if not turn.services.clicker.press( turn, nav[ 0 ] ):
             return None
         return _final( turn )
+    bank = turn.bank
+    if bank and bank.accounts_url and any( h in turn.browser().current_url for h in bank.hosts ):
+        turn.browser().navigate( bank.accounts_url )       # the bank's own accounts address, only while inside the bank's site
+        return _final( turn )
     if not arrive( turn, "accounts" ):
         return None if not turn.ok or turn.halted else _final( turn )
     return _final( turn )
