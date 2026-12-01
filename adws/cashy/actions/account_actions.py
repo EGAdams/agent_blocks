@@ -154,7 +154,8 @@ class RecentTransactionsAction:
                 break
             presses += 1
             current = following
-            rows += current.transactions
+            # the bank's "More" appends to the list already showing, so the new read starts with the rows we hold
+            rows = list( current.transactions ) if current.transactions[ :len( rows ) ] == rows else rows + current.transactions
         rows = rows[ :count ]
         complete = [ t for t in rows if t.date and t.description and t.amount ]
         turn.private = { "account": { "name": account.name, "last4": account.last4 } if account else {},
@@ -250,6 +251,9 @@ def on_account_page( turn: "Turn", account: BankAccount ) -> bool:
         and bool( turn.services.transaction_reader.read( turn.browser()).ready )
 
 
+ACCOUNTS_NAV = frozenset({ "accounts", "my accounts", "account summary", "all accounts" })
+
+
 def ensure_accounts_page( turn: "Turn" ) -> PageSnapshot | None:
     """The page that lists the accounts, reached from wherever the session is. None (already said why) if not."""
     s = turn.session
@@ -267,6 +271,11 @@ def ensure_accounts_page( turn: "Turn" ) -> PageSnapshot | None:
         return None
     if turn.services.account_reader.accounts( page.options ):
         return page
+    nav = [ o for o in page.options if o.text.strip().lower() in ACCOUNTS_NAV and o.kind in ( "link", "button", "other" ) ]
+    if len( nav ) == 1:                    # one plainly named way back to the list (a menu entry): press it, nothing else
+        if not turn.services.clicker.press( turn, nav[ 0 ] ):
+            return None
+        return _final( turn )
     if not arrive( turn, "accounts" ):
         return None if not turn.ok or turn.halted else _final( turn )
     return _final( turn )

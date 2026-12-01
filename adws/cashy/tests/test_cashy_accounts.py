@@ -107,6 +107,7 @@ def test_a_page_without_a_list_is_not_ready() -> None:
 class _Browser:
     target_id = "t"
     current_url = "https://secure.example/olb/accounts"
+    title = "Accounts"
 
     def __init__( self ) -> None:
         self.body = "Accounts"
@@ -241,3 +242,41 @@ def test_click_login_with_no_such_button_reports_it( tmp_path: Path ) -> None:
     turn, services, _ = _turn( tmp_path, _page([ _tile( 1, "Forgot username", "link" )], signed_in=False ), "x" )
     turn.run( Intent( kind="click_login" ))
     assert not turn.ok and services.clicker.pressed == []
+
+
+def test_list_accounts_from_an_activity_page_presses_one_named_accounts_entry( tmp_path: Path ) -> None:
+    nav  = PageOption( number=1, kind="link", tag="a", text="Accounts", css="nav" )
+    pay  = PageOption( number=2, kind="link", tag="a", text="Pay & Transfer", css="nav" )
+    turn, services, _ = _turn( tmp_path, _page([ pay, nav ]), "x" )
+    services.reader = _Reader( _page([ pay, nav ]), _page( TILES ))
+    turn.run( Intent( kind="list_accounts" ))
+    assert turn.ok, turn.lines
+    assert services.clicker.pressed == [ "Accounts" ]
+
+
+def test_two_accounts_entries_are_a_guess_so_nothing_is_pressed_by_that_route( tmp_path: Path, monkeypatch ) -> None:
+    import cashy.actions.account_actions as module
+    monkeypatch.setattr( module, "arrive", lambda turn, goal: False )
+    a = PageOption( number=1, kind="link", tag="a", text="Accounts", css="nav" )
+    b = PageOption( number=2, kind="link", tag="a", text="My Accounts", css="nav" )
+    turn, services, _ = _turn( tmp_path, _page([ a, b ]), "x" )
+    turn.run( Intent( kind="list_accounts" ))
+    assert services.clicker.pressed == []
+
+
+def test_more_that_appends_to_the_list_does_not_repeat_the_rows_already_held( tmp_path: Path ) -> None:
+    from cashy.actions.account_actions import RecentTransactionsAction
+    from cashy.models import Transaction
+    def t( n: int ) -> Transaction:
+        return Transaction( date="11/%02d/2026" % n, description=f"row {n}", amount="$1.00", direction="debit", status="posted" )
+    first, grown = [ t( 1 ), t( 2 ), t( 3 )], [ t( 1 ), t( 2 ), t( 3 ), t( 4 ), t( 5 )]
+    reads = iter([ TransactionPage( transactions=first, more=True, ready=True ), TransactionPage( transactions=first, more=True, ready=True )])
+    turn, services, _ = _turn( tmp_path, _page( TILES ), "x" )
+    services.transaction_reader = type( "R", (), { "read": lambda self, b: next( reads )})()
+    RecentTransactionsAction._next = staticmethod( lambda turn, current: TransactionPage( transactions=grown, more=False, ready=True ))
+    try:
+        turn.run( Intent( kind="recent_transactions", count=5 ))
+    finally:
+        del RecentTransactionsAction._next
+    descriptions = [ x[ "description" ] for x in turn.private.get( "transactions", [])]
+    assert descriptions == [ "row 1", "row 2", "row 3", "row 4", "row 5" ], ( descriptions, turn.lines )
