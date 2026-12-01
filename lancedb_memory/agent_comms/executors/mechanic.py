@@ -77,7 +77,9 @@ class AdwSubprocessExecutor:
 
     def __init__( self, script: Path, cwd: Path, extra_args: list[ str ] | None = None,
                   command: list[ str ] | None = None, timeout_seconds: float = 3600.0,
-                  diagnose_flag: str | None = "--diagnose", sender_flag: str | None = None ) -> None:
+                  diagnose_flag: str | None = "--diagnose", sender_flag: str | None = None,
+                  task_type_flag: str | None = None, request_stdin: bool = False,
+                  safe_failure: str | None = None ) -> None:
         self._script   = Path( script )
         self._cwd      = Path( cwd )
         self._extra    = list( extra_args or [])
@@ -85,6 +87,9 @@ class AdwSubprocessExecutor:
         self._timeout  = timeout_seconds
         self._diagnose = diagnose_flag
         self._sender   = sender_flag
+        self._task_type = task_type_flag
+        self._request_stdin = request_stdin
+        self._safe_failure = safe_failure
 
     @property
     def performer( self ) -> str:
@@ -94,27 +99,36 @@ class AdwSubprocessExecutor:
         return await asyncio.to_thread( self._run, envelope )
 
     def _argv( self, envelope: Envelope ) -> list[ str ]:
-        argv = [ *self._command, str( self._script ), envelope.text, *self._extra ]
+        argv = [ *self._command, str( self._script )]
+        if not self._request_stdin:
+            argv.append( envelope.text )
+        argv.extend( self._extra )
         if self._sender:
             argv += [ self._sender, envelope.sender ]
+        if self._task_type:
+            argv += [ self._task_type, envelope.task_type ]
         if self._diagnose and envelope.context.get( "diagnose_only" ):
             argv.append( self._diagnose )
         return argv
 
     def _run( self, envelope: Envelope ) -> TaskResult:
         process = subprocess.Popen( self._argv( envelope ), cwd=self._cwd, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE, text=True, start_new_session=True )
+                                    stderr=subprocess.PIPE, text=True, start_new_session=True,
+                                    stdin=subprocess.PIPE if self._request_stdin else None )
         try:
-            stdout, stderr = process.communicate( timeout=self._timeout )
+            stdout, stderr = process.communicate( input=envelope.text if self._request_stdin else None,
+                                                  timeout=self._timeout )
         except subprocess.TimeoutExpired:
             self._end_group( process )
             return TaskResult( ok=False, performer=self.performer,
-                               text=f"{ self._script.name } did not finish within { int( self._timeout ) } seconds" )
+                               text=self._safe_failure or f"{ self._script.name } did not finish within { int( self._timeout ) } seconds" )
         lines   = ( stdout or "" ).strip().splitlines()
         verdict = next(( l for l in reversed( lines ) if l.startswith( self.VERDICTS )), "" )
         if verdict:
             return TaskResult( ok=verdict.startswith( self.OK ), text=verdict, performer=self.performer,
                                details={ "exit_code": process.returncode })
+        if self._safe_failure:
+            return TaskResult( ok=False, performer=self.performer, text=self._safe_failure )
         tail = ( stderr or stdout or "" ).strip().splitlines()
         return TaskResult( ok=process.returncode == 0, performer=self.performer,
                            text=tail[ -1 ] if tail else f"{ self._script.name } exited { process.returncode }",

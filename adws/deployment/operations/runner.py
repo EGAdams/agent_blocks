@@ -3,6 +3,7 @@ one run record (every step, by ADW id). An exception becomes a failed result nam
 from __future__ import annotations
 
 import json
+import socket
 from pathlib import Path
 
 from ..models import OPERATIONS, DeployRequest, LedgerEntry, OperationResult
@@ -27,6 +28,8 @@ class DeploymentRunner:
                 if req.project not in deps.catalog.names():
                     raise Refused(f"no project {req.project!r}; projects: {', '.join(deps.catalog.names())}")
                 project = deps.catalog.get(req.project)
+                if project.host and socket.gethostname() != project.host:
+                    raise Refused(f"{project.name} runs only on {project.host}")
             answer = op.run(deps, req, project)
         except Refused as exc:
             answer = result(False, True, f"refused: {exc}", refused=True)

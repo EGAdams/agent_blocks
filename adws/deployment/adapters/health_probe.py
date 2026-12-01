@@ -24,7 +24,13 @@ class HealthProbe:
         request = urllib.request.Request(check.url or "", headers={"User-Agent": "adw-deploy/1"})
         try:
             with urllib.request.urlopen(request, timeout=self._timeout) as answer:
-                status, body = answer.status, answer.read(200_000).decode("utf-8", "replace")
+                status = answer.status
+                if check.match_file:
+                    expected = Path(check.match_file).read_bytes()
+                    if not expected or answer.read(len(expected) + 1) != expected:
+                        return False, "response differs from installed file"
+                    return status == check.expect_status, f"HTTP {status}; installed bytes match"
+                body = answer.read(200_000).decode("utf-8", "replace")
         except urllib.error.HTTPError as exc:
             status, body = exc.code, ""
         if status != check.expect_status:

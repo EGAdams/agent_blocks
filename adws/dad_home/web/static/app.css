@@ -3,6 +3,7 @@ nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 16px; background: #
 nav a { color: #e5e7eb; text-decoration: none; padding: 8px 14px; border-radius: 6px; }
 nav a[aria-current="page"] { background: #fff; color: #111; font-weight: 700; }
 main { padding: 0 16px 32px; }
+.current-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 #status { margin: 6px 16px; min-height: 1.5em; color: #374151; }
 #status.bad { color: #b91c1c; font-weight: 700; }
 button { font: inherit; padding: 6px 14px; border: 1px solid #9ca3af; border-radius: 6px; background: #fff; cursor: pointer; }

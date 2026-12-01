@@ -271,3 +271,129 @@ def test_git_pull_fast_forwards_and_goes_back_when_checks_fail(tmp_path):
     back = run("rollback", 4, project="repo", reason="undo two")
     assert back.ok, back.line
     assert git(live, "rev-parse", "HEAD") == one and (live / "app.py").read_text() == "one"
+
+
+@pytest.fixture
+def staged_release(world):
+    live = world["site"] / "site"
+    stage = world["tmp"] / "stage"
+    stage.mkdir()
+    for name in ("embed.js", "embed.css"):
+        (live / name).write_text("old")
+        (stage / name).write_text("new")
+    path = world["tmp"] / "projects.json"
+    catalog = json.loads(path.read_text())
+    catalog["projects"].append({
+        "name": "fixture_debugger", "description": "embed", "source": "staged",
+        "root": str(live), "staging_root": str(stage), "files": ["embed.js", "embed.css"],
+        "host": "fixture-dad", "checks": [["true"]], "units": ["inspector.service"],
+        "health": [{"name": "page", "kind": "http", "url": "http://example.test/"}],
+        "health_wait_seconds": 0,
+    })
+    path.write_text(json.dumps(catalog))
+    return live, stage
+
+
+def test_staged_target_is_fixed_and_host_guard_precedes_checks(world, staged_release, monkeypatch):
+    project = JsonProjectCatalog(PROJECTS).get("dad_object_debugger")
+    assert project.host == "dadscomputer"
+    assert project.root == "/home/adamsl/the-factory/public/vendor/adw-run-sequence"
+    assert project.units == ["object-inspector.service"]
+    assert set(project.files) == {"adw-run-sequence.js", "adw-run-sequence.css"}
+
+    monkeypatch.setattr("deployment.operations.runner.socket.gethostname", lambda: "other")
+    answer = world["run"]("deploy", project="fixture_debugger", reason="test")
+    assert not answer.ok and "fixture-dad" in answer.line
+    assert not world["checks"].ran
+    assert not world["services"].restarted
+
+
+def test_failed_gate_keeps_live_bytes_and_creates_no_release(world, staged_release, monkeypatch):
+    live, _ = staged_release
+    monkeypatch.setattr("deployment.operations.runner.socket.gethostname", lambda: "fixture-dad")
+    world["checks"].ok = False
+    answer = world["run"]("deploy", project="fixture_debugger", reason="test")
+    assert not answer.ok and world["checks"].ran
+    assert (live / "embed.js").read_text() == "old"
+    assert not world["services"].restarted
+    assert not FileReleaseStore(world["tmp"] / "home").recent("fixture_debugger", 10)
+
+
+def test_staged_deploy_and_rollback_keep_unrelated_files(world, staged_release, monkeypatch):
+    live, stage = staged_release
+    monkeypatch.setattr("deployment.operations.runner.socket.gethostname", lambda: "fixture-dad")
+    (stage / "runtime.json").write_text("unrelated candidate")
+    deployed = world["run"]("deploy", project="fixture_debugger", reason="test")
+    assert deployed.ok and deployed.verified, deployed.line
+    assert (live / "embed.js").read_text() == "new"
+    assert (live / "runtime.json").read_text() == "{}"
+    back = world["run"]("rollback", project="fixture_debugger", reason="undo",
+                        release_id=deployed.data["backup"])
+    assert back.ok and back.verified, back.line
+    assert (live / "embed.js").read_text() == "old"
+    assert (live / "embed.css").read_text() == "old"
+    assert world["services"].restarted == ["inspector.service"] * 2
+
+
+@pytest.mark.parametrize("failure", ["restart", "health"])
+def test_first_staged_deploy_recovers_after_restart_or_health_failure(world, staged_release, monkeypatch, failure):
+    live, _ = staged_release
+    monkeypatch.setattr("deployment.operations.runner.socket.gethostname", lambda: "fixture-dad")
+
+    def state(check):
+        return (live / "embed.js").read_text() == "old", "fixture health"
+
+    def restart_unit(unit):
+        world["services"].restarted.append(unit)
+        if failure == "restart" and len(world["services"].restarted) == 1:
+            raise RuntimeError("fixture restart failed")
+
+    monkeypatch.setattr(Services, "restart", lambda self, unit: restart_unit(unit))
+    monkeypatch.setattr(Probe, "check", lambda self, check: state(check))
+    answer = world["run"]("deploy", project="fixture_debugger", reason="test")
+    assert not answer.ok and answer.verified and "backup restored" in answer.line
+    assert (live / "embed.js").read_text() == "old"
+    assert (live / "embed.css").read_text() == "old"
+    assert world["services"].restarted == ["inspector.service"] * 2
+    assert FileReleaseStore(world["tmp"] / "home").latest("fixture_debugger") is None
+
+
+def test_staged_symlink_is_refused_before_checks(world, staged_release, monkeypatch):
+    live, stage = staged_release
+    monkeypatch.setattr("deployment.operations.runner.socket.gethostname", lambda: "fixture-dad")
+    (stage / "embed.js").unlink()
+    (stage / "embed.js").symlink_to(live / "embed.js")
+    answer = world["run"]("deploy", project="fixture_debugger", reason="test")
+    assert not answer.ok and "regular release file" in answer.line
+    assert not world["checks"].ran
+
+
+def test_current_staged_release_is_gated_and_archived_without_restart(world, staged_release, monkeypatch):
+    live, stage = staged_release
+    monkeypatch.setattr("deployment.operations.runner.socket.gethostname", lambda: "fixture-dad")
+    for name in ("embed.js", "embed.css"):
+        (stage / name).write_bytes((live / name).read_bytes())
+    answer = world["run"]("deploy", project="fixture_debugger", reason="record current release")
+    assert answer.ok and answer.data["changed"] == []
+    assert world["checks"].ran
+    assert not world["services"].restarted
+    store = FileReleaseStore(world["tmp"] / "home")
+    assert store.get("fixture_debugger", answer.data["backup"]).files == store.latest("fixture_debugger").files
+
+
+def test_asset_health_requires_exact_response_bytes(tmp_path, monkeypatch):
+    from io import BytesIO
+
+    from deployment.adapters.health_probe import HealthProbe
+    from deployment.models import HealthCheck
+
+    path = tmp_path / "embed.js"
+    path.write_bytes(b"expected")
+    check = HealthCheck(name="embed", kind="http", url="http://example.test/embed.js", match_file=str(path))
+
+    class Response(BytesIO):
+        status = 200
+
+    for body, healthy in ((b"expected", True), (b"expected suffix", False), (b"stale", False)):
+        monkeypatch.setattr("urllib.request.urlopen", lambda *a, **kw: Response(body))
+        assert HealthProbe(Services()).check(check)[0] == healthy

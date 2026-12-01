@@ -503,6 +503,13 @@
       "runtime": "none",
       "accepts_from": [],
       "capabilities": []
+    },
+    {
+      "name": "dad-chatgpt-bridge",
+      "display_name": "Dad's authenticated email route",
+      "runtime": "none",
+      "accepts_from": [],
+      "capabilities": []
     }
   ]
 }

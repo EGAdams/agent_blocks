@@ -31,6 +31,22 @@ class NotesLifecycle(unittest.TestCase):
         with self.assertRaises(ValueError): self.run_note(note_id=note.note_id, text='stale', expected_revision=note.revision)
         with self.assertRaises(ValueError): self.run_note(action='trash', note_id=note.note_id, expected_revision=note.revision)
         self.assertEqual(self.store.read(note.note_id), current)
+    def test_append_preserves_text_and_rejects_a_retried_revision(self):
+        first = self.store.create('one', 'before')
+        args = dict(action='append', note_id=first.note_id, text='\nafter')
+        with self.assertRaises(ValueError):
+            self.run_note(**args)
+        appended = self.run_note(**args, expected_revision=first.revision)['note']
+        self.assertEqual(appended['text'], 'before\nafter')
+        with self.assertRaises(ValueError):
+            self.run_note(**args, expected_revision=first.revision)
+        self.assertEqual(self.store.read(first.note_id).model_dump(), appended)
+
+    def test_append_checks_the_combined_note_length(self):
+        first = self.store.create('one', 'a' * 500_000)
+        with self.assertRaises(ValueError):
+            self.run_note(action='append', note_id=first.note_id, text='b', expected_revision=first.revision)
+        self.assertEqual(self.store.read(first.note_id), first)
     def test_reject_cross_store_paths_and_targets(self):
         for args in ({'note_id': '../owner-notes'}, {'title': 'x', 'machine': 'SQMC'}, {'action': 'trash', 'note_id': '20261129-120000-abcd'}):
             with self.assertRaises(ValueError): self.run_note(**args)

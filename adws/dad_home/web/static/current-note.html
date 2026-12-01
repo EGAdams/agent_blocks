@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Current Note</title>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/current-note.js"></script>
+</head>
+<body>
+  <nav>
+    <a href="/">Dad Home</a>
+    <a href="/current-note" aria-current="page">Current Note</a>
+  </nav>
+  <main>
+    <h1>What We're Working On</h1>
+    <p id="connection-state" role="status">Connecting…</p>
+    <p id="note-unavailable"{missing_hidden}>The selected note is unavailable.</p>
+    <h2 id="note-title"{note_hidden}>{title}</h2>
+    <div id="note-text" class="current-note-text"{note_hidden}>{text}</div>
+  </main>
+</body>
+</html>

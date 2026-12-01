@@ -84,6 +84,54 @@
       "health_wait_seconds": 30
     },
     {
+      "name": "dad_object_debugger",
+      "description": "Dad's Object Debugger embed. Tests and rebuilds the reviewed staging checkout, backs up the installed embed, and verifies the inspector serves the exact installed bytes.",
+      "host": "dadscomputer",
+      "root": "/home/adamsl/the-factory/public/vendor/adw-run-sequence",
+      "source": "staged",
+      "staging_root": "/home/adamsl/letta-code-debugger-fix/dashboard/js/adw-run-sequence",
+      "files": [
+        "adw-run-sequence.js",
+        "adw-run-sequence.css"
+      ],
+      "checks": [
+        [
+          "/home/adamsl/agent_blocks/lancedb_memory/.venv/bin/python",
+          "-B",
+          "/home/adamsl/agent_blocks/adws/deployment/check_dad_debugger.py"
+        ]
+      ],
+      "check_timeout_seconds": 300,
+      "units": [
+        "object-inspector.service"
+      ],
+      "health": [
+        {
+          "name": "object-inspector.service",
+          "kind": "unit",
+          "unit": "object-inspector.service"
+        },
+        {
+          "name": "inspector API",
+          "kind": "http",
+          "url": "http://127.0.0.1:8790/api/health",
+          "contains": "\"ok\": true"
+        },
+        {
+          "name": "adw-run-sequence.js",
+          "kind": "http",
+          "url": "http://127.0.0.1:8790/vendor/adw-run-sequence/adw-run-sequence.js",
+          "match_file": "adw-run-sequence.js"
+        },
+        {
+          "name": "adw-run-sequence.css",
+          "kind": "http",
+          "url": "http://127.0.0.1:8790/vendor/adw-run-sequence/adw-run-sequence.css",
+          "match_file": "adw-run-sequence.css"
+        }
+      ]
+    },
+    {
       "name": "gateway",
       "description": "The Star Trek Bridge gateway (bridge.americansjewelry.com). Deployed by hand on its host, never from here; health only.",
       "root": "~/agent_blocks",

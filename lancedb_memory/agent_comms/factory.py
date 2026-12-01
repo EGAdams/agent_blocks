@@ -158,7 +158,9 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
         return AdwSubprocessExecutor( WORKSPACE / str( s[ "script" ]), cwd=WORKSPACE,
                                       extra_args=[ str( a ) for a in s.get( "extra_args", [])],
                                       command=command or None, timeout_seconds=float( s.get( "timeout_seconds", 3600.0 )),
-                                      diagnose_flag=s.get( "diagnose_flag" ), sender_flag=s.get( "sender_flag" ))
+                                      diagnose_flag=s.get( "diagnose_flag" ), sender_flag=s.get( "sender_flag" ),
+                                      task_type_flag=s.get( "task_type_flag" ), request_stdin=bool( s.get( "request_stdin" )),
+                                      safe_failure=s.get( "safe_failure" ))
 
     def codex_cli( card: AgentCard ) -> ITaskExecutor:
         """Codex CLI, read-only sandbox fixed in the executor; the card picks where, how long, and the jail."""

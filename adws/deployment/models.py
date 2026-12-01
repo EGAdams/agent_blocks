@@ -26,6 +26,7 @@ class HealthCheck(BaseModel):
     url: str | None = None                  # http
     expect_status: int = 200                # http
     contains: str | None = None             # http: a substring the body must hold
+    match_file: str | None = None           # http: response bytes must match this file
     unit: str | None = None                 # unit: a systemd --user unit that must be active
     path: str | None = None                 # file_fresh: a file that must have been written recently
     max_age_seconds: int = 900              # file_fresh
@@ -43,11 +44,14 @@ class Project(BaseModel):
     name: str
     description: str
     root: str                               # a git work tree; "~" is expanded
-    source: Literal["in_place", "git_pull", "none"]
+    source: Literal["in_place", "git_pull", "staged", "none"]
     #: in_place  -- the change is already in the work tree (the Bridge's coding agents write there);
     #:              deploying checks it, records it as a release and makes it live.
     #: git_pull  -- the change is a commit on `remote/branch`; deploying fast-forwards to it.
     #: none      -- nothing here can change it; health and logs only.
+    host: str | None = None
+    staging_root: str | None = None
+    files: list[str] = Field(default_factory=list)          # exact paths for a staged release
     scope: list[str] = Field(default_factory=list)          # directories (relative, ending "/") a release covers
     suffixes: list[str] = Field(default_factory=list)       # file types a release covers
     exclude: list[str] = Field(default_factory=list)        # glob patterns left out (runtime data, backups)
@@ -67,6 +71,8 @@ class Project(BaseModel):
 
     def covers(self, rel: str) -> bool:
         """Is this file (a path relative to the root) part of what a release records?"""
+        if self.source == "staged":
+            return rel in self.files
         path = PurePosixPath(rel)
         if not any(s in ("", "./") or rel.startswith(s) for s in self.scope or [""]):
             return False

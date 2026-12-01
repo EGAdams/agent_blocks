@@ -21,6 +21,7 @@ class Settings:
     home: Path
     model: str = "base.en"
     port: int = 8800
+    current_note_id: str = "20261201-000642-9ef2"
 
     @property
     def audio(self) -> Path:
@@ -34,7 +35,8 @@ class Settings:
 def settings() -> Settings:
     return Settings(home=Path(os.environ.get("DAD_HOME_DATA", Path.home() / ".local/share/dad_home")),
                     model=os.environ.get("DAD_HOME_MODEL", "base.en"),
-                    port=int(os.environ.get("DAD_HOME_PORT", "8800")))
+                    port=int(os.environ.get("DAD_HOME_PORT", "8800")),
+                    current_note_id=os.environ.get("DAD_HOME_CURRENT_NOTE_ID", Settings.current_note_id))
 
 
 @dataclass(frozen=True)

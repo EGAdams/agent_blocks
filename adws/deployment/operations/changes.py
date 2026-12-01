@@ -12,12 +12,14 @@ rollback a recorded release (default: the one before the live one). The state be
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 from pathlib import Path
 
 from ..models import DeployRequest, OperationResult, Project, Release
-from .common import Deps, Refused, diff, health, needs_restart, record, restart, restore, result, root_of
+from .common import (Deps, Refused, diff, health, needs_restart, record, replace_file,
+                     restart, restore, result, root_of, staged_files)
 
 
 def run_checks(deps: Deps, project: Project) -> tuple[bool, list[dict]]:
@@ -69,7 +71,47 @@ class Deploy:
         with deps.lock.hold(project.name):
             if project.source == "in_place":
                 return self._in_place(deps, req, project)
+            if project.source == "staged":
+                return self._staged(deps, req, project)
             return self._git_pull(deps, req, project)
+
+    def _staged(self, deps: Deps, req: DeployRequest, project: Project) -> OperationResult:
+        root = root_of(project)
+        stage = Path(project.staging_root or "").expanduser()
+        before = staged_files(project, root)
+        proposed = staged_files(project, stage)
+        changed = diff(before, proposed)
+        if req.dry_run:
+            return result(True, False, f"dry run: would check and release {project.name}",
+                          changed=changed, units=project.units, checks=project.checks)
+        if not project.checks or not project.health:
+            raise Refused("a staged release requires tests and health checks")
+        ok, checks = run_checks(deps, project)
+        if not ok:
+            return result(False, True, f"{project.name}: checks failed", checks=checks)
+        candidate = {name: (stage / name).read_bytes() for name in proposed}
+        if ({name: hashlib.sha256(data).hexdigest() for name, data in candidate.items()} != proposed
+                or staged_files(project, stage) != proposed or staged_files(project, root) != before):
+            raise Refused("release files changed during checks")
+        latest = deps.releases.latest(project.name)
+        saved = record(deps, project, "pre_rollback", req, latest.release_id if latest else None, files=before)
+        try:
+            for name in changed:
+                replace_file(root / name, candidate[name], deps.adw_id)
+            if changed:
+                restart(deps, project, project.units)
+            healthy, report = health(deps, project, wait=True)
+            if staged_files(project, root) != proposed:
+                raise RuntimeError("installed files changed during release")
+            if not healthy:
+                raise RuntimeError("release health checks failed")
+            release = record(deps, project, "deploy", req, saved.release_id, files=proposed)
+        except Exception as exc:
+            deps.trace.step("release_failed", ok=False, error=str(exc))
+            return staged_recovery(deps, project, saved, exc)
+        return result(True, True, f"{project.name}: release {release.release_id} verified",
+                      release_id=release.release_id, backup=saved.release_id, changed=changed, checks=checks,
+                      health=report)
 
     def _in_place(self, deps: Deps, req: DeployRequest, project: Project) -> OperationResult:
         root = root_of(project)
@@ -159,6 +201,17 @@ class Deploy:
                       health_after_deploy=report, health_after_rollback=after, changed=changed[:200])
 
 
+def staged_recovery(deps: Deps, project: Project, backup: Release, cause: Exception) -> OperationResult:
+    try:
+        restore(deps, project, backup)
+        restart(deps, project, project.units)
+        healthy, report = health(deps, project, wait=True)
+    except Exception as exc:
+        return result(False, False, f"{cause}; recovery failed: {exc}", backup=backup.release_id)
+    status = "backup restored and healthy" if healthy else "backup restored; health checks failed"
+    return result(False, healthy, f"{cause}; {status}", backup=backup.release_id, health=report)
+
+
 class Restart:
     name, writes, needs_project = "restart", True, True
 
@@ -187,15 +240,18 @@ class Rollback:
             raise Refused(f"{project.name} has no releases here")
         with deps.lock.hold(project.name):
             latest = deps.releases.latest(project.name)
-            if latest is None:
+            if latest is None and (project.source != "staged" or not req.release_id):
                 raise Refused(f"{project.name} has no recorded release yet")
-            target_id = req.release_id or latest.previous or ""
+            target_id = req.release_id or (latest.previous if latest else "") or ""
             target = deps.releases.get(project.name, target_id) if target_id else None
             if target is None:
-                raise Refused(f"no release {target_id or '(before ' + latest.release_id + ')'} for {project.name}; "
+                raise Refused(f"no release {target_id or '(previous)'} for {project.name}; "
                               "ask for history to see the releases")
             root = root_of(project)
-            if project.source == "in_place":
+            if project.source == "staged":
+                current = staged_files(project, root)
+                pending = diff(current, target.files)
+            elif project.source == "in_place":
                 pending = diff(deps.snapshots.scan(project, root), target.files)
             else:
                 pending = deps.tree.changed(root, target.head or "", deps.tree.head(root) or "") if target.head else []
@@ -204,6 +260,22 @@ class Rollback:
                               f"({len(pending)} file(s))", release_id=target.release_id, changed=pending[:200])
             if not req.reason.strip():
                 raise Refused("say why it is being rolled back (reason), so the record shows it")
+            if project.source == "staged":
+                previous = latest.release_id if latest else None
+                saved = record(deps, project, "pre_rollback", req, previous, files=current)
+                try:
+                    changed = restore(deps, project, target)
+                    if changed:
+                        restart(deps, project, project.units)
+                    healthy, report = health(deps, project, wait=True)
+                    if not healthy:
+                        raise RuntimeError("rollback health checks failed")
+                    back = record(deps, project, "rollback", req, saved.release_id, files=target.files)
+                except Exception as exc:
+                    return staged_recovery(deps, project, saved, exc)
+                return result(True, True, f"{project.name}: restored {target.release_id}",
+                              release_id=back.release_id, rolled_back_to=target.release_id,
+                              undo_with=saved.release_id, changed=changed, health=report)
             saved = record(deps, project, "pre_rollback", req, latest.release_id)
             changed = restore(deps, project, target)
             back = record(deps, project, "rollback", req, latest.release_id, head=target.head)

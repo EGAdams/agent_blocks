@@ -36,6 +36,38 @@ the Terminal's polling are not, or they would bury the run being watched.
 Data lives in `~/.local/share/dad_home/` (notes, previous copies, plan, failed recordings, venv). Service:
 `systemctl --user status dad-home` (loopback :8800).
 
+Dad's authenticated Bridge account reaches this store with `submit_agent_task`, agent and workspace
+`dad-codex`, operation `implement`. Ask it to run `adws/adw_dad_home_note.py --args JSON` with the
+interpreter above. Use `list` or `read` to find the note. To create, use `save` with title and text.
+To edit, use `save` with the note ID, the revision from `read` as `expected_revision`, and the fields
+to change. To append, use `append` with the note ID, current revision and the exact suffix, including
+any leading newline. The dashboard Notes tab reads the same store.
+
+## Current Note
+
+The dashboard links to `/current-note`, a read-only view of note
+`20261201-000642-9ef2` (Project Bulletin Board_EG). The page renders escaped
+initial HTML and opens one same-origin EventSource to `/dad/api/components`.
+The version 1 stream still sends a snapshot on connection and update events
+when the selected revision changes. Atomic saves wake Linux inotify.
+
+The browser uses stream events as a signal to refresh the selected note from
+`/dad/api/current-note`. The shared monitor kit's fetch runner handles
+in-flight deduplication, backoff and last-good data. Its PollScheduler also
+checks every five seconds so a failed read or missed signal can recover. The
+page keeps its last rendered note on failure, shows connection state, and
+renders a successful missing snapshot as unavailable. It updates existing
+nodes with `textContent` and restores scroll position after changes.
+
+Dad Home serves the shared modules directly from the read-only snapshot
+through exact routes under `/dad/shared/monitor/`. A local compatibility
+export supplies the abstract-method dependency omitted from the snapshot.
+
+To select another note, set `DAD_HOME_CURRENT_NOTE_ID` to its ID in a
+`dad-home.service` user-unit override, then reload the user units and restart
+that service. To activate code updates from the existing checkout, run
+`systemctl --user restart dad-home.service`.
+
 Tests: `cd adws && uv run --with pydantic python -m unittest dad_home.tests.test_dad_home`.
 
 Rollback: `tailscale serve --https=443 off`, `systemctl --user disable --now dad-home`.

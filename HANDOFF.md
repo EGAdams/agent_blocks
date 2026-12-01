@@ -217,6 +217,122 @@
   credentials; cross-machine isolation cannot be claimed from task scopes.
 - Local unrelated WIP preserved (mechanic instruction, SSSF DB,
   catherine_agent_sdk and untracked ad.md); other machines' Git state not checked.
+# Dad Email gateway release preflight — 2026-11-30 UTC
+
+- Reviewed the existing entry point, mailbox package, and gateway patch on
+  `dadscomputer`. The private source bundle at
+  `/home/adamsl/dad-email-gateway-handoff.XR6Jyd/` passed checksum verification
+  and the patch passed a reverse-apply check against the staged source.
+- Current Dad-authenticated discovery still lists `dad-codex`, `dad-computer`
+  and `dad-notes`. SSH on port 2222 reached both SQMC and the gateway and
+  returned `Host key verification failed` on both. Source transfer and
+  production registration await a verified SSH host key or an authenticated
+  private channel to the authorized gateway maintainer.
+- Passed 215 gateway tests with a temporary PHP CLI, including Dad-only
+  discovery and task submission, owner refusal, and worker pinning. Also
+  passed 16 Dad Email, 31 Dad Home, 20 worker scope, 9 Dad Notes worker,
+  4 computer status worker, and 24 Post Office tests.
+- Fresh ADW `38273f63` authenticated to SMTP and IMAP and opened INBOX
+  read-only, confirming `a21ee780`. The Object Debugger records contact
+  setup task `t_98d2d564435acf779e1a571e` as succeeded in ADW `dd5bd43a`.
+  The machine worker is active. No email was sent, no credentials were
+  transferred, and no gateway or local implementation was changed.
+- After transfer, apply the reviewed patch with the Dad Notes principal and
+  Dad machine worker pin described in `adws/dad_email/README.md`. Verify
+  Dad's live registry and a no-send request, and verify live denial for
+  other accounts and workers.
+
+---
+
+# Dad Email and Bridge worker recovery — 2026-11-30 UTC
+
+- Dad’s machine worker was alive but its polls failed before the claim phase:
+  `RuntimeError: machine lane: dad-email is not a post-office agent that takes Bridge work`
+  (ADWs `564cf782`, `4aeaeb53`). The process started at 18:12 UTC,
+  before the updated worker code and Post Office registry were written.
+  Restarted only `agent-bridge-worker-machine.service` at 21:04 UTC.
+- The worker now accepts Dad’s dedicated sender only for `dad-email`;
+  existing Notes and other routes retain their established senders.
+  Tests passed: 20 worker write/scope, 24 Post Office, 15 Dad Email.
+  The live Dad supervisor reported 6/6 checks in a fresh dry run (ADW `f9350222`).
+- Original tasks, with no resubmission: `t_a29753566b5617980abb5c93`
+  succeeded and published through ADW `64beb1ff`; the worker claimed
+  `t_98d2d564435acf779e1a571e` in ADW `dd5bd43a` (trace state: running). Connected MCP task
+  status initially returned `not_found: no such task` for both IDs, so
+  these observations came from the local Object Debugger trace. The existing
+  contact task created Dad’s mode-0600 local contacts file; verified it contains
+  exactly EG’s two approved primary addresses. Contact resolution passed in
+  ADWs `9465ec30`, `e865b171`, `9a22f1b2`, `c4655331` and `503ac560`;
+  unsupported entries were refused in `7541a505` and `ddf8f92b`.
+- The root-owned helper is installed at `/opt/dad-email/run_helper.py`
+  and enabled via `/etc/sudoers.d/dad-email`. The private state directory
+  is owned by `dadmail` with mode 0700. ADW `5364b619` verified SMTP and
+  IMAP authentication and opened INBOX read-only. No mail was sent.
+- Dad source is under `/home/adamsl/agent_blocks/adws/dad_email/`, entry
+  point `/home/adamsl/agent_blocks/adws/adw_dad_email.py`. The gateway
+  edits are in `agent_bridge/gateway/src/{Bootstrap,GatewayApp,McpEndpoint,Policy}.php`
+  and `agent_bridge/gateway/tests/client_scope_tests.php`. Dad source is
+  untracked and gateway files are modified. Base `main` / `origin/main`:
+  `4e736e4e45c74badd5e1a321fc138c751460d4c4`.
+- Private, source-only SQMC handoff prepared at
+  `/home/adamsl/dad-email-gateway-handoff.XR6Jyd/`: patch, runbook, base
+  commit and verified checksums. Tailscale ping to SQMC passed. Its
+  documented SSH port 2222 answered but returned `Host key verification
+  failed.` The connected Bridge roster lists only Dad’s agents and lacks
+  `dad-email`. Transfer awaits SQMC’s independently verified SSH host key
+  or an authenticated private maintainer channel. The gateway maintainer
+  still needs to review and register the private route, then verify live
+  Dad/owner scope and the machine pin. No credentials were copied, no
+  gateway changes were deployed, and no commit or push was made. The configured
+  GitHub origin is public, so it was not used for the private transfer.
+
+---
+
+# Dad's Object Debugger deployment target - 2026-11-29
+
+- Implemented `dad_object_debugger` in the existing Deployment ADW catalog on
+  `dadscomputer` for EG's request `rq_c5102b2bd9f622b8c7fe8bb5` and staging task
+  `t_33a4959b1ececce9a01d9d9f`. The allowlist covers just the existing embed JS
+  and CSS and `object-inspector.service`. Tests and build matching gate the
+  backup and release. Failed install, restart or health restores the backup.
+- The inspector changes were already committed in `100a03d` before this turn.
+  The running inspector and checkout share source hash `33bc5b42`, and both
+  served assets match the preserved dashboard diff and rebuilt embed. The
+  staged dashboard diff was unchanged. Ran 25 inspector, 71 UI and 20
+  deployment tests, UI typecheck and both builds. Deployment status/health
+  found zero differing files and four passing checks. A served-bundle DOM
+  check clicked real failure markers for `14f2dd42`, `73665f9a` and `25f3e863`.
+- No deploy or restart was invoked here. The Bridge deploy flag is absent.
+  An authorized local operator with Node on PATH can run the commands in
+  `adws/deployment/DESIGN.md` to record the already-live release and backup
+  without a restart. A browser operator should verify the markers, lower-box
+  detail and persistent historical selection after a refresh. A first
+  catalog release backs up the current repaired pair.
+
+---
+
+# Dad's Object Debugger failure display - 2026-11-28
+
+- On `dadscomputer`, actual run `73665f9a` at 5:52:22 PM Eastern had a
+  published failed Bridge task (completed without changes), a successful SSSF
+  session and 11 passed steps. The served embed showed success and no red
+  marker. `14f2dd42` records a real step failure. `25f3e863` records a failed
+  session with only passing steps and no recorded reason.
+- Uncommitted fixes in `lancedb_memory/object_trace/` and the isolated
+  `/home/adamsl/letta-code-debugger-fix` checkout. The inspector joins the
+  failed task by exact ADW ID and sanitizes the sequence response. The embed
+  shows clickable red failed returns or a red run marker, with detail in the
+  existing console. The historical run stays selected.
+- Verified 23 Python tests, 71 UI tests, typecheck/build and before/after DOM
+  probes using the served bundle and the patched build with Dad's read-only
+  trace data. The staged build gave the recorded reason for `73665f9a` and
+  correctly showed the missing reason for `25f3e863`. No mail tasks ran.
+- Live deployment is pending. Dad's `object-inspector.service` serves
+  `/home/adamsl/the-factory/public/vendor/adw-run-sequence/`. The checked-in
+  deployment catalog has no target covering that directory and service.
+  Next action is EG review and approval for a narrow test-gated deployment
+  target for those assets and inspector code. No commit, push, live edit or
+  service restart was performed. Other machines were untouched.
 
 ---
 
@@ -296,6 +412,10 @@
 ---
 
 # Git checkpoint for R46 - 2026-11-26
+
+- Added `terminal-saver.sh` as a standalone Linux terminal screensaver.
+  Bash syntax and timed output were verified, including clean exit on TERM.
+  Run `./terminal-saver.sh` from the repository root.
 
 - BATI prepared the three repositories on main for the next R46 session.
   This checkpoint includes the failure-triage service path fix and runner docs.
@@ -1037,3 +1157,257 @@ closure are repaired. Settled failed writes run configured checks; `letta_code`
 has focused supervisor validation. Service example prepared, not activated.
 No service restart, credential change, remote deployment, commit, or push.
 See runbook for exact verification and remaining gateway/dispatch/activation work.
+
+## Live Post Office test preflight - 2026-11-29 UTC
+
+EG requested one BATI-origin todo with correlation
+`nov28-debugger-1915-bati-dad`. No todo was sent. From dadscomputer, both
+BATI and SQMC rejected the local account's available SSH key in batch mode.
+The established relay is BATI to SQMC to DAD, with SQMC collecting DAD's
+reply back to BATI. DAD is not an authenticated launch point for BATI.
+Start the one nonblocking handoff from an authenticated BATI session.
+No new envelope, run, or dashboard lifecycle exists for this correlation.
+
+## Dad Home Notes verification - 2026-11-30 UTC
+
+Created EG's Test Sermon note on dadscomputer with Dad Home Notes ADW save
+run `8419b57e`. A separate ADW read run `ae454269` fetched note
+`20261130-173744-2938` by ID and matched the exact title, text and revision.
+Content hashes for all five existing notes matched before and after.
+
+## Dad Home test email preflight - 2026-11-30 UTC
+
+- Read the existing Test Sermon note by ID from the Dad Home store. No note edits.
+- No email was submitted or queued. Dad has no authenticated local mail connector, the Yolanda sidecar was unreachable, and the Dad Bridge roster exposes no mail agent. The supervisor mail model has no CC field. EG or Uncle Bob can provide an authorized sending route that supports CC.
+
+## Dad ChatGPT Notes integration - 2026-11-30 UTC
+
+- The original refused tool call was unavailable in the local logs. Reproduced
+  `not_allowed: this client may not use browser_open_dashboard_notes` and
+  `not_allowed: this client may not use notes_inspect` under the Dad-scoped
+  connector. BrowserTools and AgentTaskTools check authenticated ClientScopes
+  before queueing. A direct owner notes submission also returned
+  `not_allowed: authenticated identity is not authorized for this workspace`.
+- Recovered the successful create request, Bridge task
+  `t_6fd58da7305eab092170f8b6`. The gateway recorded the claim by
+  `wsl-dadscomputer-machine`. Bridge ADW `634dacac` sent the Post Office
+  envelope ending in `f1c4d171` to `dad-codex`.
+  The machine worker dispatched through Post Office. The supervisor monitors
+  that worker and is outside this task's dispatch path. Save `8419b57e` and
+  read-back `ae454269` confirmed note `20261130-173744-2938`.
+- A fresh authenticated read (`t_692a1719d715cc2554a5ca1f`, Bridge ADW
+  `a9869f28`) verified the title and text. Read/list ADWs `17ce3578` and
+  `488aa3f7`; the served dashboard Notes API lists exactly one copy. No
+  duplicate or live edits. The dashboard was verified at the API and served
+  code level; no browser visual check was made.
+- Added revision-checked append in Dad Home's existing Notes Command. Changed
+  `adws/dad_home/{note_requests.py,operations.py,DESIGN.md,tests/test_note_lifecycle.py}`.
+  31 Dad Home tests passed. Authenticated isolated-store lifecycle Bridge task
+  `t_3a3a72c769e2bf06a504a18c` passed create/list/read/append/edit/final read
+  ADWs `47ddf51b`, `f8256dbb`, `7c8ddbfc`, `aa4f843f`, `9a424120`,
+  `a7f18787`. Isolation ADW `4ececbab`: two Dad 200s, five private 401s,
+  17 private transport errors (including BATI dashboard proxy).
+- Remaining gateway/worker integration: read and isolated lifecycle returned
+  correct results but were labeled failed, `COMPLETED WITHOUT CHANGES`,
+  because dad-codex exposes only `implement`. A direct inspect request
+  returned `not_allowed: Codex on Dad's computer does not accept inspect`.
+  For clean read status the authorized gateway maintainer and worker operator
+  should pair a Dad-only read-only `inspect` route with an adapter accepting
+  only local Dad Home list/read requests. Keep the existing Dad worker pin
+  and SQMC/BATI scopes. No live gateway change or maintainer contact from this
+  session; the connected roster offers Dad's agents only.
+
+## Dad Email implementation - 2026-11-30 UTC
+
+- Added the deterministic `dad-email` candidate in `adws/dad_email/` and
+  `adws/adw_dad_email.py`, with the existing Post Office and Dad machine
+  lane and a staged private gateway route. Reuses Dad Home Notes and SSSF.
+  Runbook and exact gateway maintainer handoff are in `adws/dad_email/README.md`.
+- TLS hostname and certificate verification passed on HostGator ports
+  465 and 993. The Post Office allowed only `dad-chatgpt-bridge`. Its isolated
+  envelope `20261130T183746Z_06ade2ca_from_dad-chatgpt-bridge` reached ADW
+  `f741af3a` and gave the expected missing-helper error. The direct preflight
+  ADW `ee6e4725` also failed as expected and was visible on the live Dad
+  Object Debugger API. Simulated preview, send and replay ADWs were
+  `a1378fa3`, `b9d890b5`, and `ff412f23`, with one simulated submission.
+  Passed 76 Python tests and 12 subtests, 24 Post Office tests, and 215 gateway
+  tests. No credentials were configured and no real send ran.
+- Next: EG installs the reviewed helper, enters the mailbox password locally
+  and runs the SMTP/IMAP check. The authorized gateway maintainer registers
+  the agent alongside Dad Notes using its exact client identity and machine
+  pin. Then verify the live positive and negative scope and Dad's voice send
+  with EG's prior approval of the exact test email.
+
+## Dad Email local setup and connectivity ADW
+
+- Prepared `adws/dad_email/install_local.sh` for EG’s local sudo session.
+  It enables the exact worker `run` and `check` commands and disables sudo
+  I/O logging for the interactive credential command on classic sudo. Dad's
+  sudo-rs does not offer I/O logging.
+- The execution session could not install: `sudo: interactive authentication
+  is required`. EG was given the exact install and credential command to run
+  in their own terminal. No password was collected or read here.
+- Added `adws/adw_dad_email.py --check-connectivity` and tested that it only
+  logs in and opens INBOX read-only. All 15 Dad Email tests passed. Preflight
+  ADW `7eb5acbd` failed at the missing helper. After EG configures the password,
+  run the same ADW and record the actual SMTP and IMAP login result. No send.
+
+## Dad Email live connectivity recheck - 2026-11-30 UTC
+
+- Verified on `dadscomputer` that the root-owned mailbox helper is installed
+  and the worker can run its allowed check. ADW `64afe97b` authenticated to
+  SMTP and IMAP with the provisioned credential and opened INBOX read-only.
+  Independent TLS 1.3 probes verified the certificate and hostname on 465
+  and 993. No email content or credentials were read out and no mail was sent.
+- The Dad Email machine lane is staged locally. The authenticated
+  Bridge roster still lists only Dad Codex, Computer and Notes. The staged
+  private gateway registration remains with the authorized gateway maintainer.
+  Follow `adws/dad_email/README.md`, then verify scope and Dad's voice flow.
+  Live test mail requires EG's separate approval. No implementation edits,
+  installation, restart or deployment were made in this recheck.
+- Passed 15 Dad Email unit tests with synthetic mail and mock transports plus
+  24 Post Office tests. Earlier worker watch logs rejected the Dad Email
+  card. The worker has since restarted. Verify dispatch after registration.
+
+## Dad Email local address book - 2026-11-30 UTC
+
+- Extended the staged Dad Email ADW and request validator with local contact
+  lookup and named draft previews. The address book is
+  `~/.config/dad-email/contacts.json` (0600, parent 0700) on dadscomputer.
+  No pre-existing Dad Email address book was found. The two approved family
+  entries each have one address. The “my wife” alias was omitted because no
+  local configuration confirmed it. Other contact stores were untouched.
+- Local inspect ADWs passed for son `9465ec30`, my son `e865b171`, EG
+  `9a22f1b2`, Rosemary `c4655331` and Mom `503ac560`. “My wife”
+  `7541a505` and a synthetic old address `ddf8f92b` were refused. The file
+  check showed exactly the two approved primary addresses. Dad Email's 16
+  tests include ambiguous names and mocked draft readback for both contacts.
+  The 24 Post Office tests also passed.
+- The installed helper authenticated to SMTP and IMAP and opened the inbox
+  read-only in `a21ee780`. No mail was sent or queued and no credential
+  material was exposed.
+- The current Bridge roster still omits Dad Email. The gateway maintainer
+  can use the staged registration handoff and updated voice instructions
+  in `adws/dad_email/README.md`. Keep the contact file on Dad's machine.
+  No commit, push, deployment or service restart.
+
+## Dad Home bulletin board - 2026-12-01 UTC
+
+- Created Project Bulletin Board with the requested text using the existing
+  Dad Home note save action on dadscomputer. Note ID 20261201-000642-9ef2,
+  save ADW e9b44e81. Read ADW fe16b00e matched the ID, title and full text.
+  No settings changed and no restart was performed.
+
+## Dad operational email alert inspection - 2026-12-01 UTC
+
+- Dad's two-minute cron watch and machine Bridge worker are active. Dry run
+  ADW 5eddf8da passed all six local checks. No email, recipient change,
+  code edit or restart. The runtime venv lacks pytest.
+- DAD has no supervisor Gmail connector or mail peers, and SQMC's collector
+  does not accept mail from DAD. The shared supervisor recipient setting
+  cannot restrict delivery to sanitized Dad faults. SQMC's request
+  escalation emails include request titles and next-action text. Strict
+  SSH to SQMC port 2222 failed host-key verification, so its live settings
+  were not verified.
+- SQMC's catalog has a 10-minute Dad heartbeat probe, but DAD is marked
+  optional and an unreachable Dad host passes. Proposed next step for EG:
+  authorize a dedicated operational notifier on always-on SQMC or an
+  independent monitor, with a separate sender, allowlisted Dad heartbeat
+  and Bridge worker fault fields, persistent per-fault deduplication and
+  a delivery cap. Define expected uptime before alerting on missed
+  heartbeats. Keep Dad's personal email approval flow separate.
+
+## Dad Home bulletin board rename - 2026-12-01 UTC
+
+- Renamed note 20261201-000642-9ef2 to Project Bulletin Board_EG
+  using the existing note ADW. Read faabebae supplied the revision for
+  save 1dc0120f. Reopen 3c883a15 verified the same ID, exact title and
+  unchanged full text. No other notes were written.
+
+## Dad Home Test Sermon trash - 2026-12-01 UTC
+
+- Read ADW 4727b67f verified the exact title, ID 20261130-173744-2938,
+  and revision. Trash ADW 0ec33690 moved only that note with the verified
+  revision. The trash copy matched the original and can be restored.
+- List ADWs cc4eca78 and 3023ce82 verified all other notes were unchanged.
+  Three remain active: Project Bulletin Board_EG, Notes 11/28/2026, 10:54:07 AM,
+  and Notes 11/28/2026, 10:51:35 AM.
+
+## Dad Home empty note trash - 2026-12-01 UTC
+
+- Read ADW 453a1a4a verified note 20261128-155407-5e8e, titled
+  Notes 11/28/2026, 10:54:07 AM, had zero characters. Trash ADW 2d22dd20
+  used that revision. The trash copy matched the original.
+- List ADWs b143e619 and 6d7f8e60 verified the two remaining notes were
+  unchanged: Project Bulletin Board_EG and Notes 11/28/2026, 10:51:35 AM.
+
+## Dad Home Current Note - 2026-12-01 UTC
+
+- Added the dashboard link and read-only HTML page at
+  https://dadscomputer.tailb8fc54.ts.net/current-note. It rereads
+  Project Bulletin Board_EG (20261201-000642-9ef2) on each request and
+  reloads every 30 seconds. See `adws/dad_home/DESIGN.md` for selection.
+- Restarted only the existing dad-home user service. Live HTTPS served
+  the exact saved title and text, and the served dashboard code produced
+  the link in a DOM stub. The listener is loopback and Serve is tailnet-only.
+- Passed 31 Dad Home tests and isolated HTTP checks for fresh saves,
+  escaping, line breaks, unavailable notes, and read-only access. The
+  real note was read only. No further activation is required.
+
+## Dad Home Current Note live updates - 2026-12-01 UTC
+
+- Activated version 1 of the component SSE stream at `/dad/api/components`
+  by restarting the existing `dad-home.service` user unit. The dashboard
+  link and direct `/current-note` page remain. Private HTTPS returned an
+  immediate snapshot with the selected component only. Serve remains
+  tailnet-only and Dad Home listens on loopback.
+- Inspected the local letta-code debugger checkout's polling event source,
+  supervisor snapshot source and DOM live-activity updater from the shared
+  SQMC/BATI handoff (commits `4adef97f`, `a1dfe4b7`). SQMC port 2222 lacked
+  a verified SSH key. BATI refused port 2222 and lacked a verified host key
+  on port 22. Neither host's verification settings were changed.
+- Inotify wakes the stream after atomic saves from the existing ADW and
+  web subprocess. EventSource reconnects and receives a fresh snapshot.
+  Chromium on isolated data verified escaped text, unchanged scroll and DOM
+  node identity, one navigation, disconnect and recovery of an offline save,
+  rejected unrecognized Host and cross-site stream requests. Local
+  request-to-visible upper bounds were 465 ms for ADW and 466 ms for web.
+  All 32 Dad Home tests passed. The live note was read only. No machine
+  restart, commit or push.
+
+## Dad Home Current Note GOF review - 2026-12-01 UTC
+
+- Bridge confirmed updater task t_bbc1cf743cb354620d3fa7b7 succeeded
+  before edits. Reviewed the complete inline copy of
+  `gof_design_constitution.md` in local
+  `/home/adamsl/letta-code-debugger-fix/dashboard/trainer/mazda_trainer_instructions.md`
+  (lines 814–853, block attributed to commit
+  `595c23a3ad14c890cc0d6545bff05b54e8914f36`). The block names
+  `/home/adamsl/tactical_debug_toolbox/gof_design_constitution.md`
+  as its canonical source. That path is absent here, so upstream freshness
+  was not independently checked.
+- The stream mixed revision handling with Dad Home Kit and Linux watcher
+  details. Separated the note projection, inotify wait and revision stream.
+  The stream now takes two callable contracts. The web app wires them,
+  and the existing Current Note reader only needs a note-read callable.
+  A substitute source test verifies extension and revision filtering with
+  two components and a fake change signal.
+- All 33 Dad Home tests and `git diff --check` passed. Restarted only
+  `dad-home.service` and verified the private HTTPS page and version 1 SSE
+  snapshot after startup. The live note was read only. No further activation
+  is pending.
+
+## Dad Home shared Current Note updater - 2026-12-01 UTC
+
+- Current Note now uses the snapshot monitor fetch runner and PollScheduler.
+  The guarded version 1 SSE stream signals immediate rereads, and a five-second
+  scheduled check handles missed signals and retries. Removed the browser
+  renderer registry, event payload dispatch and revision map. Dad Home serves
+  the shared modules directly through an exact route allowlist. A local
+  abstract-method export fills the snapshot's missing dependency.
+- Passed 36 Dad Home tests, snapshot manifest verification and
+  `git diff --check`. Isolated Chromium verified ADW and web saves, escaped
+  text, stable nodes and scroll, and recovery after disconnect. Restarted only
+  `dad-home.service`. Private HTTPS Chromium showed Live and rendered the
+  same selected note as the JSON and version 1 SSE snapshot. No live note
+  edits, commit, push or gateway change. No activation steps remain.

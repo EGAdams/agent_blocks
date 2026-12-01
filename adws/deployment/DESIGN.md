@@ -90,3 +90,51 @@ cd lancedb_memory && .venv/bin/python -m receptionist_team.tests.test_bridge_dep
 
 The ADW's tests use real git, real files and the real release store, with fake services, health, checks and
 clock -- so deploy, auto-rollback, rollback-and-undo and the git fast-forward/reset paths run for real.
+
+## Dad's Object Debugger
+
+`dad_object_debugger` runs only on `dadscomputer`. The source is the existing
+`~/letta-code-debugger-fix/dashboard/js/adw-run-sequence/` build. The live
+target is `~/the-factory/public/vendor/adw-run-sequence/`. The release contains
+only `adw-run-sequence.js` and `adw-run-sequence.css` and names only the user
+unit `object-inspector.service`. The inspector already runs from
+`~/agent_blocks/lancedb_memory`. The gate verifies its running code hash against
+the tested source. The release changes no Python source or trace data.
+
+An authorized local operator runs the Deployment ADW from `~/agent_blocks`
+with Node.js on `PATH` and the reviewed dashboard checkout's dependencies
+installed. Dad's Bridge worker has no `~/.config/startrek_deploy/enabled` flag,
+so use the local ADW. No Bridge registration is required.
+
+```bash
+cd /home/adamsl/agent_blocks
+lancedb_memory/.venv/bin/python -B adws/adw_deploy.py deploy.status --project dad_object_debugger
+lancedb_memory/.venv/bin/python -B adws/adw_deploy.py deploy.deploy --project dad_object_debugger --reason 'EG approved rq_c5102b2bd9f622b8c7fe8bb5'
+```
+
+The gate runs both inspector suites, UI tests, typecheck and both UI builds. It
+compares the rebuilt embed bytes with the staged pair. The ADW saves the actual
+installed pair before replacing either file. If the pair is already installed,
+the ADW verifies and records it without a restart. A changed pair triggers a
+restart of the inspector only. Health checks require an active unit, a healthy
+API and HTTP responses matching the installed JS/CSS bytes. If install, restart
+or health fails, the ADW restores the backup and checks it. The run result names
+the backup, including when recovery itself fails.
+
+For a verified release, get the printed `backup` ID, or look it up with
+`deploy.history --project dad_object_debugger`. Restore that pair explicitly:
+
+```bash
+lancedb_memory/.venv/bin/python -B adws/adw_deploy.py deploy.rollback --project dad_object_debugger --release-id BACKUP_ID --reason 'Restore the previous embed'
+```
+
+The rollback saves the replaced pair as `undo_with`. A first catalog run against
+an already updated site backs up the updated pair. It cannot recreate an older
+bundle. Use this catalog path for releases so its lock, checks and release history
+apply.
+
+In Dad's browser, open historical run `14f2dd42` and click the red failed return.
+Its real step error should appear in the lower box. Open `73665f9a` and click its
+red run marker for the published task failure. Keep that historical run selected
+through the next feed refresh or new activity. Run `25f3e863` should say that no
+run failure reason was recorded.

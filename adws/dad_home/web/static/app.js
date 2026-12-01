@@ -491,7 +491,8 @@ function route() {
   close();
   say("");
   document.getElementById("tabs").replaceChildren(...TABS.map(([tab, name]) =>
-    el("a", { href: `#${tab}`, textContent: name, ariaCurrent: tab === id ? "page" : "false" })));
+    el("a", { href: `#${tab}`, textContent: name, ariaCurrent: tab === id ? "page" : "false" })),
+    el("a", { href: "/current-note", textContent: "Current Note" }));
   const host = el("div");
   document.getElementById("page").replaceChildren(host);
   document.title = `${label} · Dad's Computer`;

@@ -79,6 +79,10 @@ class SaveNote:
                 note = self._notes.trash(note_id, request.expected_revision)
             elif action == "restore":
                 note = self._notes.restore(note_id)
+            elif action == "append":
+                old = self._notes.read(note_id)
+                appended = Note.model_validate({**old.model_dump(), "text": old.text + request.text})
+                note = self._notes.save(appended, request.expected_revision)
             elif note_id:
                 old = self._notes.read(note_id)
                 changes = {key: getattr(request, key) for key in ("title", "text") if key in request.model_fields_set}

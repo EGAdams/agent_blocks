@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..models import DeployRequest, OperationResult, Project
-from .common import Deps, Refused, diff, health, result, root_of
+from .common import Deps, Refused, diff, health, result, root_of, staged_files
 
 
 class Projects:
@@ -47,6 +47,11 @@ class Status:
             data["pending"] = pending[:60]
             data["pending_count"] = len(pending)
             waiting = f"{len(pending)} changed file(s) not yet deployed" if pending else "nothing waiting to deploy"
+        elif project.source == "staged":
+            pending = diff(staged_files(project, root),
+                           staged_files(project, Path(project.staging_root or "").expanduser()))
+            data.update(pending=pending, pending_count=len(pending))
+            waiting = f"{len(pending)} staged file(s) differ from live"
         elif project.source == "git_pull":
             remote = deps.tree.fetch(root, project.remote, project.branch)
             behind = [] if remote == data["head"] else deps.tree.changed(root, data["head"] or remote, remote)
