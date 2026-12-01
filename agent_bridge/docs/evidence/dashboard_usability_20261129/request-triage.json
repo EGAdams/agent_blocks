@@ -1,0 +1,362 @@
+[
+  {
+    "request_id": "rq_222587eaca27582dcd1ecf69",
+    "title": "Verify Dad's new ChatGPT OAuth connection",
+    "phase": "idle",
+    "blocked_on": null,
+    "progress_note": null,
+    "deliverables": [],
+    "child_task_states": {
+      "succeeded": 2
+    }
+  },
+  {
+    "request_id": "rq_523301b616ef0c91476b29df",
+    "title": "Verify autonomous Post Office polling and heartbeat visibility",
+    "phase": "blocked",
+    "blocked_on": "Read-only audit of existing poller intervals, execution independence and trace coverage with exact gaps: task t_55503895f7a536000cafe0dc failed: claude stopped with success: You've hit your weekly limit · resets Nov 30, 3am (America/New_York)",
+    "progress_note": null,
+    "deliverables": [
+      {
+        "label": "Read-only audit of existing poller intervals, execution independence and trace coverage with exact gaps",
+        "status": "failed"
+      }
+    ],
+    "child_task_states": {
+      "failed": 1
+    }
+  },
+  {
+    "request_id": "rq_7b79cbdd78774988d4b91326",
+    "title": "Live Dad–BATI supervised Post Office test (Nov 28 7 PM)",
+    "phase": "blocked",
+    "blocked_on": "Live correlated mail test with Dad supervisor execution and evidence or precise blocker: task t_3aabcee52bc58e7fa706e593 failed: BLOCKED: EG or the Post Office administrator must provide an authenticated Dad–BATI mail route\n\nDad’s live test stopped at the transport check. BATI answ...",
+    "progress_note": "Operator reports Dad–BATI route commit 3fde127 via SQMC; live PASS 2026-11-29 00:09–00:10Z. BATI todo 20261129T000920Z_e7057bfe_from_supervisor-bati; Dad supervisor Codex ADW 0c77e1dd returned 'RELAY-OK-nov28-bati-dad-1 dadscomputer'; reply 20261129T000928Z_e427ba69_from_supervisor-dad reached BATI mailbox. Transport blocker cleared; browser debugger visibility not checked. Do not resend.",
+    "deliverables": [
+      {
+        "label": "Live correlated mail test with Dad supervisor execution and evidence or precise blocker",
+        "status": "failed"
+      }
+    ],
+    "child_task_states": {
+      "failed": 1
+    }
+  },
+  {
+    "request_id": "rq_f8b5d727be8d46ee9510b1f4",
+    "title": "Dad's Worker Q: readable status colors and queue visibility",
+    "phase": "blocked",
+    "blocked_on": "Worker Q status styling and regression test evidence: task t_598b3314d1c9c45793720445 failed: BLOCKED: EG can clear the blocker by confirming the debugger fix is finished\n\nWorker Q still uses plain status text. I inspected its renderer, queue source, ...",
+    "progress_note": null,
+    "deliverables": [
+      {
+        "label": "Worker Q status styling and regression test evidence",
+        "status": "failed"
+      }
+    ],
+    "child_task_states": {
+      "failed": 1
+    }
+  },
+  {
+    "request_id": "rq_c5102b2bd9f622b8c7fe8bb5",
+    "title": "Dad's Object Debugger: red failed sequence segment and clickable failure detail",
+    "phase": "blocked",
+    "blocked_on": "Authorized local operator must record already-live release via dad_object_debugger Deployment ADW (Dad Bridge deploy agent disabled), and verify actual browser historical selection survives feed refresh.",
+    "progress_note": "Task t_ff3e649c82bb06473fe918d8 succeeded: repair already live; source hash/served assets match tested code, 25 inspector + 71 UI + 20 deploy tests pass, 4 live health checks pass; DOM check of 3 historical red failures verified detail. Dad deploy target implemented; no restart or live changes. Native browser refresh/selection and authorized release record still pending; Dad Bridge deploy agent disabled.",
+    "deliverables": [
+      {
+        "label": "Dad's debugger failure rendering fix and test evidence",
+        "status": "failed"
+      }
+    ],
+    "child_task_states": {
+      "failed": 1
+    }
+  },
+  {
+    "request_id": "rq_4f92f1e8c6e08fd3221e28c4",
+    "title": "Repair DAD–SQMC Post Office peer routing and prove round-trip delivery",
+    "phase": "blocked",
+    "blocked_on": "SQMC supervisor usage-limit deferral until 2026-11-29 03:05 EST (08:05 UTC); then verify actual Dad agent execution and correlated return for the existing todo.",
+    "progress_note": "Queued independent local Codex authentication and supervisor/mailbox diagnostic on dadscomputer: t_2e1217aa671e821d55712b46. Explicitly no writes, credentials, login changes, restart, or duplicate Post Office message. Existing SQMC test remains deferred; local execution and login/quota evidence pending.",
+    "deliverables": [],
+    "child_task_states": {
+      "failed": 2,
+      "succeeded": 2
+    }
+  },
+  {
+    "request_id": "rq_c59a849c59e89020990b67e1",
+    "title": "Expose supervisor lifecycle and stalled-task logs in ADW Object Debugger",
+    "phase": "blocked",
+    "blocked_on": "A person must submit/run the deploy task for d2 and perform the live Object Debugger verification in the running dashboard, since I cannot deploy, restart, or see what is live.",
+    "progress_note": "Supervisor: d1 (Object Debugger supervisor/ADW trace visibility) is already implemented in letta-code at commit a1dfe4b7; I re-ran its own tests (bun test on supervisor.test.ts and source-and-controller.test.ts) and saw 27 pass, 0 fail, with no stubs or TODOs in the supervisor source. d2 (test-gated rollout and live verification) remains missing and requires deployment and checking a running dashboard, which I'm not permitted or able to do from this box.",
+    "deliverables": [
+      {
+        "label": "Implement and test supervisor log visibility in existing Object Debugger",
+        "status": "met"
+      },
+      {
+        "label": "Test-gated dashboard rollout and live Object Debugger verification",
+        "status": "missing"
+      }
+    ],
+    "child_task_states": {
+      "succeeded": 1
+    }
+  },
+  {
+    "request_id": "rq_9687210f337e8999aa7de22d",
+    "title": "Dad Linux server enrollment and hands-free acceptance — supervised",
+    "phase": "blocked",
+    "blocked_on": "Correct cross-request evidence association; verify canonical AGENTS.md, dependencies and AppArmor with targeted readiness evidence. Existing SQMC inspection proves SSH only plus partial repository readiness.",
+    "progress_note": "d3 incorrectly marked met: evidence t_8afa109d3a1639d54848a4e4 is only the read of d1's SQMC todo. No reboot recovery proven. Keep enrollment open. d2: AGENTS.md present/equal to HEAD; AppArmor enabled/active, profile list requires root; lancedb, pyarrow and claude_agent_sdk missing from lancedb_memory/.venv. Dependencies not complete.",
+    "deliverables": [
+      {
+        "label": "SQMC supervisor acknowledges ownership and starts existing Dad SSH/enrollment workflow with progress clock and alert pol",
+        "status": "met"
+      },
+      {
+        "label": "Verified Dad SSH access, canonical AGENTS.md and repository/dependency/AppArmor readiness",
+        "status": "missing"
+      },
+      {
+        "label": "Dad Bridge worker, supervisor and Post Office enrollment verified with live hands-free ADW and reboot recovery evidence",
+        "status": "met"
+      }
+    ],
+    "child_task_states": {
+      "failed": 2,
+      "succeeded": 21
+    }
+  },
+  {
+    "request_id": "rq_b0bf4a3307995bb6ac4e1b92",
+    "title": "Sheila fully operational on BATI: 20-test live acceptance (2026-11-26)",
+    "phase": "blocked",
+    "blocked_on": "Dashboard readiness card for Sheila: SQMC ~/letta-code/dashboard has another session's uncommitted changes; RSI pilot needs a Sheila TargetProfile + judge; rq_2efbd0b987493fa1bf234914 and rq_e7f95a093cc0deb6a74d886d can only be closed by the OAuth ChatGPT client (close text in SHEILA.md).",
+    "progress_note": "Live acceptance done 17:20Z: 19/20 PASS, 1 PARTIAL (T19 dashboard readiness card), 0 FAIL, on BATI 9ee9ff6/27e07de. Supervisor detect/repair/mail proved (incident 20261126T171606Z-bati-ce0ddc fixed rung 1). Sonnet t_f78a7015 + Opus t_14b5e321 succeeded. Report: agent_bridge/docs/SHEILA.md; record SHEILA_ACCEPTANCE.json (her status op shows it). Open: T19 card, RSI pilot, closing rq_2efbd/rq_e7f95.",
+    "deliverables": [],
+    "child_task_states": {
+      "succeeded": 12,
+      "failed": 3
+    }
+  },
+  {
+    "request_id": "rq_2e74c6bf91af92ad404b4e9e",
+    "title": "Scala autonomous folder creation and pending scan filing",
+    "phase": "blocked",
+    "blocked_on": "Review and deploy commit e0b4d3b on branch supervisor/rq_2e74c6bf91af92ad404b4e9e in SQMC:/home/adamsl/supervisor_work/rq_2e74c6bf91af92ad404b4e9e/agent_blocks. A person must review and deploy this change through the normal path, then (since I have no network/ssh/live access from this box) run Scala's existing pending-copy retry on SQMC to refile the stuck freezer and window scans without rescanning, and confirm on the live system that pre-change pending copies for those scans still exist.",
+    "progress_note": "Supervisor: This request wants Scala to create nested cabinet folders on the fly (no per-folder approval), plus a repair/test/deploy and recovery of pending freezer/window scans; no prior commits for it existed on this branch. I implemented and offline-tested the folder-creation change (client-side resolve_folder and the remote write-helper in agent_blocks now create any plain snake_case nested folder under a target's root instead of requiring it be pre-listed, with docs/config comments updated); `scala.tests.test_storage` (16/16) and `agent_bridge_worker.tests.test_scala_storage_agent` (6/6) pa",
+    "deliverables": [],
+    "child_task_states": {
+      "succeeded": 1
+    }
+  },
+  {
+    "request_id": "rq_2efbd0b987493fa1bf234914",
+    "title": "Finish Sheila Pi agent on BATI and verify live ADW",
+    "phase": "blocked",
+    "blocked_on": "BATI supervisor must account for existing 20261125T201929Z_8d8d4aed_from_chatgpt-bridge todo and provide actual Sheila Pi smoke ADW execution ID/result; supervisor reports asleep, zero queued todos. Do not duplicate acceptance run.",
+    "progress_note": "15:22 EST BATI status inspection ADW 9e857495 succeeded: all 5 checks pass, supervisor_awake=false, queued_todos=0, held_mail=2 after 15:19 recovery todo receipt. No Sheila execution ID or acceptance result. R46 repair todo separately queued, not verified.",
+    "deliverables": [],
+    "child_task_states": {
+      "succeeded": 17,
+      "failed": 7
+    }
+  },
+  {
+    "request_id": "rq_2830fa7978db0cc0fe92cb83",
+    "title": "Network-aware worker outage classification and recovery",
+    "phase": "blocked",
+    "blocked_on": "Review and deploy commit cf9524c on branch supervisor/rq_2830fa7978db0cc0fe92cb83 in SQMC:/home/adamsl/supervisor_work/rq_2830fa7978db0cc0fe92cb83/agent_blocks. EG must supply each machine's real router (gateway) IP to wire actual `network` checks into machines.json, and decide the alert-suppression/resume/escalation policy (durations, thresholds) before that part is implemented.",
+    "progress_note": "Supervisor: This request had no prior committed work in either clone; I added the 'inspect-first' network-health detection layer it calls for — a NetworkProbe (local gateway → external DNS → Bridge, worst layer first) in agent_blocks' machine_supervisor, with a passing test. I did not implement alert suppression, task preservation/resume, or escalation changes, since those are policy decisions beyond a safe first step and the actual router IPs for BATI/SQMC/R46 are unknown to me.",
+    "deliverables": [],
+    "child_task_states": {
+      "succeeded": 3,
+      "failed": 2
+    }
+  },
+  {
+    "request_id": "rq_e7f95a093cc0deb6a74d886d",
+    "title": "Create and smoke-test Sheila, lightweight Pi agent on BATI",
+    "phase": "blocked",
+    "blocked_on": "Finish and validate isolated Pi/Sheila integration, then use an authorized BATI deployment path. No installation or live send tests yet.",
+    "progress_note": "Sheila Pi build t_1504a6ef8a09a0c6fd335e90 failed error_max_turns with partial code in 6 files in isolated agent_blocks_dev (executor, registry/factory, docs, tests); 16 shared checks ran, 2 failed, not verified Pi-related. No Sheila live install or smoke test. Continuing with bounded coding repair; live BATI installation remains separately permission-gated.",
+    "deliverables": [],
+    "child_task_states": {
+      "succeeded": 11,
+      "failed": 4
+    }
+  },
+  {
+    "request_id": "rq_576200553e81ec8b3cbcc038",
+    "title": "Add supervisor as second self-improvement pilot after Sydney",
+    "phase": "blocked",
+    "blocked_on": "Await controlled baseline evidence and independent evaluation plan; no new candidate generation or live activation before approval.",
+    "progress_note": "Nov 25: Codex Writer queued baseline-only isolated Sheila lost-todo regression fixture t_ee0d5d09833b04cfeb611774 (gateway auto-adopted under older Sheila request). Prior Sonnet repair failed session limit, no files changed. Preserve Sydney three-cycle safety stop. Independent evaluation, no generation/live activation until baseline and approval.",
+    "deliverables": [],
+    "child_task_states": {
+      "succeeded": 184,
+      "failed": 7
+    }
+  },
+  {
+    "request_id": "rq_676da2d26121053b04fa1a1f",
+    "title": "Error dialog: Execute agent using Claude Sonnet or optional Opus",
+    "phase": "blocked",
+    "blocked_on": "Implement safe active agent runner / Bridge queue integration and pass tests, then test-gated deploy and verify live Execute Agent action.",
+    "progress_note": "Nov 22: confirmed previous Sonnet result left default runner dispatch_unsupported. New Sonnet real runner implementation task t_1e2497da2239943df2125b92 queued; dashboard deploy inspection t_86618816c29d60eac52ac0fb and BATI status t_32fd2e0623854f810722f5bd queued. Must gate deployment on tests and verify real BATI click.",
+    "deliverables": [],
+    "child_task_states": {
+      "succeeded": 3,
+      "failed": 1
+    }
+  },
+  {
+    "request_id": "rq_3a8ba52b02374f5b1280bec2",
+    "title": "Unify hands-free desktop/file operations on BATI, R46, and SQMC",
+    "phase": "blocked",
+    "blocked_on": "Finish machine-local Chrome/file adapters and permissions on BATI, R46, SQMC, then design targeted Sydney training suite and obtain explicit authorization for any new pilot generation; deploy only after regression/security tests and real-screen verification.",
+    "progress_note": "Add Sydney to multi-machine acceptance: train/test hands-free Chrome and allowlisted file operations on BATI, R46, and SQMC through machine-local ADWs. Sydney pilot had 3 rejected generations Nov 16 (regression/held-out/no useful gain); stop at 3-generation gate, diagnose and design new targeted sandbox suite; do not deploy or widen permissions until adapters and tests pass.",
+    "deliverables": [],
+    "child_task_states": {
+      "succeeded": 96,
+      "failed": 4
+    }
+  },
+  {
+    "request_id": "rq_0a30b586fba2150a45337d94",
+    "title": "Automatic failure diagnostic emails for Star Trek Bridge agents",
+    "phase": "blocked",
+    "blocked_on": "Restore SQMC workers; run focused existing alerting tests in actual venv, verify sender credentials/SMTP on authorized host, wire stalled request/worker notifications, test dedup and send supervised alert; test-gated deploy.",
+    "progress_note": "Nov 24 audit: confirmed machine-supervisor Gmail mails exist (BATI alert 04:10 EST), but not verified end-to-end coverage of Sheila request-level stall; emailed one incident to EG@americansjewelry.com (Gmail 1a20e0755bd7c4ec) at 09:48 EST; enabled separate hourly exception-only backup automation with duplicate suppression. Automated Bridge mailer SMTP + request watch still require focused tests, auth, live delivery and guarded deploy. Two SQMC workers silent ~12h.",
+    "deliverables": [],
+    "child_task_states": {
+      "failed": 1,
+      "succeeded": 12
+    }
+  },
+  {
+    "request_id": "rq_7f83c61c2b249adfbf5da620",
+    "title": "Nov 21 goal: Verify reading Bati's Plan for Today",
+    "phase": "blocked",
+    "blocked_on": "Scanner capture and Scala BATI approved folder listing are both still queued; explicit Yard Work filing not yet submitted.",
+    "progress_note": "User requested freezer scanner scan t_07791ab004dcf9ef4ced1ecc and filing under Yard Work in BATI personal file cabinet. Folder discovery t_b8c26ecbab097620d3ddf6ed queued. Use exact new scan ID, never last, and verify destination.",
+    "deliverables": [],
+    "child_task_states": {
+      "succeeded": 61,
+      "failed": 22
+    }
+  },
+  {
+    "request_id": "rq_76c424452f22edfe643e3c60",
+    "title": "BATI Nov 20 Plan for Today: carry over Nov 19 to-dos",
+    "phase": "blocked",
+    "blocked_on": "BATI supervisor completion record and actual BATI Chrome DOM/screenshot verification",
+    "progress_note": null,
+    "deliverables": [],
+    "child_task_states": {}
+  },
+  {
+    "request_id": "rq_9d219f53d2032e2ca7ac3a83",
+    "title": "Add 'What We're Working On' live dashboard tab",
+    "phase": "blocked",
+    "blocked_on": "Review and deploy commit 9e83c872 on branch supervisor/rq_9d219f53d2032e2ca7ac3a83 in SQMC:/home/adamsl/supervisor_work/rq_9d219f53d2032e2ca7ac3a83/letta-code. A person must deploy this letta-code branch to SQMC and verify the new 'What We're Working On' tab in Chrome there, since I have no network/browser access to do that or to check what is currently live.",
+    "progress_note": "Supervisor: The 'What We're Working On' tab had no code anywhere in this letta-code clone; I added it as a distinct top-level tab (nav button, view section, and a new working-on.js controller) that reads the gateway's real, existing /api/worker-activity request ledger and renders it with the already-tested renderWorkerRequests, refreshing only on open or a manual Refresh click, with Notes and Project Plans left untouched. I wrote and ran unit tests for the new controller (4/4 pass) plus the directly related existing tests (45/45 pass); a full-repo bun test shows unrelated pre-existing failures (",
+    "deliverables": [],
+    "child_task_states": {
+      "failed": 11,
+      "succeeded": 76
+    }
+  },
+  {
+    "request_id": "rq_10336fe5d287ed742ab19bb2",
+    "title": "Fix Notes deed PDF Print workflow and print two-page review copy",
+    "phase": "blocked",
+    "blocked_on": "Review and deploy commit 62bf110a on branch supervisor/rq_10336fe5d287ed742ab19bb2 in SQMC:/home/adamsl/supervisor_work/rq_10336fe5d287ed742ab19bb2/letta-code. A person with access to the live dashboard and this printer agent must deploy this code, then actually click Print on the November 9 revised two-page deed PDF and check the resulting Windows job status on HPI297BEA, since this sandbox cannot reach the live dashboard, the real attachment store, or the real printer/spooler.",
+    "progress_note": "Supervisor: The Notes-attachment Print button was failing because the dashboard sent the printer ADW a request kind (\"document_file\"+path) that printer_agent's PrintRequest model never accepts (it only allows a catalog document_id, by design, never a raw path); I fixed printer_panel.py to stage the resolved PDF into ~/print_outbox and submit it by the matching document_id, verified against the real OutboxCatalog logic and covered with new unit tests.",
+    "deliverables": [
+      {
+        "label": "Diagnose and correct Notes attachment PDF printing",
+        "status": "met"
+      },
+      {
+        "label": "Print two-page revised deed PDF on HP OfficeJet 8120e",
+        "status": "missing"
+      }
+    ],
+    "child_task_states": {
+      "succeeded": 12,
+      "failed": 3
+    }
+  },
+  {
+    "request_id": "rq_8cc16be063ac15f4483a7014",
+    "title": "Fix supervisor follow-through for stalled printing and missing worker handoffs",
+    "phase": "blocked",
+    "blocked_on": "A person must deploy the already-merged code (agent_blocks tip f153056, letta-code tip 6f119ef6) to the live Bridge/dashboard and verify it against a real stalled print (e.g. rq_fab34f1d6a771ab57bcfb890) before this request can be closed.",
+    "progress_note": "Supervisor: The agent_blocks and letta-code checkouts already contain a complete, tested fix (gateway RequestWatch claim/report/release with 2/3-min escalation and print-outbox detection, plus matching dashboard alert/visibility changes) that implements exactly what this request asks for; I verified it by running both test suites rather than changing code, since nothing was missing.",
+    "deliverables": [],
+    "child_task_states": {
+      "succeeded": 3
+    }
+  },
+  {
+    "request_id": "rq_b3725e7967e0997c14b4f78b",
+    "title": "Diagnose dashboard errors and restore usability",
+    "phase": "blocked",
+    "blocked_on": "A person needs to open the live dashboard, review and acknowledge (or escalate) the 12 outstanding urgent historical failure cards, and check the stalled request rq_b8de73e2636529291425454b for overlap.",
+    "progress_note": "Supervisor: Both repo clones are clean and already match origin/main, matching the request's own progress note that the fix was deployed and tests passed; the relevant JS alert-card test suite (30 tests) still passes, confirming no code regression. The only remaining open item per the record — acknowledging/triaging the 12 urgent historical failure cards — is a live dashboard/Bridge action, not a code fix, and I have no way to check what's actually live or to check the overlap with request rq_b8de73e2636529291425454b.",
+    "deliverables": [],
+    "child_task_states": {
+      "succeeded": 14,
+      "failed": 1
+    }
+  },
+  {
+    "request_id": "rq_b8de73e2636529291425454b",
+    "title": "Fix ADW supervisor coverage for Terminal dashboard deployment",
+    "phase": "blocked",
+    "blocked_on": "A person must decide and authorize the design for a read-only gateway queue inventory (covering pinned lanes too, not just the general queue head) before any code adds it, then review and deploy it to the live gateway.",
+    "progress_note": "Supervisor: The request's last open gap — full supervision coverage of gateway-only queued tasks — traces to GatewayAwareLedgerReader peeking only the unpinned general queue's head, which cannot see tasks pinned to a specific machine's worker; local tests I ran confirm the existing supervisor code works as documented (79/80 Python checks pass, the one failure being this sandbox's incomplete package, not a defect; 7/7 dedicated JS supervisor tests pass). I made no code changes, since closing this gap needs a new authenticated gateway read API that the project's own docs say requires security revi",
+    "deliverables": [],
+    "child_task_states": {
+      "failed": 1,
+      "succeeded": 1
+    }
+  },
+  {
+    "request_id": "rq_fab34f1d6a771ab57bcfb890",
+    "title": "Print revised one-page Affidavit of Identity and Same Person",
+    "phase": "blocked",
+    "blocked_on": "The revised one-page PDF is open in Chrome; printer service cannot send it because it is not in its print outbox. EG can use Ctrl+P and select HP OfficeJet 8120e, or on-machine worker must stage this exact PDF into print outbox.",
+    "progress_note": "Located exact one-page PDF (verified one page), attached it to affidavit note and opened it in Chrome on EG's Windows desktop. Printer outbox contains only unrelated scan; PDF not printable by printer_print_document until staged there. No print job submitted.",
+    "deliverables": [
+      {
+        "label": "One-page affidavit print",
+        "status": "missing"
+      }
+    ],
+    "child_task_states": {}
+  },
+  {
+    "request_id": "rq_e5da148e7687f3855bd2d93f",
+    "title": "Print the Final PR Deed of Distribution and the Final Affidavit of Identity (511 Prince St SE), unsigned, on the HP OfficeJet 8120e",
+    "phase": "blocked",
+    "blocked_on": "Neither document is final. The deed note is marked DRAFT - FOR REVIEW ONLY, with L-4260, the recording-format check and the print proof still open; its revised PDF exists only as a ChatGPT review proof. The affidavit note is marked DRAFT - REVIEW ONLY, and its plat reference (Liber 4 of Plats, Page 31) is unconfirmed. No final PDF of either is in the print outbox (it holds only one scan) or in the Notes attachments.",
+    "progress_note": null,
+    "deliverables": [
+      {
+        "label": "print the final deed of distribution",
+        "status": "missing"
+      },
+      {
+        "label": "print the final affidavit of identity",
+        "status": "missing"
+      }
+    ],
+    "child_task_states": {}
+  }
+]

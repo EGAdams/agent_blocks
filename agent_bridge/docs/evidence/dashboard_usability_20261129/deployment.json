@@ -1,0 +1,23 @@
+{
+ "ok": true,
+ "verified": true,
+ "line": "dashboard: dashboard-server.service restarted; health checks pass",
+ "data": {
+  "restarted": {
+   "dashboard-server.service": "restarted"
+  },
+  "health": [
+   {
+    "check": "dashboard page",
+    "ok": true,
+    "detail": "HTTP 200"
+   },
+   {
+    "check": "dashboard-server.service",
+    "ok": true,
+    "detail": "active"
+   }
+  ],
+  "adw_id": "f90f5aca"
+ }
+}

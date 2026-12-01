@@ -56,24 +56,41 @@ class ReadPage:
 
 
 class SaveNote:
+    """Existing Notes Command: browser and Bridge/Codex use this same traced lifecycle."""
     def __init__(self, notes: INoteStore) -> None:
         self._notes = notes
 
     def steps(self) -> list[Step]:
         def check(context: Context) -> str:
-            args = context["args"]
-            context["note"] = Note.model_validate(args) if args.get("note_id") else None
-            return "the note is well formed"
+            from .note_requests import NoteRequest
+            context["request"] = NoteRequest.model_validate(context["args"])
+            return "the note request is well formed"
 
-        def write(context: Context) -> str:
-            note = context["note"]
-            note = self._notes.save(note) if note else self._notes.create(str(context["args"].get("title", "")))
+        def execute(context: Context) -> str:
+            request = context["request"]
+            action, note_id = request.action, request.note_id
+            if action == "list":
+                context["data"] = {"notes": [n.model_dump() for n in self._notes.list()]}
+                context["line"] = f"listed {len(context['data']['notes'])} notes on this computer"
+                return context["line"]
+            if action == "read":
+                note = self._notes.read(note_id)
+            elif action == "trash":
+                note = self._notes.trash(note_id, request.expected_revision)
+            elif action == "restore":
+                note = self._notes.restore(note_id)
+            elif note_id:
+                old = self._notes.read(note_id)
+                changes = {key: getattr(request, key) for key in ("title", "text") if key in request.model_fields_set}
+                note = self._notes.save(old.model_copy(update=changes), request.expected_revision)
+            else:
+                note = self._notes.create(request.title, request.text)
             context["data"] = {"note": note.model_dump()}
-            context["line"] = f"saved note {note.note_id} ({len(note.text)} characters)"
+            context["line"] = f"notes {action}: {note.note_id} ({len(note.text)} characters)"
             return context["line"]
 
-        return [Step("check_note", "Validate the note before anything is written.", check),
-                Step("write_note", "Write the note atomically and keep the previous copy.", write)]
+        return [Step("check_note", "Validate the note request before touching storage.", check),
+                Step("write_note", "Use this computer's Notes store and verify the saved revision.", execute)]
 
 
 class Transcribe:

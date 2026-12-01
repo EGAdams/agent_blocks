@@ -1,0 +1,11 @@
+[Unit]
+Description=Private owner service boundary (SQMC)
+After=network-pre.target
+Before=network.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/owner-services.nft
+ExecStop=/usr/sbin/nft delete table inet owner_services
+[Install]
+WantedBy=multi-user.target

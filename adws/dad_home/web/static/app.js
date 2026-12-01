@@ -291,7 +291,12 @@ function notesPage(host) {
 
   const store = (note) => {
     saving = saving.then(async () => {
-      const answer = await operation("note", { note_id: note.note_id, title: note.title, text: note.text });
+      const latest = notes.find((n) => n.note_id === note.note_id);
+      const answer = await operation("note", { note_id: note.note_id, title: note.title, text: note.text,
+        expected_revision: latest?.revision || note.revision });
+      note.revision = answer.data.note.revision;
+      const original = notes.find((n) => n.note_id === note.note_id);
+      if (original) original.revision = note.revision;
       forget(note.note_id);
       say(`Saved (ADW ${answer.adw_id})`);
     }).catch((error) => { dirty = true; say(`Not saved, kept in this browser: ${error.message}`, true); });

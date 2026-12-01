@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 PlanState = Literal["in_progress", "current", "completed"]
 NOTE_ID = r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
@@ -49,8 +49,23 @@ class Note(BaseModel):
     updated_at: str = ""
 
 
+    @computed_field
+    @property
+    def revision(self) -> str:
+        import hashlib
+        import json
+        return hashlib.sha256(json.dumps([self.note_id, self.title, self.text, self.updated_at],
+                                         ensure_ascii=False).encode()).hexdigest()
+
+
 class PlanItem(BaseModel):
     item_id: str = Field(pattern=r"^[0-9a-f]{8}$")
     title: str = Field(min_length=1, max_length=300)
     state: PlanState = "current"
     updated_at: str = ""
+
+
+class HttpProbeResult(BaseModel):
+    label: str
+    status: int
+    transport_error: str = ""

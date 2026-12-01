@@ -1,0 +1,263 @@
+ok   health needs no token and says nothing private
+ok   submit without a token is 401 with WWW-Authenticate
+ok   a bad token is 401
+ok   a revoked token is 401
+ok   a worker token cannot submit; a client token cannot claim
+ok   a client cannot see another client's task
+ok   a valid read-only task is queued
+ok   unknown fields are rejected
+ok   missing and malformed fields are rejected
+ok   a non-object body is 400
+ok   an oversized body is 413
+ok   modify_code is refused by policy even though it is a valid shape
+ok   approved_change is refused: the client cannot grant itself write access
+ok   an unknown agent, a wrong operation for the agent, or a wrong workspace is refused
+ok   a refusal is audited without the prompt
+ok   the audit log never holds a prompt or a token
+ok   tokens are stored only as hashes
+ok   the same idempotency key replays the same task
+ok   the same key with a different prompt is a 409 conflict
+ok   idempotency keys are per client
+ok   next returns 204 when the queue is empty, then the oldest task
+ok   lane: next?skip passes over matching tasks, keeps order, and changes nothing
+ok   lane: a malformed skip list is refused, and a client token still cannot use the route
+ok   a claim hands the worker the prompt and a lease; a second claim loses
+ok   a malformed worker_id is rejected
+ok   heartbeat extends the lease; a wrong lease token is 409
+ok   an expired lease goes back to the queue, then fails when attempts run out
+ok   a retryable failure is requeued once, then fails
+ok   a non-retryable failure fails at once
+ok   complete stores the result and the client reads it
+ok   a finished task cannot be completed, failed or claimed again
+ok   cancelling a queued task cancels it and it is never claimable
+ok   cancelling a running task flags it; the worker sees it and reports cancelled
+ok   a cancelled running task is not retried even when the failure is retryable
+ok   events come back in order and after= pages them
+ok   a worker cannot post an event of an internal kind
+ok   unknown routes and malformed ids are 404; wrong methods are 405
+ok   list agents shows only enabled agents
+ok   migrate is idempotent and reseeding disables dropped agents
+ok   MCP requires a client token
+ok   MCP initialize negotiates a version and advertises tools
+ok   MCP notifications get 202 and unknown methods -32601
+ok   MCP tools/list names the five tools with read-only hints on the reads
+ok   MCP submit, status and result share the REST path and policy
+ok   MCP search_agent_memory queues a read-only search_memory task
+ok   MCP list_available_agents
+ok   OAuth: both metadata documents describe this gateway
+ok   OAuth: a 401 from /mcp points at the resource metadata
+ok   OAuth: registration accepts ChatGPT redirects and nothing else
+ok   OAuth: the full flow gives a token that works on /mcp as its own client
+ok   OAuth: a wrong passphrase is refused, and five lock sign-in
+ok   OAuth: deny returns access_denied with state and iss
+ok   OAuth: an unknown client or unregistered redirect gets a page, never a redirect
+ok   OAuth: PKCE, scope and resource are checked before consent
+ok   OAuth: a wrong verifier, an expired code, and a reused code are refused
+ok   OAuth: refresh tokens rotate, and replaying one revokes the connection
+ok   OAuth: access tokens expire
+ok   OAuth: a tampered or expired consent ticket is refused
+ok   OAuth: only hashes are stored, and the audit holds no secrets
+ok   OAuth: a rejected bearer is audited; a missing one is not
+ok   OAuth: the consent page escapes the client name and cannot be framed
+ok   OAuth: no passphrase set means no codes
+ok   write: implement is refused while the gateway has not enabled it
+ok   write: the mode comes from the operation, not from the client
+ok   write: asking for writes on a read-only operation is refused, never upgraded
+ok   write: a write workspace must be granted to that agent for writing
+ok   write: the mode must also be granted on this gateway
+ok   write: an operation with no configured mode is refused
+ok   write: a client cannot smuggle an approval flag or a path
+ok   write: a worker token cannot submit a write task
+ok   write: write tasks get one attempt, so an expired lease fails instead of re-running
+ok   write: the same idempotency key replays the write task and never queues a second
+ok   write: complete stores structured details and the result returns them
+ok   write: details that are not an object, or too big, are never stored as if complete
+ok   write: a read-only result still has its old fields and an empty details object
+ok   write: a result report bigger than an ordinary request still fits, and nothing else does
+ok   write: list_available_agents says where each agent may write
+ok   write: MCP advertises implement only when the gateway grants it
+ok   write: MCP submit of an implement task goes through the same policy
+ok   write: migration 003 upgrades a database made before it
+ok   client scopes: REST enforces read-only identity and claim propagates authenticated sender
+ok   client scopes: identity uses authenticated id and cannot be asserted in prompt or label
+ok   REST status: recent_events is present and bounded
+ok   scan: scopes are the union of id, label and *, and nothing for an unlisted client
+ok   scan: off by default — no tools, and the REST route refuses it
+ok   scan: tools are listed only to a client holding their scope
+ok   scan: only scanner=window or scanner=freezer, and only with scanner:start
+ok   scan: a start runs once, replays by key, and a busy scanner refuses a second start
+ok   scan: starts are limited per client per hour
+ok   scan: the worker uploads a page and the client who started it can see and read it
+ok   scan: another client, a malformed id, or a missing page is not found
+ok   scan: the manifest needs the lease, uploaded blobs, and the task's own scanner
+ok   scan: a blob must hash to its name, and a large blob uses the blob limit
+ok   scan: the blob store refuses a tampered or symlinked blob
+ok   print: scopes are the union of id, label and *, and nothing for a worker
+ok   print: off by default — no print tools, and the REST route refuses a print
+ok   print: tools are listed only to a client holding their scope, and never via submit_agent_task
+ok   print: nothing prints without confirm=true
+ok   print: bad printer, document, options and oversize text are refused before queueing
+ok   print: the REST route checks the prompt shape and the scopes too
+ok   print: a print queues once with a JSON prompt; a duplicate and a replay are told apart
+ok   print: at most printer_max_open unfinished, and printer_max_prints_per_hour an hour
+ok   print: discovery is cached ten minutes, pending while asked, and refreshable — and never prints
+ok   print: round trip — print, worker claims, completes, status shows the spooler state but never paper
+ok   print: cancel — queued is cancelled here; claimed asks the machine once; ended is refused
+ok   browser: every browser_* tool is listed when the agent exists and implement is on
+ok   browser: no browser tools without the browser agent, and only reads without implement
+ok   browser: a client scope that excludes the browser workspace hides the tools and refuses the call
+ok   browser: open_dashboard_notes queues one implement task with a gateway-written prompt
+ok   browser: a verified worker result comes back through browser_get_result with its facts
+ok   browser: a failed run carries its cause, adw_id and the recorded steps
+ok   browser: arguments are checked and become the prompt fields
+ok   browser: a download is its own tool, named like a click, and keeps the file details
+ok   browser: a download can be a bare address instead of something to press
+ok   browser: a dropdown and a field are named by css or label, and the item by option_text or value
+ok   browser: a form result carries the controls and the verified choice, and never a page secret
+ok   browser: a choice in a site-drawn dropdown comes back saying which kind of list it was
+ok   browser: a refused credential field is not a success and says why
+ok   browser: get_result reads only the caller's own browser tasks
+ok   browser: initialize tells the client which tool opens Notes
+ok   downloads: the download tools are listed beside browser_download
+ok   downloads: the worker publishes a file, and the client sees its pages as images
+ok   downloads: another client cannot list or view the file
+ok   downloads: text comes back in chunks
+ok   downloads: the worker cannot publish without the lease, without the blobs, or to another kind of task
+ok   relay: every chatgpt_* tool is listed when the agent exists and implement is on
+ok   relay: nothing can close that browser, because it is signed in
+ok   relay: no chatgpt tools without the relay agent, and only reads without implement
+ok   relay: a client scope that excludes the relay workspace hides the tools and refuses the call
+ok   relay: ask queues one implement task with a gateway-written prompt
+ok   relay: a finished reply comes back verified, with the reply and the adw_id
+ok   relay: a reply that was still being written is not the answer, and says so
+ok   relay: a refused credential is a failure that says why, and never echoes what was typed
+ok   relay: arguments are checked and become the prompt fields
+ok   relay: a new chat needs an explicit yes, because it abandons the thread on screen
+ok   relay: a session-to-session message starts by listing the sessions
+ok   relay: get_result reads only the caller's own relay tasks
+ok   relay: initialize tells the client the relay exists and what not to do with it
+ok   notes: every notes_* tool is listed when the agent exists and implement is on
+ok   notes: none without the agent, and only reads without implement
+ok   notes: a client scope without the notes workspace hides the tools and refuses the call
+ok   notes: inspect queues one read-only task with a gateway-written prompt
+ok   notes: an edit carries the item, the words and the revision, and runs as a write
+ok   notes: incomplete calls are refused before any task is queued
+ok   notes: resolving with evidence or approval queues it, advance as a switch
+ok   notes: a finished answer is verified on the worker's ok, with the blinking text and the adw_id
+ok   notes: a guard refusal is not done, keeps its cause, and says nothing was written
+ok   notes: get_result reads only the caller's own notes tasks
+ok   notes: a rollback carries the page check through, like every other write
+ok   notes: initialize names the tools and the rule about resolving
+ok   uploads: the four upload tools and notes_attach_pdf are offered only when attaching is
+ok   uploads: begin, chunks in order, finish stores a whole PDF
+ok   uploads: an offset gap, a short upload, a wrong hash and a non-PDF are refused
+ok   uploads: another client can neither see, finish nor attach an upload
+ok   uploads: from_url fetches a public link, and a sandbox: path is refused without fetching
+ok   uploads: notes_attach_pdf carries the upload's hash, size and name to the worker, and needs it finished
+ok   uploads: the worker gets the bytes only for that running task, with its lease, by POST
+ok   watch: escalation levels are pure: notice, escalated at 15 min, urgent at an hour
+ok   watch: alerts are offered only to EG's identities, and the REST read needs a viewer or the worker
+ok   simulation 1 — stuck print: queued past the threshold raises one alert with job, problem, duration and action
+ok   simulation 1 — the stuck print escalates once per level and every tool result carries it until acknowledged
+ok   simulation 2 — ADW timeout: a task running past running_seconds raises an alert; finishing clears it
+ok   simulation 3 — crashed worker: lapsed lease, retry, then a sticky crash alert that waits for acknowledgement
+ok   simulation 4 — Bridge disconnect: a worker that stops polling is reported, and its return clears it
+ok   simulation 5 — watch restart: a fresh gateway over the same database keeps alerts and raises no duplicates
+agent-bridge watch: PDOException: SQLSTATE[HY000]: General error: 1 no such table: alerts
+ok   simulation 5 — the watch runs on any request at most every refresh_seconds, and never breaks one
+ok   simulation 6 — recovery: a stalled print picked up by a returning worker clears its alert, kept as history
+ok   the 2026-11-10 failure: a print that fails for no default printer raises a sticky alert and says never resend
+ok   a print Windows accepted but never confirmed is flagged; a later spooler check clears it; ambiguous is sticky
+ok   bridge_alerts lists open and resolved alerts and worker contact, and is excluded from its own notice
+ok   request regression 2026-11-10: two PDFs asked for, none in the outbox, only status checks, no print -- detected, warned, escalated, prerequisite named
+ok   request: a status-check loop with no request is an alert of its own, and opening a request ends it
+ok   request: a declared blocker is visible at once, owned, escalates, and clearing it resets the timer
+ok   request: completes only on spooler evidence, links the job to the request, and never claims paper
+ok   request: a second print of the same document is refused; a replay of the same key is not
+ok   request: a crashed worker is recovered by the bounded retry and the recovery is recorded
+ok   request: a task queued only on the gateway (no worker) is waiting, stalls visibly, and says not to resubmit
+ok   request: real progress resets the timer; a repeated note, a poll or a status read does not
+ok   request: history and timers survive a supervisor restart without repeating events
+ok   request: open is idempotent, close needs a reason, other clients cannot see it, and a closed request stays closed
+ok   request policy: thresholds are configurable and status operations never count as progress
+ok   request REST: Toyota opens, blocks, reads and closes a request without MCP; a worker token cannot
+ok   request: an unrelated task of the same client, agent and operation does not fail a deliverable
+ok   request: a task names its request, and the named one beats the adopted one
+ok   request: a request older than the adoption window adopts nothing, but can still be named
+ok   request: a request_id that cannot be used is refused, and no task is queued for it
+ok   request: a todo that was only queued is not completion; a read that finds it completed is
+ok   request: a refused deliverable says what to correct and to resend it once, not to fetch EG
+ok   request 2026-11-28: work that finished with nothing following is idle, never running, and names the next action
+ok   request supervisor: a claim silences the stall alert, counts as a recovery, and its report names what is needed and from whom
+ok   request supervisor: a lapsed or released claim brings the stall alert back
+ok   request supervisor: only its own token, only claim/report/release, and the owner takes a request back
+ok   request supervisor: a filed report waits quietly; the owner or new work makes it alert again
+ok   pins: a pinned workspace is offered only to its own worker, in order, and the home worker never sees it
+ok   pins: claiming across a pin is a 409 that changes nothing, either way round
+ok   pins: pinned=1 from an unpinned token is a 403, and a bad value is a 400 (the worker's probe)
+ok   pins: with no worker_pins configured, nothing changes
+ok   android: the five tools are listed, read-only, beside the task tools
+ok   android: no agent in the registry means no tools
+ok   android: a listing defaults to fifteen and comes back as fifteen thumbnails, newest first
+ok   android: "the five newest" asks the machine for five
+ok   android: "open picture number three" returns the photograph, not its thumbnail
+ok   android: a thumbnail request returns the small picture
+ok   android: bad requests are refused before a task is queued
+ok   android: a locked phone is answered with what EG must do, and no picture
+ok   android: another client can neither read the task nor get its pictures
+ok   android: only the three picture operations may publish files; status may not, nor may another agent
+ok   android: an answer too big for one reply names the pictures left out
+ok   bati: seven tools listed; reads are read-only, steps are not destructive
+ok   bati: no agent in the registry means no tools
+ok   bati: every prompt names BATI, and reads are inspect while steps are implement
+ok   bati: the caller cannot name another machine, and bad urls or views queue nothing
+ok   bati: a verified result says so; an unverified one says what to do next and nothing else
+ok   bati: another client cannot read the result
+FAIL isolation: own requests work over MCP and REST; foreign ids, events and updates are withheld
+     RuntimeException: request_status: expected true, got false (run_tests.php:122)
+ok   isolation: tasks, results, event logs and cancellation require ownership in REST and MCP
+FAIL isolation: discovery filters agent names, operations and workspaces at both entry points
+     RuntimeException: expected array (
+  0 => 'dad-codex',
+  1 => 'dad-computer',
+), got array (
+  0 => 'android-photos',
+  1 => 'bati-desktop',
+  2 => 'browser',
+  3 => 'chatgpt-relay',
+  4 => 'codex',
+  5 => 'dad-codex',
+  6 => 'dad-computer',
+  7 => 'notes',
+  8 => 'printer',
+  9 => 'scanner',
+) (run_tests.php:122)
+FAIL isolation: every MCP family refuses direct forbidden calls even with wildcard device grants
+     RuntimeException: direct call to scanner_list_recent: expected true, got false (run_tests.php:122)
+FAIL isolation: alerts, notices, acknowledgements, resolved alerts and pinned worker snapshots are filtered
+     RuntimeException: expected array (
+  0 => 'rq_000000000000000000000008',
+), got array (
+  0 => 'rq_000000000000000000000007',
+  1 => 'rq_000000000000000000000008',
+) (run_tests.php:122)
+FAIL isolation: matching OAuth labels and wildcard viewer names cannot grant a bound principal shared access
+     Error: Call to undefined method AgentBridge\AlertViewers::shared() (account_isolation_tests.php:180)
+FAIL isolation: real OAuth grants with identical names keep separate request and task ownership
+     RuntimeException: expected array (
+  0 => 'rq_000000000000000000000012',
+), got array (
+  0 => 'rq_000000000000000000000012',
+  1 => 'rq_000000000000000000000011',
+) (run_tests.php:122)
+FAIL isolation: own request cannot reveal shared print outbox document names
+     RuntimeException: shared document name leaked (run_tests.php:125)
+FAIL isolation: request evidence cannot correlate a different account task or forged link
+     RuntimeException: foreign child link accepted: expected array (
+  0 => 't_000000000000000000000008',
+), got array (
+  0 => 't_000000000000000000000008',
+  1 => 't_00000000000000000000000a',
+) (run_tests.php:122)
+
+215 passed, 8 failed

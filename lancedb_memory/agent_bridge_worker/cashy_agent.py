@@ -58,6 +58,8 @@ class Machine( BaseModel ):
     agent:    str
     #: post-office agents this machine's lane also serves (Sheila on BATI); each one's Bridge workspace has its name
     post_office_agents: tuple[ str, ... ] = ()
+    #: the read-only notes agent this machine's lane also serves (`dad-notes` on Dad's computer); "" for none
+    notes_agent: str = ""
     #: the loopback DevTools port Cashy drives: 9222 is her own debug Chrome, 9223 the everyday-Chrome relay (R46)
     chrome_port: int = 9222
     #: start the debug Chrome when nothing answers; off where the port is the relay, so she never falls back to
@@ -84,6 +86,8 @@ class Machine( BaseModel ):
             if isinstance( entry, dict ):
                 names.add( str( entry.get( "agent", "" )))
                 names.update( str( n ) for n in entry.get( "post_office_agents", []))
+                if entry.get( "notes_agent" ):
+                    names.add( str( entry[ "notes_agent" ]))
         return frozenset( names - { "" })
 
 

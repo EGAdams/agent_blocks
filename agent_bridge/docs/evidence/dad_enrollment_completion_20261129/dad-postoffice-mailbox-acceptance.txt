@@ -1,0 +1,6 @@
+active
+active
+600 /home/adamsl/.config/agent_bridge/worker_token
+600 /home/adamsl/.codex/auth.json
+600 /home/adamsl/.codex-bridge/auth.json
+{"ok": true, "verified": true, "line": "supervisor-dad: completed 17, sent 15", "data": {"machine": "DAD", "agent": "supervisor-dad", "counts": {"new": 0, "in_process": 0, "completed": 17, "failed": 0, "outbox": 0, "sent": 15, "undelivered": 0}}, "adw_id": "c32347a6", "retryable": false}

@@ -1,0 +1,23 @@
+{
+  "adw_ids": [
+    "d2919e79",
+    "e83ae908",
+    "0b472f56",
+    "adc1fb6d",
+    "4cc1962a",
+    "9bf59ada",
+    "0dbe5752",
+    "c3edde2c"
+  ],
+  "note_id": "20261129-163204-31ce",
+  "created_and_read": true,
+  "updated": true,
+  "renamed": true,
+  "stale_write_denied": true,
+  "trashed": true,
+  "restored": true,
+  "browser_endpoint_matches": true,
+  "existing_notes_preserved": true,
+  "probe_left_in_trash": true,
+  "ok": true
+}

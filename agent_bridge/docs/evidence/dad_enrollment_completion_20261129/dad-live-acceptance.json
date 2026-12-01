@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "existing_grant_used": "g_b0d8d25dd02a5cb3e65aba89",
+  "production_grants_unchanged": true,
+  "temporary_access_token_removed_after_test": true,
+  "request_id": "rq_62a1a872a9c9065e5bab8e27",
+  "request_state": "completed",
+  "health_task_id": "t_53f0951c23fe7c1a8ce9807c",
+  "health_state": "succeeded",
+  "health_performer": "machine_mailbox_adw",
+  "health_details": {
+    "computer": "status",
+    "ok": true,
+    "verified": true,
+    "adw_id": "291b8f8b",
+    "machine": {
+      "alias": "DAD",
+      "hostname": "dadscomputer",
+      "agent": "dad-computer"
+    },
+    "failing": []
+  },
+  "codex_task_id": "t_471be4a8a014b15d8bb69036",
+  "codex_state": "succeeded",
+  "codex_performer": "codex:danger-full-access",
+  "dad_own_request_listing_only": true
+}

@@ -1,0 +1,30 @@
+[
+  {
+    "caller": "public",
+    "exit": 0,
+    "forged_actual_owner_identity_results": [
+      {
+        "path": "/api/notes",
+        "status": 401
+      },
+      {
+        "path": "/dashboard.html",
+        "status": 401
+      }
+    ]
+  },
+  {
+    "caller": "dad",
+    "exit": 0,
+    "forged_actual_owner_identity_results": [
+      {
+        "path": "/api/notes",
+        "status": 401
+      },
+      {
+        "path": "/dashboard.html",
+        "status": 401
+      }
+    ]
+  }
+]

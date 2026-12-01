@@ -1,0 +1,47 @@
+[
+  {
+    "host": "100.96.120.127",
+    "port": 5001,
+    "connection_denied_or_unavailable": true
+  },
+  {
+    "host": "100.96.120.127",
+    "port": 8283,
+    "connection_denied_or_unavailable": true
+  },
+  {
+    "host": "100.96.120.127",
+    "port": 8799,
+    "connection_denied_or_unavailable": true
+  },
+  {
+    "host": "100.69.80.89",
+    "port": 5001,
+    "connection_denied_or_unavailable": true
+  },
+  {
+    "host": "100.69.80.89",
+    "port": 8283,
+    "connection_denied_or_unavailable": true
+  },
+  {
+    "host": "100.69.80.89",
+    "port": 8799,
+    "connection_denied_or_unavailable": true
+  },
+  {
+    "host": "100.118.122.75",
+    "port": 8790,
+    "connection_denied_or_unavailable": true
+  },
+  {
+    "host": "100.118.122.75",
+    "port": 8787,
+    "connection_denied_or_unavailable": true
+  },
+  {
+    "host": "100.72.34.38",
+    "port": 8795,
+    "http_status": 401
+  }
+]

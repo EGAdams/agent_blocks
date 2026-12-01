@@ -6,7 +6,7 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-from .models import Note, PlanItem, PlanState
+from .models import HttpProbeResult, Note, PlanItem, PlanState
 
 
 class ICommandRunner(Protocol):
@@ -23,9 +23,15 @@ class IPageSource(Protocol):
 class INoteStore(Protocol):
     def list(self) -> list[Note]: ...
 
-    def save(self, note: Note) -> Note: ...
+    def save(self, note: Note, expected_revision: str | None = None) -> Note: ...
 
-    def create(self, title: str) -> Note: ...
+    def create(self, title: str, text: str = "") -> Note: ...
+
+    def read(self, note_id: str, trashed: bool = False) -> Note: ...
+
+    def trash(self, note_id: str, expected_revision: str) -> Note: ...
+
+    def restore(self, note_id: str) -> Note: ...
 
 
 class IPlanStore(Protocol):
@@ -42,3 +48,7 @@ class ITranscriber(Protocol):
 
 class ITaskActivity(Protocol):
     def read(self, name: str, after: int | None) -> dict: ...     # ValueError when `name` is not a task
+
+
+class IHttpStatusProbe(Protocol):
+    def status(self, label: str, url: str) -> HttpProbeResult: ...

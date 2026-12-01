@@ -1,0 +1,38 @@
+{
+  "javascript": {
+    "passed": 3105,
+    "skipped": 2,
+    "failed": 0
+  },
+  "python": {
+    "passed": 450,
+    "failed": 0
+  },
+  "deployment_adw": "f90f5aca",
+  "dashboard_health": "HTTP200 and active",
+  "owner_https": {
+    "dashboard": 200,
+    "notes": 200
+  },
+  "supervisor_coverage": {
+    "complete": false,
+    "reason": "Worker-pinned queues are not inventoried by the general queue-head API."
+  },
+  "open_requests_after": {
+    "total": 25,
+    "blocked": 23,
+    "idle": 2
+  },
+  "closed_request": "rq_222587eaca27582dcd1ecf69",
+  "changed_request_ids": [
+    "rq_9d219f53d2032e2ca7ac3a83",
+    "rq_b3725e7967e0997c14b4f78b",
+    "rq_10336fe5d287ed742ab19bb2",
+    "rq_b8de73e2636529291425454b",
+    "rq_8cc16be063ac15f4483a7014",
+    "rq_676da2d26121053b04fa1a1f"
+  ],
+  "physical_print_submitted": false,
+  "oauth_grants_modified": false,
+  "credentials_disclosed": false
+}

@@ -1,0 +1,13 @@
+{
+  "http": 200,
+  "startup": true,
+  "errors": [],
+  "notice_in_navigation": true,
+  "request_count": 25,
+  "full_ledger": true,
+  "details_expand": true,
+  "mobile_no_horizontal_overflow": true,
+  "notes_http": 200,
+  "notes_tab": true,
+  "terminal_tab": true
+}

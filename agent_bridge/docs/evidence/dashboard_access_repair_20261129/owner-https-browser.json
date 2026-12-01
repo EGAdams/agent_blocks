@@ -1,0 +1,10 @@
+{
+  "https_page_status": 200,
+  "title": "Dashboard",
+  "boot_started": true,
+  "startup_overlay_hidden": true,
+  "navigation_visible": true,
+  "notes_api_status": 200,
+  "uncaught_errors": [],
+  "unauthorized_responses": []
+}

@@ -1,0 +1,11 @@
+{
+  "regression_tests_passed": 358,
+  "owner_https_dashboard": 200,
+  "owner_https_notes": 200,
+  "dad_isolation_adw": "32f49cff",
+  "private_endpoints_denied": 22,
+  "dad_endpoints_healthy": 2,
+  "existing_access_key_hash_preserved": true,
+  "existing_trusted_peers_preserved": true,
+  "private_config_mode": "0600"
+}

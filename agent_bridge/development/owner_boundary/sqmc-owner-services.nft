@@ -1,0 +1,13 @@
+table inet owner_services {
+ set owner4 { type ipv4_addr; elements = { "100.102.209.100", "100.96.120.127", "100.111.161.7", "100.69.80.89", "100.106.176.58", "100.80.49.10", "100.72.34.38", "100.118.122.75" } }
+ set owner6 { type ipv6_addr; elements = { fd7a:115c:a1e0::d732:d165, fd7a:115c:a1e0::5432:7880, fd7a:115c:a1e0::2601:a10e, fd7a:115c:a1e0::d332:5059, fd7a:115c:a1e0::6401:b060, fd7a:115c:a1e0::6432:310a, fd7a:115c:a1e0::3a01:22b1, fd7a:115c:a1e0::4201:7a87 } }
+ chain inbound {
+  type filter hook input priority -10; policy accept;
+  iifname "lo" accept
+  iifname "loopback0" ip saddr 127.0.0.0/8 accept
+  iifname "loopback0" ip6 saddr ::1 accept
+  tcp dport { 80, 5055, 8765, 8766, 8787, 8789, 8790, 8791, 8899, 8931 } ip saddr @owner4 accept
+  tcp dport { 80, 5055, 8765, 8766, 8787, 8789, 8790, 8791, 8899, 8931 } ip6 saddr @owner6 accept
+  tcp dport { 80, 5055, 8765, 8766, 8787, 8789, 8790, 8791, 8899, 8931 } reject with tcp reset
+ }
+}

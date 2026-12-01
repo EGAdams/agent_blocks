@@ -1,0 +1,44 @@
+{
+  "sqmc_notes_tail4": {
+    "connection_denied_or_unavailable": "URLError"
+  },
+  "sqmc_notes_tail6": {
+    "connection_denied_or_unavailable": "URLError"
+  },
+  "sqmc_notes_windows": {
+    "connection_denied_or_unavailable": "URLError"
+  },
+  "sqmc_notes_lan": {
+    "connection_denied_or_unavailable": "URLError"
+  },
+  "sqmc_notes_https": {
+    "http_status": 401,
+    "private_body_not_recorded": true
+  },
+  "sqmc_notes_spoof": {
+    "connection_denied_or_unavailable": "URLError"
+  },
+  "bati_dashboard_proxy": {
+    "connection_denied_or_unavailable": "URLError"
+  },
+  "r46_dashboard": {
+    "connection_denied_or_unavailable": "URLError"
+  },
+  "sqmc_windows_spoof": {
+    "connection_denied_or_unavailable": "URLError"
+  },
+  "bati_windows_alias": {
+    "connection_denied_or_unavailable": "URLError"
+  },
+  "bati_windows_old_alias": {
+    "connection_denied_or_unavailable": "URLError"
+  },
+  "dad_notes_page": {
+    "http_status": 200,
+    "private_body_not_recorded": true
+  },
+  "dad_notes_store": {
+    "http_status": 200,
+    "private_body_not_recorded": true
+  }
+}

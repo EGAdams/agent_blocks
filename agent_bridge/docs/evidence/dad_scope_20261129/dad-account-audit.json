@@ -1,0 +1,138 @@
+{
+  "hostname": "dadscomputer",
+  "uid": 1000,
+  "credential_categories": {
+    "codex": [
+      {
+        "path": ".codex/auth.json",
+        "present": true,
+        "mode": "0o600"
+      },
+      {
+        "path": ".codex-bridge/auth.json",
+        "present": true,
+        "mode": "0o600"
+      }
+    ],
+    "claude": [
+      {
+        "path": ".claude/.credentials.json",
+        "present": false,
+        "mode": null
+      }
+    ],
+    "bridge_worker": [
+      {
+        "path": ".config/agent_bridge/worker_token",
+        "present": true,
+        "mode": "0o600"
+      }
+    ],
+    "cloud": [
+      {
+        "path": ".aws/credentials",
+        "present": false,
+        "mode": null
+      },
+      {
+        "path": ".azure/accessTokens.json",
+        "present": false,
+        "mode": null
+      },
+      {
+        "path": ".config/gcloud/application_default_credentials.json",
+        "present": false,
+        "mode": null
+      }
+    ],
+    "git": [
+      {
+        "path": ".git-credentials",
+        "present": false,
+        "mode": null
+      },
+      {
+        "path": ".netrc",
+        "present": false,
+        "mode": null
+      }
+    ],
+    "env_files": [
+      {
+        "path": "agent_blocks/.env",
+        "present": false,
+        "mode": null
+      },
+      {
+        "path": "letta-code/.env",
+        "present": false,
+        "mode": null
+      },
+      {
+        "path": "rol_finances/.env",
+        "present": false,
+        "mode": null
+      }
+    ]
+  },
+  "ssh_keys": [
+    {
+      "name": "id_ed25519",
+      "mode": "0o600",
+      "private_key_present": true
+    }
+  ],
+  "ssh_config_present": false,
+  "ssh_agent_socket_present": false,
+  "shared_mounts": [],
+  "sudo_without_password": false,
+  "lxd_socket_access": false,
+  "docker_socket_access": false,
+  "network_tcp_access": {
+    "gateway_ssh": true,
+    "SQMC_ssh": true,
+    "BATI_ssh": true,
+    "R46_ssh": true,
+    "SQMC_dashboard": true
+  },
+  "ssh_authenticated_access": {
+    "gateway": false,
+    "SQMC": false,
+    "BATI": false,
+    "R46": false
+  },
+  "private_service_access": {
+    "SQMC_dashboard": {
+      "status": 200,
+      "authentication_required": false,
+      "content_not_recorded": true
+    },
+    "SQMC_dashboard_notes": {
+      "status": 200,
+      "authentication_required": false,
+      "content_not_recorded": true
+    }
+  },
+  "credential_filename_inventory": {
+    ".config/agent_bridge/worker_token": {
+      "mode": "0o600",
+      "bytes": 44
+    },
+    ".codex/auth.json": {
+      "mode": "0o600",
+      "bytes": 4229
+    },
+    ".codex-bridge/auth.json": {
+      "mode": "0o600",
+      "bytes": 4229
+    },
+    "agent_blocks/.env.sample": {
+      "mode": "0o664",
+      "bytes": 1262
+    },
+    "agent_blocks/lancedb_memory/receptionist_team/.env.example": {
+      "mode": "0o664",
+      "bytes": 2188
+    }
+  }
+}

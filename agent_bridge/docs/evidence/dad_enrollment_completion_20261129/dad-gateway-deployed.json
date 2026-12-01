@@ -1,0 +1,1 @@
+{"deployed": true, "dad_scope_activated": true, "grant_id": "g_b0d8d25dd02a5cb3e65aba89", "existing_grants_unchanged": true, "host_tests": "223 passed, 0 failed", "live_dad_https_oauth_principal_verified": true, "dad_visible_agents": ["dad-codex", "dad-computer"], "foreign_status_result_events_cancel_denied": true, "foreign_mcp_families_denied": true, "config_mode": "0o600"}

@@ -1,0 +1,7 @@
+<frozen site>:107: RuntimeWarning: Unexpected value in sys.prefix, expected /home/adamsl/agent_blocks/lancedb_memory/.venv, got /home/adamsl/agent_blocks/adws/../lancedb_memory/.venv
+<frozen site>:107: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/adamsl/agent_blocks/lancedb_memory/.venv, got /home/adamsl/agent_blocks/adws/../lancedb_memory/.venv
+.............................
+----------------------------------------------------------------------
+Ran 29 tests in 0.065s
+
+OK

@@ -460,6 +460,13 @@ def build_machine_application( base_url: str, worker_id: str, hooks: Any = None 
     if machine.agent.endswith( "-computer" ):
         caps = { machine.agent: { "inspect": False }}                # status only: nothing on that machine is written
     workdirs = { machine.agent: workdir }
+    if machine.notes_agent:                                         # Dad's own notes, list and read only
+        from agent_bridge_worker.adapters.dad_notes_process import DadHomeNoteReads
+        from agent_bridge_worker.dad_notes_agent import DadNotesAgent
+        agents[ machine.notes_agent ]   = DadNotesAgent( DadHomeNoteReads( _HERE / "adw_dad_home_note.py", _HERE.parent ), clock )
+        caps[ machine.notes_agent ]     = { "inspect": False }      # a read: no workspace, no store is written
+        workdirs[ machine.notes_agent ] = _HERE / "adw_data" / f"{ machine.notes_agent.replace( '-', '_' )}_bridge" / "workspace"
+        workdirs[ machine.notes_agent ].mkdir( mode=0o700, parents=True, exist_ok=True )
     events: Any = NoEvents()
     if machine.post_office_agents:
         events = machine_post_office_agents( machine, gateway, clock, agents, caps, workdirs )

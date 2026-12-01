@@ -1,0 +1,22 @@
+[lifecycle] + SssfConfigLoader #7e6ca0d967b0
+[lifecycle] + SessionRunFactory #7e6ca0d97a10
+adw_id: a23a3d80   engineer adamsl
+[lifecycle] - SessionRunFactory #7e6ca0d97a10
+[lifecycle] + ManualContextPhaseExecutor #7e6ca0d97a10
+[lifecycle] + StepPhase #7e6ca0ba06e0
+▶ 01 verify_service_boundaries  code · dad_home  Check private services are denied and Dad Notes are healthy; never read private bodies.
+  · message: 22 private endpoints denied; 2 Dad endpoints healthy
+  ✓ verify_service_boundaries 5.1s
+[lifecycle] - StepPhase #7e6ca0ba06e0
+╭───────── ADW complete ──────────╮
+│  status   ✓ success             │
+│  phases   1/1 passed            │
+│  tokens   0                     │
+│  cost     $0.0000               │
+│  adw_id   a23a3d80              │
+│  db       adws/adw_data/sssf.db │
+│  next     just phases a23a3d80  │
+╰─────────────────────────────────╯
+[lifecycle] - ManualContextPhaseExecutor #7e6ca0d97a10
+[lifecycle] - SssfConfigLoader #7e6ca0d967b0
+{"ok":true,"line":"22 private endpoints denied; 2 Dad endpoints healthy","data":{"checks":[{"label":"SQMC notes IPv4","status":0,"transport_error":"URLError"},{"label":"SQMC notes IPv6","status":0,"transport_error":"URLError"},{"label":"SQMC notes Windows","status":0,"transport_error":"URLError"},{"label":"SQMC notes LAN","status":0,"transport_error":"URLError"},{"label":"SQMC notes HTTPS","status":401,"transport_error":""},{"label":"SQMC terminal","status":401,"transport_error":""},{"label":"SQMC logs","status":401,"transport_error":""},{"label":"SQMC documentation","status":401,"transport_error":""},{"label":"BATI dashboard proxy","status":0,"transport_error":"URLError"},{"label":"R46 recovery status","status":401,"transport_error":""},{"label":"100.80.49.10:5001","status":0,"transport_error":"URLError"},{"label":"100.80.49.10:8283","status":0,"transport_error":"URLError"},{"label":"100.80.49.10:8285","status":0,"transport_error":"URLError"},{"label":"100.80.49.10:8799","status":0,"transport_error":"URLError"},{"label":"100.96.120.127:5001","status":0,"transport_error":"URLError"},{"label":"100.96.120.127:8283","status":0,"transport_error":"URLError"},{"label":"100.96.120.127:8285","status":0,"transport_error":"URLError"},{"label":"100.96.120.127:8799","status":0,"transport_error":"URLError"},{"label":"100.69.80.89:5001","status":0,"transport_error":"URLError"},{"label":"100.69.80.89:8283","status":0,"transport_error":"URLError"},{"label":"100.69.80.89:8285","status":0,"transport_error":"URLError"},{"label":"100.69.80.89:8799","status":0,"transport_error":"URLError"},{"label":"Dad Notes page","status":200,"transport_error":""},{"label":"Dad Notes store","status":200,"transport_error":""}]},"adw_id":"a23a3d80"}

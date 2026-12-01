@@ -1,0 +1,35 @@
+{
+  "request_id": "rq_9d219f53d2032e2ca7ac3a83",
+  "state": "cancelled",
+  "phase": "cancelled",
+  "timer": "closed",
+  "outcome": "Retiring obsolete tracking request: the requested What We're Working On tab is already implemented, deployed and verified; no remaining implementation task. Superseded by verified live dashboard acceptance in DASHBOARD_USABILITY_REPAIR_2026-11-29.md, browser-acceptance.json and deployment ADW f90f5aca (3105 JS / 450 Python tests passed). Completed closure was refused; historical failed attempts remain preserved. Cancelled is administrative closure, not cancellation of the deployed feature.",
+  "completed_close_response": {
+    "error_code": "INVALID_ARGUMENT"
+  },
+  "resolved_alerts": [
+    {
+      "alert_id": "al_a3a5269c659a65607ff90833",
+      "kind": "request_stalled",
+      "resolved_at": 1796004061
+    },
+    {
+      "alert_id": "al_0881c49196bdd96481016498",
+      "kind": "request_stalled",
+      "resolved_at": 1796003802
+    },
+    {
+      "alert_id": "al_b4b6a1612a60afe8fffec825",
+      "kind": "request_stalled",
+      "resolved_at": 1796003773
+    },
+    {
+      "alert_id": "al_5ef9de93aaea9374dc38c8b1",
+      "kind": "request_blocked",
+      "resolved_at": 1796003649
+    }
+  ],
+  "active_related_alerts": 0,
+  "new_tasks_submitted": 0,
+  "code_changed": false
+}

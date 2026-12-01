@@ -1,0 +1,12 @@
+adw_id: 6fd33dad
+gateway is healthy (1 checks pass)
+{
+ "checks": [
+  {
+   "check": "gateway health",
+   "ok": true,
+   "detail": "HTTP 200"
+  }
+ ],
+ "adw_id": "6fd33dad"
+}

@@ -1,0 +1,17 @@
+adw_id: e6491775
+dashboard is healthy (2 checks pass)
+{
+ "checks": [
+  {
+   "check": "dashboard page",
+   "ok": true,
+   "detail": "HTTP 200"
+  },
+  {
+   "check": "dashboard-server.service",
+   "ok": true,
+   "detail": "active"
+  }
+ ],
+ "adw_id": "e6491775"
+}

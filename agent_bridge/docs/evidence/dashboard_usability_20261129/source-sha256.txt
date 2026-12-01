@@ -1,0 +1,5 @@
+b745e716c5cc53e18d5bc2384b4c32c9fc66604d9c486cd765d689e8c5ba6bbd  /home/adamsl/letta-code/dashboard/monitoring/printer_panel.py
+e2aab1d0b29f183a9c2ed52d122ed195976123e1c7d0c14bdab18dfe8672be22  /home/adamsl/letta-code/dashboard/monitoring/supervisor_sources.py
+6cad5cbc05465708d074c07bc577a7df08cd86472731394116c960f5233b74d3  /home/adamsl/letta-code/dashboard/js/implementation/open-requests-chip.js
+baf93b5b5fba9a6bcf9f655ecdf7e33de6c2871c03b7219017c82b2603a04b98  /home/adamsl/letta-code/dashboard/js/abstract/working-requests-render.js
+7d696e344d1b7df0ce6aff60e97cfdeaee3f6edb293cd4f6f19737ce88ab241d  /home/adamsl/letta-code/dashboard/css/working-requests.css

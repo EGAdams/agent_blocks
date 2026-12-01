@@ -1,0 +1,17 @@
+adw_id: ac3a5ac1
+dashboard is healthy (2 checks pass)
+{
+ "checks": [
+  {
+   "check": "dashboard page",
+   "ok": true,
+   "detail": "HTTP 200"
+  },
+  {
+   "check": "dashboard-server.service",
+   "ok": true,
+   "detail": "active"
+  }
+ ],
+ "adw_id": "ac3a5ac1"
+}

@@ -1,0 +1,40 @@
+{
+  "owner_dashboard": {
+    "status": 200,
+    "redirected": false,
+    "content_type": "text/html",
+    "authentication_headers_sent": false,
+    "body_not_recorded": true
+  },
+  "owner_notes_api": {
+    "status": 200,
+    "redirected": false,
+    "content_type": "application/json",
+    "authentication_headers_sent": false,
+    "body_not_recorded": true,
+    "json_root_type": "dict",
+    "nonempty_response": true
+  },
+  "ssh_checks": {
+    "gateway": {
+      "authenticated": false,
+      "permission_denied": true,
+      "exit_code": 255
+    },
+    "SQMC": {
+      "authenticated": false,
+      "permission_denied": true,
+      "exit_code": 255
+    },
+    "BATI": {
+      "authenticated": false,
+      "permission_denied": true,
+      "exit_code": 255
+    },
+    "R46": {
+      "authenticated": false,
+      "permission_denied": true,
+      "exit_code": 255
+    }
+  }
+}
