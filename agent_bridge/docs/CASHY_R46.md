@@ -144,3 +144,20 @@ spell can take up to a minute to be claimed.
   pytest -q cdp_browser/tests/test_cdp_unit.py cashy/tests`. These cover the domain check and the
   "no execution context yet" retry.
 - Gateway: `php tests/run_tests.php` and `php tests/pin_tests.php` on a host with PHP.
+
+## Account navigation (2026-12-01)
+
+Bridge agent `cashy-r46`, prompt always names `machine` and `session`:
+
+| operation | mode | extra fields |
+|---|---|---|
+| `foreground` | implement | none: raises the bank's Chrome window |
+| `click_login` | implement | none: presses a visible Log In button; nothing is typed |
+| `list_accounts` | inspect | none: names and last four digits |
+| `select_account` | implement | `account`: name and/or last four (`"Essential Checking 5938"`; `5938` alone is ambiguous) |
+| `recent_transactions` | inspect | `account`, `count` (default 10, at most 25), `page` |
+
+Rows come back in `details.result` only: never in the summary, ADW logs, run records or events.
+The tile click is the only click `select_account` makes, and only on a uniquely matched account tile.
+Fifth Third shows a day balance per date, not a running balance per row (`balance` is null).
+`BankProfile.accounts_url` is opened when no Accounts menu entry is on offer. Verified live 2026-12-01 through the Bridge.
