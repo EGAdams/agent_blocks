@@ -25,7 +25,7 @@ from .adapters.live import PostOfficeSteps
 from .adapters.mailer import ChainMailer, GmailConnectorMailer, NoConnectorMailer, peer_mailers
 from .adapters.probes import CommandProbe, HttpProbe, ProbeRegistry, TcpProbe, UnitProbe
 from .adapters.runtime import child_env
-from .adapters.self_probes import AdwLogProbe, DiskProbe, HeartbeatProbe, HeldMailProbe, TodoAgeProbe
+from .adapters.self_probes import AdwLogProbe, DiskProbe, StalledAdwProbe, HeartbeatProbe, HeldMailProbe, TodoAgeProbe
 from .adapters.stores import (DetachedNudge, DetachedWaker, FileEscalationLedger, FileFollowUpLedger, FileIncidentStore, FileOutbox,
                               FileRunLog, FileWatchState, FlockLock, SystemClock)
 from .adapters.toast import PowerShellToast
@@ -70,7 +70,8 @@ class Kit:
                       # the supervisor's own machinery: no model until one of these keeps failing
                       .register("todos", TodoAgeProbe(self.boxes, self.clock, policy.agent_timeout))
                       .register("held-mail", HeldMailProbe(self.outbox, self.clock))
-                      .register("adw-log", AdwLogProbe(root)).register("disk", DiskProbe())
+                      .register("adw-log", AdwLogProbe(root))
+                      .register("stalled-adw", StalledAdwProbe(Path(machine.repo) / "adws/adw_data/sssf.db", self.clock)).register("disk", DiskProbe())
                       .register("heartbeat", HeartbeatProbe(self.catalog)))
 
         self.remote = SshRemoteAdw(machine)

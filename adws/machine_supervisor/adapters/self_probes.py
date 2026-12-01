@@ -3,6 +3,7 @@
     todos       a todo that may be worked has waited too long, or one has sat in in_process past its timeout
     held-mail   mail has been held in the outbox too long (a connector that refuses, a sign-in that expired)
     adw-log     the latest run of a supervisor ADW in background.log ended in a traceback
+    stalled-adw an ADW run still marked running in the SSSF run record after `minutes` (a hung or killed run)
     disk        less free space than the check allows
     heartbeat   another machine's watch has not finished a run lately (its cron or Python is broken); a machine
                 that is not always on and does not answer is switched off, not failing
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -114,6 +116,45 @@ class AdwLogProbe:
         if crashed:
             return CheckResult(check=check.name, ok=False, detail=("latest run crashed: " + "; ".join(crashed))[:300])
         return CheckResult(check=check.name, ok=True, detail=f"latest run of each of {len(latest)} ADWs ended cleanly")
+
+
+ABANDONED_AFTER = timedelta(hours=48)       # a run "running" this long ago is a record nobody closed, not a live stall
+
+
+class StalledAdwProbe:
+    """A run is open in sssf.db (status running) and has not ended within `minutes`. Read-only; the ADW's name and
+    id are all that is said, never what it was doing. Runs open for more than 48 hours are counted as abandoned
+    records and named in the detail, but do not fail the check (nothing a repair could finish)."""
+    def __init__(self, database: Path, clock: IClock) -> None:
+        self._database = database
+        self._clock = clock
+
+    def look(self, check: Check) -> CheckResult:
+        if not self._database.exists():
+            return CheckResult(check=check.name, ok=True, detail="no run record yet")
+        try:
+            link = sqlite3.connect(f"file:{self._database}?mode=ro", uri=True, timeout=5)
+            try:
+                rows = link.execute("SELECT adw_id, adw_name, started_at FROM sessions WHERE status = 'running'").fetchall()
+            finally:
+                link.close()
+        except sqlite3.Error as error:
+            return CheckResult(check=check.name, ok=False, detail=f"cannot read the run record: {error}"[:300])
+        now, stalled, abandoned = self._clock.now(), [], 0
+        for adw_id, name, started in rows:
+            try:
+                age = now - datetime.fromisoformat(started)
+            except (TypeError, ValueError):
+                stalled.append(f"{name} [{adw_id}] has no readable start time")
+                continue
+            if age > ABANDONED_AFTER:
+                abandoned += 1
+            elif age > timedelta(minutes=check.minutes):
+                stalled.append(f"{name} [{adw_id}] running {_ago(age)}")
+        tail = f"; {abandoned} abandoned record(s) older than 48h ignored" if abandoned else ""
+        if stalled:
+            return CheckResult(check=check.name, ok=False, detail=("stalled: " + "; ".join(stalled) + tail)[:300])
+        return CheckResult(check=check.name, ok=True, detail=f"{len(rows) - abandoned} run(s) open, none past {check.minutes} minutes{tail}")
 
 
 class DiskProbe:

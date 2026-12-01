@@ -7,7 +7,7 @@ from machine_supervisor import envelopes
 from machine_supervisor.adapters import self_probes
 from machine_supervisor.adapters.handoffs import FileHandoffBoxes
 from machine_supervisor.adapters.runtime import Ran
-from machine_supervisor.adapters.self_probes import AdwLogProbe, DiskProbe, HeartbeatProbe, HeldMailProbe, TodoAgeProbe
+from machine_supervisor.adapters.self_probes import AdwLogProbe, DiskProbe, HeartbeatProbe, HeldMailProbe, StalledAdwProbe, TodoAgeProbe
 from machine_supervisor.adapters.stores import FileOutbox
 from machine_supervisor.models import Check, Mail
 
@@ -137,11 +137,31 @@ def test_every_check_in_the_real_table_has_a_probe_and_dad_holds_no_mail_check()
     from machine_supervisor import kit
     from pathlib import Path
     table = json.loads((Path(kit.__file__).parent / "machines.json").read_text())
-    kinds = {"http", "unit", "tcp", "command", "todos", "held-mail", "adw-log", "disk", "heartbeat"}
+    kinds = {"http", "unit", "tcp", "command", "todos", "held-mail", "adw-log", "stalled-adw", "disk", "heartbeat"}
     names = {m["name"]: [c for c in m["checks"]] for m in table["machines"]}
     assert all(c["kind"] in kinds for checks in names.values() for c in checks)
     for machine in names:
-        assert {"todos", "adw-log", "disk"} <= {c["name"] for c in names[machine]}
+        assert {"todos", "adw-log", "stalled-adw", "disk"} <= {c["name"] for c in names[machine]}
     assert "held-mail" not in {c["name"] for c in names["DAD"]}         # no route out: it would never pass
     watched = {c["target"] for checks in names.values() for c in checks if c["kind"] == "heartbeat"}
     assert watched == {"BATI", "SQMC", "R46", "DAD"}                     # every watch is watched by another machine
+
+
+def test_a_run_left_open_past_its_minutes_is_stalled_and_an_old_record_is_only_counted(tmp_path):
+    import sqlite3
+    database, clock = tmp_path / "sssf.db", Clock()
+    assert StalledAdwProbe(database, clock).look(check("stalled-adw")).ok            # no record yet
+    link = sqlite3.connect(database)
+    link.execute("CREATE TABLE sessions (adw_id TEXT, adw_name TEXT, status TEXT, started_at TEXT)")
+    stamp = lambda ago: (START - ago).isoformat()
+    link.executemany("INSERT INTO sessions VALUES (?,?,?,?)", [
+        ("aaaaaaaa", "adw_cashy_status", "success", stamp(timedelta(hours=3))),
+        ("bbbbbbbb", "adw_cashy_list_accounts", "running", stamp(timedelta(minutes=5))),
+        ("cccccccc", "adw_notes_review", "running", stamp(timedelta(days=21)))])
+    link.commit(); link.close()
+    probe = StalledAdwProbe(database, clock)
+    quiet = probe.look(check("stalled-adw", minutes=20))
+    assert quiet.ok and "1 abandoned" in quiet.detail
+    clock.at = START + timedelta(minutes=30)
+    hung = probe.look(check("stalled-adw", minutes=20))
+    assert not hung.ok and "adw_cashy_list_accounts [bbbbbbbb]" in hung.detail and "cccccccc" not in hung.detail
