@@ -31,4 +31,5 @@ class JsonFileReadSource:
         bank_key = self._bank or str(( data.get( "session" ) or {}).get( "bank" ) or "" )
         return CashyRead( ok=True, last4=self._last4 or str( account.get( "last4" ) or "" ),
                           bank=BANK_NAMES.get( bank_key, bank_key.replace( "_", " " ).title()),
-                          rows=[ CashyRow( **r ) for r in private[ "transactions" ]] )
+                          rows=[ CashyRow( **r ) for r in private[ "transactions" ]],
+                          screenshot=str( private.get( "sign_in_screenshot" ) or "" ))

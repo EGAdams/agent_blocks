@@ -20,7 +20,10 @@ class IOrgDirectory( Protocol ):
 
 
 class IStatementStore( Protocol ):
-    def store( self, statement: ShapedStatement, evidence: Path, org: OrgDecision, apply: bool ) -> StoreOutcome: ...
+    def store( self, statement: ShapedStatement, evidence: Path, org: OrgDecision, apply: bool,
+               companions: list[ Path ] | None = None ) -> StoreOutcome:
+        """`companions` (the sign-in picture) are filed beside the archived read, under its name."""
+        ...
 
 
 class IPagePublisher( Protocol ):

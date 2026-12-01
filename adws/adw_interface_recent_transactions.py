@@ -13,7 +13,9 @@ Cashy's `adw_cashy_recent_transactions.py --json-out` leaves the rows; this ADW 
 * `route`   (code) -- the account's last four digits decide the organization: in the known accounts
                       workbook -> ORG 1 (ROL Finance); unknown, or EG's own -> ORG 3.
 * `store`   (code) -- Mazda's `store_statement_transactions.py`: duplicate check, vendor resolution, insert.
-                      Dry run unless `--apply`; the books are written only with `--apply`.
+                      Dry run unless `--apply`; the books are written only with `--apply`. The read is archived
+                      in a folder of its own (scanned_statements/<year>/<name>/<name>.json), with the picture
+                      Cashy kept right after sign-in beside it as <name>.jpg.
 * `record`  (code) -- only with `--apply`: the ids it stored go into the ledger the dashboard's "Recently
                       Stored" tab reads, so a person can verify each and every one.
 * `publish` (code) -- the "Recent Transactions" page the dashboard's Reports tab shows.
@@ -30,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from dataclasses import dataclass
 from datetime import datetime
@@ -138,9 +141,10 @@ class RoutePhase( LifecycleLogged, IPhase ):
 
 class StorePhase( LifecycleLogged, IPhase ):
     def __init__( self, store: IStatementStore, statement: ShapedStatement, evidence: Path, org: OrgDecision,
-                  apply: bool, logger: ILifecycleLog ):
+                  apply: bool, logger: ILifecycleLog, companions: list[ Path ] | None = None ):
         LifecycleLogged.__init__( self, logger )
         self._store, self._statement, self._evidence, self._org, self._apply = store, statement, evidence, org, apply
+        self._companions = companions or []
 
     @property
     def params( self ) -> PhaseParams:
@@ -148,8 +152,8 @@ class StorePhase( LifecycleLogged, IPhase ):
                             description="Run Mazda's statement store: duplicate check, vendor resolution, insert (a dry run unless --apply)" )
 
     def act( self, handle: IPhaseHandle ) -> StoreOutcome:
-        outcome = self._store.store( self._statement, self._evidence, self._org, self._apply )
-        handle.log( ran=outcome.ran, dry_run=outcome.dry_run, ok=outcome.ok, parsed=outcome.parsed, stored=outcome.stored,
+        outcome = self._store.store( self._statement, self._evidence, self._org, self._apply, self._companions )
+        handle.log( sign_in_screenshot="filed beside the read" if self._companions else "none from Cashy", ran=outcome.ran, dry_run=outcome.dry_run, ok=outcome.ok, parsed=outcome.parsed, stored=outcome.stored,
                     duplicates=outcome.duplicates, uncategorized=outcome.uncategorized, failed=outcome.failed,
                     error=outcome.error, problems="; ".join( outcome.problems ),
                     warnings=" | ".join( f"{ w.expense_id }: { w.message }" for w in outcome.warnings ))
@@ -238,7 +242,9 @@ class RecentTransactionsApplication( LifecycleLogged, IApplication ):
         statement = go( run, ShapePhase( DebitStatementShaper(), read, log ))
         org = go( run, RoutePhase( WorkbookOrgDirectory(), statement.account_last4, log ))
         evidence = self._evidence( run.adw_id, read, request.read_file )
-        outcome = go( run, StorePhase( ShellStatementStore( request.store_host ), statement, evidence, org, request.apply, log ))
+        picture = self._picture( run.adw_id, read )
+        outcome = go( run, StorePhase( ShellStatementStore( request.store_host ), statement, evidence, org, request.apply, log,
+                                       [ picture ] if picture else [] ))
         go( run, RecordPhase( FileStoredLedger( request.publish_dir, request.publish_host ), outcome, org, run.adw_id, log ))
         go( run, PublishPhase( page.FilePagePublisher( request.publish_dir, request.publish_host ), statement, org, outcome, log ))
         mode = "Dry run" if outcome.dry_run else "Stored"
@@ -255,6 +261,17 @@ class RecentTransactionsApplication( LifecycleLogged, IApplication ):
         folder.mkdir( parents=True, exist_ok=True )
         target = folder / f"cashy_read_{ read.last4 or 'unknown' }.json"
         target.write_text( Path( read_file ).read_text())
+        return target
+
+    @staticmethod
+    def _picture( adw_id: str, read: CashyRead ) -> Path | None:
+        """Cashy's picture of the bank right after sign-in, kept beside the run too. Mazda files it in the statement's
+        own folder next to the read, under the same name (EG, 2026-12-01). None when Cashy kept no picture."""
+        source = Path( read.screenshot ) if read.screenshot else None
+        if source is None or not source.is_file() or source.stat().st_size == 0:
+            return None
+        target = DATA_DIR / adw_id / f"cashy_read_{ read.last4 or 'unknown' }{ source.suffix.lower() or '.jpg' }"
+        shutil.copy2( source, target )
         return target
 
     @staticmethod

@@ -19,6 +19,8 @@ class CashyRead( BaseModel ):
     bank:     str = ""
     rows:     list[ CashyRow ] = Field( default_factory=list )
     problem:  str = ""
+    #: the picture Cashy kept of the bank's page right after sign-in, on this machine ("" when none)
+    screenshot: str = ""
 
 
 class SkippedRow( BaseModel ):

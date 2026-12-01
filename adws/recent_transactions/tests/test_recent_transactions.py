@@ -112,3 +112,28 @@ def test_a_dry_run_warning_shows_on_the_page_but_marks_nothing():
     html = page.render( shaped, OrgDecision( org_id=1, known=True, reason="in the workbook" ),
                         StoreOutcome( ran=True, dry_run=True, ok=True, warnings=[ warning ]), datetime( 2026, 12, 1 ))
     assert "Two DTE bills of $106.94" in html
+
+
+def test_the_sign_in_picture_rides_with_the_read_to_the_store( tmp_path ):
+    result = json.loads( FIXTURE.read_text())
+    picture = tmp_path / "fifth_third_s_20261201-150300.jpg"
+    picture.write_bytes( b"\xff\xd8 a picture" )
+    result[ "data" ][ "private" ][ "sign_in_screenshot" ] = str( picture )
+    read_file = tmp_path / "read.json"
+    read_file.write_text( json.dumps( result ))
+    assert JsonFileReadSource( read_file ).read().screenshot == str( picture )
+    assert JsonFileReadSource( FIXTURE ).read().screenshot == ""
+    shaped = DebitStatementShaper().shape( JsonFileReadSource( read_file ).read())
+    org = OrgDecision( org_id=1, known=True, reason="x" )
+    live = ShellStatementStore( host="me@box" )._command( "/t", "s.json", "e.json", shaped, org, True, [ "e.jpg" ])
+    assert "--companion-file /t/e.jpg" in live[ 2 ]
+    assert "--companion-file" not in ShellStatementStore( host="me@box" )._command( "/t", "s.json", "e.json", shaped, org, True )[ 2 ]
+
+
+def test_local_staging_puts_every_file_in_one_folder( tmp_path ):
+    a, b = tmp_path / "x" / "statement.json", tmp_path / "y" / "read.json"
+    for f in ( a, b ):
+        f.parent.mkdir()
+        f.write_text( "{}" )
+    where = Path( ShellStatementStore()._stage( [ a, b ]))
+    assert sorted( p.name for p in where.iterdir()) == [ "read.json", "statement.json" ]

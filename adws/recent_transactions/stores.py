@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import shlex
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -20,32 +21,41 @@ class ShellStatementStore:
     def __init__( self, host: str = "", rol_dir: str = "~/rol_finances", python: str = ".venv/bin/python", timeout: int = 300 ):
         self._host, self._rol_dir, self._python, self._timeout = host, rol_dir, python, timeout
 
-    def store( self, statement: ShapedStatement, evidence: Path, org: OrgDecision, apply: bool ) -> StoreOutcome:
+    def store( self, statement: ShapedStatement, evidence: Path, org: OrgDecision, apply: bool,
+               companions: list[ Path ] | None = None ) -> StoreOutcome:
         if not statement.transactions:
             return StoreOutcome( ran=False, dry_run=not apply, ok=True, error="no debits to store" )
+        companions = [ c for c in companions or [] if c.is_file()]
         with tempfile.TemporaryDirectory() as tmp:
             parse_file = Path( tmp ) / "statement.json"
             parse_file.write_text( json.dumps( statement.parse_dict()))
             try:
-                where = self._stage( [ parse_file, evidence ])
-                done = self._run( self._command( where, parse_file.name, evidence.name, statement, org, apply ))
+                where = self._stage( [ parse_file, evidence, *companions ])
+                done = self._run( self._command( where, parse_file.name, evidence.name, statement, org, apply,
+                                                 [ c.name for c in companions ]))
             except ( OSError, subprocess.SubprocessError ) as exc:
                 return StoreOutcome( ran=False, dry_run=not apply, error=f"{ type( exc ).__name__ }: { exc }" )
         return self._outcome( done, apply )
 
     def _stage( self, files: list[ Path ]) -> str:
-        if not self._host:
-            return str( files[ 0 ].parent )
-        made = self._run( [ "ssh", self._host, "mktemp -d" ]).stdout.strip()
-        subprocess.run( [ "scp", "-q", *map( str, files ), f"{ self._host }:{ made }/" ], check=True, timeout=self._timeout )
+        """One folder holding every file the tool is given, here or on the host (they come from two folders here)."""
+        made = ( self._run( [ "ssh", self._host, "mktemp -d" ]).stdout.strip() if self._host
+                 else tempfile.mkdtemp( prefix="recent_transactions_" ))
+        if self._host:
+            subprocess.run( [ "scp", "-q", *map( str, files ), f"{ self._host }:{ made }/" ], check=True, timeout=self._timeout )
+        else:
+            for f in files:
+                shutil.copy2( f, Path( made ) / f.name )
         return made
 
     def _command( self, where: str, parse_name: str, source_name: str, statement: ShapedStatement,
-                  org: OrgDecision, apply: bool ) -> list[ str ]:
+                  org: OrgDecision, apply: bool, companion_names: list[ str ] | None = None ) -> list[ str ]:
         tool = [ self._python, TOOL, "-f", f"{ where }/{ parse_name }", "--source-file", f"{ where }/{ source_name }",
                  "--bank-name", statement.bank_name, "--account-last4", statement.account_last4,
                  "--account-last4-source", "known_cards_workbook" if org.known else "operator",
                  "--org-id", str( org.org_id ), "--document-kind", "source" ]
+        for name in companion_names or []:
+            tool += [ "--companion-file", f"{ where }/{ name }" ]
         if not apply:
             tool.append( "--dry-run" )
         if not self._host:
