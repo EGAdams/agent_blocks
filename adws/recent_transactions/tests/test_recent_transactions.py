@@ -85,3 +85,30 @@ def test_ledger_file_round_trip_and_dry_run_records_nothing(tmp_path):
     led = FileStoredLedger( str( tmp_path ))
     assert led.record( [], 1, "r" ) == 0 and not ( tmp_path / "recently_stored.json" ).exists()
     assert led.record( [ 4, 5 ], 1, "r" ) == 2 and led.record( [ 5, 6 ], 3, "r2" ) == 3
+
+
+def test_store_warnings_are_read_and_become_ledger_notes_on_both_rows(tmp_path):
+    from recent_transactions.ledger import FileStoredLedger, warnings_by_id
+    done = subprocess.CompletedProcess( [], 0, stdout='{"ok": true, "dry_run": false, "stored": 1, "expense_ids": [3510],'
+                                                       ' "warnings": [{"expense_id": 3510, "related_expense_ids": [3486],'
+                                                       ' "message": "Same day and same amount"}]}', stderr="" )
+    out = ShellStatementStore._outcome( done, True )
+    assert out.warnings[ 0 ].expense_id == 3510 and out.warnings[ 0 ].related_expense_ids == [ 3486 ]
+    warned = warnings_by_id( out.warnings )
+    assert warned[ 3510 ] == "Same day and same amount" and "expense 3510" in warned[ 3486 ]
+    led = FileStoredLedger( str( tmp_path ))
+    assert led.record( [ 3509 ], 1, "r" ) == 1
+    assert led.record( out.expense_ids, 1, "r2", warned ) == 3
+    entries = { e[ "id" ]: e for e in json.loads(( tmp_path / "recently_stored.json" ).read_text())[ "entries" ]}
+    assert "warning" not in entries[ 3509 ] and entries[ 3510 ][ "warning" ] and entries[ 3486 ][ "warning" ]
+
+
+def test_a_dry_run_warning_shows_on_the_page_but_marks_nothing():
+    from recent_transactions.ledger import warnings_by_id
+    from recent_transactions.models import StoreWarning
+    warning = StoreWarning( expense_id=-1, related_expense_ids=[ 3486 ], message="Two DTE bills of $106.94" )
+    assert warnings_by_id( [ warning ]) == {}
+    shaped = DebitStatementShaper().shape( JsonFileReadSource( FIXTURE ).read())
+    html = page.render( shaped, OrgDecision( org_id=1, known=True, reason="in the workbook" ),
+                        StoreOutcome( ran=True, dry_run=True, ok=True, warnings=[ warning ]), datetime( 2026, 12, 1 ))
+    assert "Two DTE bills of $106.94" in html

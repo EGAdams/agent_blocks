@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .models import OrgDecision, ShapedStatement, StoreOutcome
+from .models import OrgDecision, ShapedStatement, StoreOutcome, StoreWarning
 
 TOOL = "tools/receipt_scanning_tools/store_statement_transactions.py"
 
@@ -70,4 +70,8 @@ class ShellStatementStore:
                              failed=int( report.get( "failed" ) or 0 ),
                              expense_ids=[ i for i in report.get( "expense_ids" ) or [] if i > 0 ],
                              duplicate_expense_ids=list( report.get( "duplicate_expense_ids" ) or [] ),
-                             problems=list( report.get( "problems" ) or [] ), error=str( report.get( "error" ) or "" ))
+                             problems=list( report.get( "problems" ) or [] ), error=str( report.get( "error" ) or "" ),
+                             warnings=[ StoreWarning( expense_id=int( w[ "expense_id" ]),
+                                                      related_expense_ids=[ int( r ) for r in w.get( "related_expense_ids" ) or [] ],
+                                                      message=str( w.get( "message" ) or "" ))
+                                        for w in report.get( "warnings" ) or [] ])

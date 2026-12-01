@@ -44,7 +44,7 @@ from adw_modules import utils
 from adw_modules.data_types import PhaseParams
 from adw_modules.runner import Run
 from recent_transactions import page
-from recent_transactions.ledger import FileStoredLedger
+from recent_transactions.ledger import FileStoredLedger, warnings_by_id
 from recent_transactions.directory import WorkbookOrgDirectory
 from recent_transactions.interfaces import IOrgDirectory, IPagePublisher, IStoredLedger, IReadSource, IStatementShaper, IStatementStore
 from recent_transactions.models import CashyRead, OrgDecision, ShapedStatement, StoreOutcome
@@ -151,7 +151,8 @@ class StorePhase( LifecycleLogged, IPhase ):
         outcome = self._store.store( self._statement, self._evidence, self._org, self._apply )
         handle.log( ran=outcome.ran, dry_run=outcome.dry_run, ok=outcome.ok, parsed=outcome.parsed, stored=outcome.stored,
                     duplicates=outcome.duplicates, uncategorized=outcome.uncategorized, failed=outcome.failed,
-                    error=outcome.error, problems="; ".join( outcome.problems ))
+                    error=outcome.error, problems="; ".join( outcome.problems ),
+                    warnings=" | ".join( f"{ w.expense_id }: { w.message }" for w in outcome.warnings ))
         return outcome
 
 
@@ -166,8 +167,11 @@ class RecordPhase( LifecycleLogged, IPhase ):
                             description="List the stored expense ids for the Recently Stored tab, where a person verifies each one" )
 
     def act( self, handle: IPhaseHandle ) -> int:
-        total = self._ledger.record( self._outcome.expense_ids, self._org.org_id, self._adw_id ) if not self._outcome.dry_run else 0
+        warned = warnings_by_id( self._outcome.warnings )
+        total = ( self._ledger.record( self._outcome.expense_ids, self._org.org_id, self._adw_id, warned )
+                  if not self._outcome.dry_run else 0 )
         handle.log( recorded=len( self._outcome.expense_ids ) if not self._outcome.dry_run else 0, ledger_size=total,
+                    warned=",".join( str( i ) for i in warned ),
                     skipped_because="dry run" if self._outcome.dry_run else "" )
         return total
 

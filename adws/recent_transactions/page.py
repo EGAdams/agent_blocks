@@ -23,6 +23,7 @@ def render( statement: ShapedStatement, org: OrgDecision, outcome: StoreOutcome,
                f"{ outcome.uncategorized } waiting for a vendor/category, { outcome.failed } failed" ) if outcome.ran \
              else f"Not stored: { escape( outcome.error )}"
     problems = "".join( f"<li>{ escape( p )}</li>" for p in outcome.problems )
+    warnings = "".join( f"<li>{ escape( w.message )}</li>" for w in outcome.warnings )
     return ( "<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Recent Transactions</title><style>"
              "body{font-family:Arial,sans-serif;margin:0;padding:20px;background:#f1f5f9;color:#0f172a}"
              "section{background:#fff;border-radius:12px;padding:18px 20px;max-width:1100px;margin:0 auto;box-shadow:0 1px 3px rgba(0,0,0,.08)}"
@@ -35,7 +36,9 @@ def render( statement: ShapedStatement, org: OrgDecision, outcome: StoreOutcome,
              f"Read { when:%Y-%m-%d %H:%M } &bull; { mode }</p><p>{ status }.</p>"
              "<table><tr><th>Date</th><th>Description</th><th class='n'>Amount</th></tr>" + rows + "</table>"
              + ( f"<h2>Not stored</h2><ul>{ skipped }</ul>" if skipped else "" )
-             + ( f"<h2>Problems</h2><ul>{ problems }</ul>" if problems else "" ) + "</section></body></html>" )
+             + ( f"<h2>Problems</h2><ul>{ problems }</ul>" if problems else "" )
+            + ( f"<h2>Warnings -- stored, but a person should check</h2><ul>{ warnings }</ul>" if warnings else "" )
+            + "</section></body></html>" )
 
 
 class FilePagePublisher:

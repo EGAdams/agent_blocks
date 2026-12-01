@@ -47,6 +47,13 @@ class OrgDecision( BaseModel ):
     reason: str
 
 
+class StoreWarning( BaseModel ):
+    """Something stored that a person should look at: Mazda stored the row, but it looks like another one."""
+    expense_id:          int
+    related_expense_ids: list[ int ] = Field( default_factory=list )
+    message:             str
+
+
 class StoreOutcome( BaseModel ):
     ran:         bool
     dry_run:     bool = True
@@ -59,4 +66,5 @@ class StoreOutcome( BaseModel ):
     expense_ids: list[ int ] = Field( default_factory=list )
     duplicate_expense_ids: list[ int ] = Field( default_factory=list )
     problems:    list[ str ] = Field( default_factory=list )
+    warnings:    list[ StoreWarning ] = Field( default_factory=list )
     error:       str = ""
