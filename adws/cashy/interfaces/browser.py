@@ -19,6 +19,10 @@ class ICashyBrowser( IBrowserAdapter, Protocol ):
         """Raise the tab's window above every other window on the desktop. Best effort; never raises."""
         ...
 
+    def sign_in_autofilled( self ) -> bool:
+        """Has Chrome's password manager filled the one visible password field? Never reads a value; never raises."""
+        ...
+
     def capture_image( self, path: str, image_format: str = "jpeg", full_page: bool = True ) -> bool:
         """A picture of the page into `path`, kept as evidence. Best effort: False, never raises."""
         ...

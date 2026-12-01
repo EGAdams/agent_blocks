@@ -186,7 +186,7 @@ INTENT_STEPS: list[ tuple[ IntentKind, str, tuple[ str, ... ]]] = [
     ( "get_statement",    "Download one month's statement", ( "bank", "period", "account", "again" )),
     ( "find_transaction", "Open transfer activity for a payee, after checking it against your records", ( "target", "account", "bank" )),
     ( "foreground",       "Bring the bank's Chrome window to the front", ()),
-    ( "click_login",      "Press the page's Log In button so the sign-in form shows; you sign in yourself", ()),
+    ( "click_login",      "Press the page's Log In button; if Chrome has filled the form, press it to sign in, else you sign in yourself", ()),
     ( "list_accounts",    "List the accounts on the accounts page, masked to their last four digits", ()),
     ( "select_account",   "Open one account's page, chosen by name and/or last four digits", ( "account", )),
     ( "recent_transactions", "Read the latest transactions off an account's activity page", ( "account", "count", "page" )),

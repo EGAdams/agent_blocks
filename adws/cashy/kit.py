@@ -53,6 +53,7 @@ from .observing.observers import JsonlCashyObserver
 from .page.accounts import NamedAccountChooser, TileAccountReader
 from .page.transactions import DomTransactionReader
 from .page.arrival import HeadingArrivalCheck
+from .page.notices import AcknowledgeOnlyNoticeDismisser
 from .presenting.desk import CashyDesk, HttpDebugChromeProbe
 from .presenting.handoff import WordHandoffDetector
 from .page.ranker import TokenOptionRanker
@@ -134,7 +135,8 @@ class CashyKit:
             observers=self._observers, periods=wk.period_vocabulary(), download_directory=wk.download_directory,
             port=self.port, account_reader=TileAccountReader(), account_chooser=NamedAccountChooser(),
             transaction_reader=DomTransactionReader(),
-            screenshots=FolderSignInScreenshots( self.data_dir / "sign_in_screenshots" ))
+            screenshots=FolderSignInScreenshots( self.data_dir / "sign_in_screenshots" ),
+            notices=AcknowledgeOnlyNoticeDismisser())
 
     def attaching( self ) -> PinnedTabConnection | LaunchingConnection:
         if not self._launch:

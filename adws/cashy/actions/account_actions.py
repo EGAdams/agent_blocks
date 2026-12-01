@@ -1,8 +1,10 @@
 """Commands for hands-free account reading: bring the window up, press the button that shows the sign-in form,
 list the accounts, pick one, read its latest activity.
 
-Nothing here types, submits or pays. A sign-in button is pressed only while no password field is showing (once it
-is showing, the next button submits it, and that is the person's to press). An account is chosen only from the
+Nothing here types or pays. A sign-in button is pressed while no password field is showing; once one is, the next
+button submits it, and Cashy presses that one only when Chrome's password manager has already filled the form (EG,
+2026-12-01) -- she never types, never reads a field, and a phone or code check after it is the person's. An account
+is chosen only from the
 tiles `TileAccountReader` found, and every press still goes through the risk policy, so an agent can never press
 anything consequential. The words of a transaction never enter `turn.say` -- the lines are what every log keeps --
 only `turn.private`, which reaches the caller and nothing else.
@@ -48,7 +50,8 @@ class ForegroundAction:
 
 
 class ClickLoginAction:
-    """Press the page's Log In button so the sign-in form appears. The person signs in themselves."""
+    """Press the page's Log In button so the sign-in form appears. The person signs in themselves -- unless Chrome
+    has already filled the form, and then pressing Log In once more submits what Chrome filled (EG, 2026-12-01)."""
 
     def run( self, intent: Intent, turn: "Turn" ) -> None:
         bank = turn.bank
@@ -58,31 +61,71 @@ class ClickLoginAction:
         raised = turn.browser().bring_to_front()
         page = turn.read_page()
         if page.login_form:
-            turn.say( "The sign-in form is already showing" + ( " and the window is in front." if raised else "." )
-                      + " Please sign in yourself; I will not type or submit it. Tell me when you are logged in." )
-            turn.move( "awaiting_user_login" )
+            if not _submit_autofilled( turn, page ):
+                turn.say( "The sign-in form is already showing" + ( " and the window is in front." if raised else "." )
+                          + " Please sign in yourself; I will not type or submit it. Tell me when you are logged in." )
+                turn.move( "awaiting_user_login" )
             return
         if page.signed_in:
             turn.say( "You are already signed in; there is no Log In button to press." )
             return
-        words = [ w for w in bank.login_words ]
-        ranked = [ r for r in turn.services.ranker.rank( page.options, words ) if _is_login_button( r.option, words )]
-        if not ranked:
-            turn.fail( "I do not see a Log In button on this page." )
+        button = _login_button( turn, page )
+        if button is None or not turn.services.clicker.press( turn, button ):
             return
-        if len( ranked ) > 1 and ranked[ 0 ].score - ranked[ 1 ].score < 0.5:
-            turn.fail( "More than one Log In button matches (" + ", ".join( r.option.text for r in ranked[ :3 ])
-                       + "); I will not guess." )
-            return
-        if not turn.services.clicker.press( turn, ranked[ 0 ].option ):
-            return
-        after = _wait( turn, lambda: turn.read_page() if turn.read_page().login_form else None, 12.0 )
+        after = _wait( turn, lambda: _with_form( turn.read_page()), 12.0 )
         if after is None:
             turn.fail( "I pressed Log In, but the sign-in form did not appear." )
+            return
+        if _wait( turn, lambda: turn.browser().sign_in_autofilled(), AUTOFILL_SECONDS ) and _submit_autofilled( turn, after ):
             return
         turn.move( "awaiting_user_login" )
         turn.say( "The sign-in form is showing. Please sign in yourself; I will not type anything. "
                   "Tell me when you are logged in." )
+
+
+AUTOFILL_SECONDS = 3.0      # Chrome fills a form a moment after it is drawn
+SIGN_IN_SECONDS  = 30.0
+
+
+def _with_form( page: PageSnapshot ) -> PageSnapshot | None:
+    return page if page.login_form else None
+
+
+def _login_button( turn: "Turn", page: PageSnapshot ) -> PageOption | None:
+    """The page's one Log In button, or None (already said why)."""
+    words = list( turn.bank.login_words )
+    ranked = [ r for r in turn.services.ranker.rank( page.options, words ) if _is_login_button( r.option, words )]
+    if not ranked:
+        turn.fail( "I do not see a Log In button on this page." )
+        return None
+    if len( ranked ) > 1 and ranked[ 0 ].score - ranked[ 1 ].score < 0.5:
+        turn.fail( "More than one Log In button matches (" + ", ".join( r.option.text for r in ranked[ :3 ])
+                   + "); I will not guess." )
+        return None
+    return ranked[ 0 ].option
+
+
+def _submit_autofilled( turn: "Turn", page: PageSnapshot ) -> bool:
+    """Press Log In on a form Chrome has filled, then hand over to 'I'm logged in' once the bank shows it.
+    False, having pressed nothing, when Chrome did not fill it -- the person signs in as before."""
+    if not turn.browser().sign_in_autofilled():
+        return False
+    button = _login_button( turn, page )
+    if button is None:
+        return True                                         # already said why; nothing pressed
+    turn.browser().bring_to_front()                         # a real mouse press is what hands Chrome's fill to the page
+    turn.move( "awaiting_user_login" )
+    if not turn.services.clicker.press( turn, button ):
+        return True
+    turn.event( "navigating", "Chrome had filled the sign-in form, so I pressed Log In" )
+    if not _wait( turn, lambda: turn.read_page().signed_in, SIGN_IN_SECONDS ):
+        turn.say( "Chrome had filled the sign-in form, so I pressed Log In, but the bank has not shown your accounts "
+                  "yet -- it may be asking for a code or a phone check. Please finish signing in yourself and tell me "
+                  "when you are logged in." )
+        return True
+    turn.say( "Chrome had filled the sign-in form, so I pressed Log In." )
+    turn.handle( Intent( kind="logged_in" ))
+    return True
 
 
 def _is_login_button( option: PageOption, words: list[ str ]) -> bool:

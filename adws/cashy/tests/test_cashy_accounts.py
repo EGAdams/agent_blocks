@@ -120,6 +120,8 @@ class _Browser:
     def bring_to_front( self ) -> bool:
         self.raised = True
         return True
+    filled = False
+    def sign_in_autofilled( self ) -> bool: return self.filled
     def release( self ) -> None: ...
 
 
@@ -247,6 +249,124 @@ def test_click_login_with_no_such_button_reports_it( tmp_path: Path ) -> None:
     assert not turn.ok and services.clicker.pressed == []
 
 
+def _autofill_turn( tmp_path: Path, *pages: PageSnapshot, filled: bool = True ):
+    turn, browser = _signing_in( tmp_path, "awaiting_user_login" )
+    turn.services.reader = _Reader( *pages )
+    browser.filled = filled
+    return turn, browser
+
+
+LOGIN_FORM = PageSnapshot( url="https://secure.example/olb/login", title="Sign in", signed_in=False, login_form=True,
+                           options=[ _tile( 1, "Forgot username or password" ), _tile( 2, "Log In", "button" )])
+SIGNED_IN  = _page( TILES, signed_in=True )
+
+
+def test_click_login_submits_a_form_chrome_filled_and_keeps_the_sign_in_picture( tmp_path: Path ) -> None:
+    turn, browser = _autofill_turn( tmp_path, LOGIN_FORM, SIGNED_IN )
+    turn.run( Intent( kind="click_login" ))
+    said = " ".join( turn.lines )
+    assert turn.ok, turn.lines
+    assert turn.services.clicker.pressed == [ "Log In" ] and turn.session.state == "ready"
+    assert "Chrome had filled" in said and "signed in" in said
+    assert len( browser.taken ) == 1 and turn.session.sign_in_screenshot
+
+
+def test_click_login_leaves_a_form_chrome_did_not_fill_to_the_person( tmp_path: Path ) -> None:
+    turn, browser = _autofill_turn( tmp_path, LOGIN_FORM, SIGNED_IN, filled=False )
+    turn.run( Intent( kind="click_login" ))
+    assert turn.services.clicker.pressed == [] and turn.session.state == "awaiting_user_login"
+    assert "sign in yourself" in " ".join( turn.lines ) and browser.taken == []
+
+
+def test_after_pressing_a_filled_form_a_code_check_is_handed_to_the_person( tmp_path: Path, monkeypatch ) -> None:
+    import cashy.actions.account_actions as actions
+    monkeypatch.setattr( actions, "SIGN_IN_SECONDS", 0.6 )
+    still = LOGIN_FORM.model_copy( update={ "login_form": False, "options": []})     # a "we sent you a code" page
+    turn, browser = _autofill_turn( tmp_path, LOGIN_FORM, still )
+    turn.run( Intent( kind="click_login" ))
+    said = " ".join( turn.lines )
+    assert turn.ok and turn.services.clicker.pressed == [ "Log In" ]
+    assert turn.session.state == "awaiting_user_login" and "code" in said and "yourself" in said
+    assert browser.taken == []
+
+
+def test_the_first_log_in_shows_the_form_and_a_filled_form_is_then_submitted( tmp_path: Path ) -> None:
+    landing = _page([ _tile( 1, "Log In", "button" ), _tile( 2, "Open an account" )], signed_in=False )
+    turn, _ = _autofill_turn( tmp_path, landing, LOGIN_FORM, SIGNED_IN )
+    turn.run( Intent( kind="click_login" ))
+    assert turn.ok, turn.lines
+    assert turn.services.clicker.pressed == [ "Log In", "Log In" ] and turn.session.state == "ready"
+
+
+def test_a_filled_form_with_two_log_in_buttons_is_not_guessed( tmp_path: Path ) -> None:
+    two = LOGIN_FORM.model_copy( update={ "options": [ _tile( 1, "Log In", "button" ), _tile( 2, "Log in", "button" )]})
+    turn, _ = _autofill_turn( tmp_path, two )
+    turn.run( Intent( kind="click_login" ))
+    assert not turn.ok and turn.services.clicker.pressed == []
+
+
+# -- a notice box over the sign-in picture ----------------------------------------------------------
+
+class _Notices:
+    def __init__( self, heading: str ) -> None:
+        self.heading, self.order = heading, []
+    def dismiss( self, browser ) -> str:
+        self.order.append( "dismiss" )
+        return self.heading
+
+
+def test_a_notice_box_is_closed_before_the_sign_in_picture_and_named_in_the_events( tmp_path: Path ) -> None:
+    turn, browser = _signing_in( tmp_path, "awaiting_user_login" )
+    notices = _Notices( "Attention" )
+    turn.services.notices = notices
+    real_capture = browser.capture_image
+    browser.capture_image = lambda *a, **k: ( notices.order.append( "picture" ), real_capture( *a, **k ))[ 1 ]
+    turn.run( Intent( kind="logged_in" ))
+    assert notices.order == [ "dismiss", "picture" ]
+    assert any( "Attention" in e.detail and "notice" in e.detail for e in turn.events )
+
+
+class _Element:
+    def __init__( self, page: "_NoticePage" ) -> None: self._page = page
+    def click( self ) -> None:
+        self._page.clicks += 1
+        if self._page.closes:
+            self._page.boxes.pop( 0 )
+
+
+class _NoticePage:
+    """Answers FIND_NOTICE_JS the way a page would: the heading of the first plain notice, or nothing."""
+    def __init__( self, boxes: list[ str ], closes: bool = True ) -> None:
+        self.boxes, self.closes, self.clicks = list( boxes ), closes, 0
+    def _evaluate( self, script: str ):
+        return { "heading": self.boxes[ 0 ]} if self.boxes else None
+    def find( self, css: str ):
+        return [ _Element( self )] if self.boxes and css == "[data-cashy-notice]" else []
+
+
+def test_the_dismisser_presses_the_notice_once_and_names_it() -> None:
+    from cashy.page.notices import AcknowledgeOnlyNoticeDismisser
+    page = _NoticePage([ "Attention" ])
+    assert AcknowledgeOnlyNoticeDismisser( settle_seconds=0 ).dismiss( page ) == "Attention"    # type: ignore[arg-type]
+    assert page.clicks == 1
+
+
+def test_a_box_that_stays_after_the_press_is_not_claimed_closed() -> None:
+    from cashy.page.notices import AcknowledgeOnlyNoticeDismisser
+    page = _NoticePage([ "Attention" ], closes=False )
+    assert AcknowledgeOnlyNoticeDismisser( settle_seconds=0, close_seconds=0.3 ).dismiss( page ) == ""   # type: ignore[arg-type]
+    assert page.clicks == 1
+
+
+def test_no_notice_presses_nothing_and_a_broken_page_is_no_notice() -> None:
+    from cashy.page.notices import AcknowledgeOnlyNoticeDismisser
+    page = _NoticePage([])
+    assert AcknowledgeOnlyNoticeDismisser( settle_seconds=0 ).dismiss( page ) == "" and page.clicks == 0    # type: ignore[arg-type]
+    class Broken:
+        def _evaluate( self, script ): raise RuntimeError( "page went away" )
+    assert AcknowledgeOnlyNoticeDismisser( settle_seconds=0 ).dismiss( Broken()) == ""                     # type: ignore[arg-type]
+
+
 def test_list_accounts_from_an_activity_page_presses_one_named_accounts_entry( tmp_path: Path ) -> None:
     nav  = PageOption( number=1, kind="link", tag="a", text="Accounts", css="nav" )
     pay  = PageOption( number=2, kind="link", tag="a", text="Pay & Transfer", css="nav" )
@@ -315,6 +435,7 @@ def _signing_in( tmp_path: Path, state: str, works: bool = True ):
     browser = _PictureBrowser( works )
     browser.body = "53 Essential Checking x5938 activity"
     services.connection = type( "C", (), { "attach": lambda self, target, hosts: browser })()
+    services.notices = None
     turn.session.state = state
     return turn, browser
 

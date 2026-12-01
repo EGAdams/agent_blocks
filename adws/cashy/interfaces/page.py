@@ -28,3 +28,10 @@ class IArrivalCheck( Protocol ):
     """Is the page now the destination a goal names?"""
 
     def arrived( self, browser: ICashyBrowser, goal: GoalVocabulary ) -> bool: ...
+
+
+class INoticeDismisser( Protocol ):
+    """Close a bank's notice box -- one that offers nothing but OK or Close -- so it does not cover the page.
+    Returns the box's heading when one was closed, "" when there was none or it was not plainly a notice."""
+
+    def dismiss( self, browser: ICashyBrowser ) -> str: ...

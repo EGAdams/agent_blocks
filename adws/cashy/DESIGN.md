@@ -1,7 +1,8 @@
 # Cashy -- design
 
 Cashy is a banking navigation agent. She reads a bank page's DOM, never a
-picture of it, and the person signs in themselves. Whatever she learns
+picture of it, and the person signs in themselves (she presses Log In only
+on a form Chrome has already filled). Whatever she learns
 becomes a versioned browser playback that she, the Smart Menu, Toyota and
 Sydney all run the same way.
 
@@ -167,10 +168,23 @@ sequenceDiagram
   account showed if the bank's site is ever gone. It goes to
   `adw_data/cashy/sign_in_screenshots/`. Its path is kept on the session
   (`sign_in_screenshot`) and handed back with a recent-transactions read.
-  A picture that can't be taken never fails a sign-in.
+  A picture that can't be taken never fails a sign-in. Before taking it,
+  `INoticeDismisser` (`page/notices.py`) closes a bank's notice box, like
+  Fifth Third's "Attention: Well, that didn't go as planned", which covered
+  the first picture. It closes a box only when the box has no field and
+  every button in it is OK, Close, Dismiss, Got it or an x; a box offering
+  "Stay signed in" or asking for a code is left alone. The box's heading
+  goes in the event line, and a box that stays open isn't reported closed.
 - **The person signs in.** No action types into a field. `AwaitingLoginState`
   waits, and the reader detects a sign-in form by its password `input` type
-  without ever reading a value.
+  without ever reading a value. There is one exception (EG, 2026-12-01).
+  When Chrome's password manager has already filled the form, `click_login`
+  presses its one Log In button with a real mouse press, then hands over to
+  `logged_in`, which checks the page and takes the picture.
+  `sign_in_autofilled()` answers only yes or no: one drawn password field
+  matching `:-webkit-autofill`. A value the person typed doesn't count, and
+  no value is read. If the bank doesn't show the accounts within 30 seconds
+  (a code or a phone check), the sign-in goes back to the person.
 - **Consequential steps.** `GuardedOptionClicker` asks the `IRiskPolicy`
   chain (`NamedDestinationRiskPolicy` → `ReadOnlyAwareRiskPolicy` →
   `KeywordConsequenceClassifier`). If the step is consequential, Cashy asks,

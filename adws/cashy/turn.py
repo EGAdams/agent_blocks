@@ -20,7 +20,7 @@ from .interfaces.finance import IAccountBanks, ITransferRecords
 from .interfaces.learning import IProcedureMemory, IWorkflowRegistry, IWorkflowResolver, IWorkflowSaver
 from .interfaces.navigation import IExplorer, IFailureReporter, IOptionClicker, IPlaybackRunner, IStatementLocator
 from .interfaces.observing import ICashyObserver
-from .interfaces.page import IArrivalCheck, IDomReader, IOptionRanker, IRiskPolicy
+from .interfaces.page import IArrivalCheck, IDomReader, INoticeDismisser, IOptionRanker, IRiskPolicy
 from .interfaces.session import IActionRegistry, ISessionStateMachine
 from .models import Activity, BankProfile, CashyEvent, CashySession, Intent, PageSnapshot, Question, SessionStateName
 
@@ -42,7 +42,8 @@ class CashyServices:
                   reporter: IFailureReporter, observers: list[ ICashyObserver ], periods: IPeriodVocabulary,
                   download_directory: Callable[[], str ], port: int,
                   account_reader: IAccountReader, account_chooser: IAccountChooser,
-                  transaction_reader: ITransactionReader, screenshots: ISignInScreenshots | None = None ) -> None:
+                  transaction_reader: ITransactionReader, screenshots: ISignInScreenshots | None = None,
+                  notices: INoticeDismisser | None = None ) -> None:
         self.banks      = banks
         self.machine    = machine
         self.actions    = actions
@@ -74,6 +75,7 @@ class CashyServices:
         self.account_chooser    = account_chooser
         self.transaction_reader = transaction_reader
         self.screenshots        = screenshots
+        self.notices            = notices
 
 
 class Turn:
@@ -140,6 +142,10 @@ class Turn:
             browser = self.browser()
         except Exception:                                   # noqa: BLE001 -- no browser, no picture; still signed in
             return
+        if self.services.notices is not None:
+            closed = self.services.notices.dismiss( browser )   # a notice box would cover what the picture is for
+            if closed:
+                self.event( "navigating", f"closed the bank's notice box ('{ closed }') before the picture" )
         path = self.services.screenshots.capture( browser, self.session.bank, self.session.id )
         if path:
             self.session.sign_in_screenshot = path

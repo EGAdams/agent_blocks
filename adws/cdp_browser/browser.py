@@ -104,6 +104,14 @@ _SAVE_SHOWN = """(() => {
   return true;
 })()"""
 
+#: True only when exactly one password field is drawn and Chrome marks it autofilled. Reads no value.
+_AUTOFILLED_JS = """(() => {
+  const filled = e => { try { return e.matches(':-webkit-autofill') || e.matches(':autofill'); } catch (x) { return false; } };
+  const shown = [...document.querySelectorAll('input[type=password]')].filter(e => {
+    const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+  return shown.length === 1 && filled(shown[0]);
+})()"""
+
 
 #: The document.readyState values that count as having reached a wanted state.
 _AT_LEAST = { "complete": ( "complete", ), "interactive": ( "interactive", "complete" )}
@@ -197,6 +205,15 @@ class CdpWorkflowBrowser:
     def is_foreground( self ) -> bool:
         """Does the page itself say it is the visible tab? (document.visibilityState)"""
         return self._evaluate( "document.visibilityState" ) == "visible"
+
+    def sign_in_autofilled( self ) -> bool:
+        """Has Chrome's password manager filled the page's one visible password field? A yes or no and nothing
+        more: no value is read (until a person touches the page Chrome hides an autofilled value from scripts
+        anyway), and two password fields, or none, is a no."""
+        try:
+            return self._evaluate( _AUTOFILLED_JS ) is True
+        except ( BrowserWorkflowError, CdpCommandError ):
+            return False
 
     def capture_png( self, path: str ) -> bool:
         """Page.captureScreenshot of the visible page into `path`. False if the browser gave no image.
