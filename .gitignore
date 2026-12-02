@@ -88,3 +88,6 @@ adws/adw_data/bati_desktop/
 adws/adws/adw_data/sessions/
 adws/adws/adw_data/sssf.db*
 adws/adw_data/supervisor_audit/
+
+# Patch backup files remain local.
+*.orig
