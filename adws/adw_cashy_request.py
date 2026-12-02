@@ -33,4 +33,4 @@ if __name__ == "__main__":
     if "--session" not in argv:
         argv += [ "--session", "post_office" ]
     sys.exit( run_browser_operation( "cashy_turn", __doc__, argv, FLAGS,
-                                     catalog=cashy_operations, default_transport="cdp" ))
+                                     catalog=cashy_operations, default_transport="cdp", stamp_adw_id=True ))

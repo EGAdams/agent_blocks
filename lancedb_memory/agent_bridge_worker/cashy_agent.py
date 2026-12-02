@@ -225,7 +225,8 @@ class CashyMachineAgent:
                     "state": data.get( "state" ) or saved.get( "state" ), "bank": saved.get( "bank", "" ),
                     "tab": tab, "url": saved.get( "url", "" ), "title": title,
                     "task": saved.get( "task", {}), "question": saved.get( "question", "" ),
-                    "events": data.get( "events", [])[ -20: ]}
+                    "events": data.get( "events", [])[ -20: ],
+                    "adw_id": str( data.get( "adw_id" ) or "" )}     # the run in the ADW Object Debugger
         #: what the caller asked to be told (accounts, transactions). It reaches the caller in this result and
         #: nowhere else: not the summary, not a log line, not the events above.
         private = data.get( "private" ) if isinstance( data.get( "private" ), dict ) else {}

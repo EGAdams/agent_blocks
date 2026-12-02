@@ -257,6 +257,16 @@ def test_private_result_reaches_the_caller_but_not_the_summary():
     assert "ACME" not in out.summary and out.summary.endswith( "Read 1 transaction." )
 
 
+def test_the_adw_run_id_reaches_the_caller():
+    class Stamped( FakeCommands ):
+        def start( self, adw, flags ):
+            r = super().start( adw, flags )
+            r.answer[ "data" ][ "adw_id" ] = "c2a853bb"
+            return r
+    out = run( agent( Stamped()), task( req( "list_accounts" ), "inspect" ))
+    assert out.details[ "adw_id" ] == "c2a853bb"
+
+
 def test_uv_argv_knows_the_new_adws():
     u = UvCashyCommands( Path( "/uv" ), Path( "/adws" ), Path( "/" ))
     argv = u.argv( "recent_transactions", { "session": "s", "account": "Essential Checking 5938", "count": "10" }, "/r" )

@@ -67,6 +67,15 @@ GATE_FLAGS = [
 ]
 
 
+class PhaseRefused( Exception ):
+    """An operation answered ok=False. Raised inside the phase so the run record shows the phase failed, then
+    caught by `run_browser_operation`, which still has the outcome to print and write."""
+
+    def __init__( self, outcome: OperationOutcome ):
+        super().__init__( outcome.line.splitlines()[ 0 ] if outcome.line else "refused" )
+        self.outcome = outcome
+
+
 class BrowserOperationPhase( LifecycleLogged, IPhase ):
     """One operation as one lifecycle phase, its `redact` keys hidden in the log."""
 
@@ -85,6 +94,8 @@ class BrowserOperationPhase( LifecycleLogged, IPhase ):
         handle.log( args=_loggable( self._args, hidden ))
         outcome = self._operation.run( self._args )
         handle.log( ok=outcome.ok, line=outcome.line, data=_loggable( outcome.data, hidden ))
+        if not outcome.ok:
+            raise PhaseRefused( outcome )
         return outcome
 
 
@@ -110,7 +121,10 @@ def run_browser_operation( name: str, description: str, argv: list[ str ], flags
         args[ "adw_id" ] = run.adw_id
 
     def as_phase( step: IOperation, step_args: dict[ str, Any ]) -> OperationOutcome:
-        return executor.execute( run, BrowserOperationPhase( step, step_args, log ))
+        try:
+            return executor.execute( run, BrowserOperationPhase( step, step_args, log ))
+        except PhaseRefused as refused:                   # the phase is recorded as failed; the answer still stands
+            return refused.outcome
 
     steps   = getattr( op, "steps", None )
     outcome = op.run( args, step_runner=as_phase ) if steps else as_phase( op, args )

@@ -27,4 +27,4 @@ FLAGS = [
 
 if __name__ == "__main__":
     sys.exit( run_browser_operation( "cashy_find_transaction", __doc__, sys.argv[ 1: ], FLAGS,
-                                     catalog=cashy_operations, default_transport="cdp" ))
+                                     catalog=cashy_operations, default_transport="cdp", stamp_adw_id=True ))

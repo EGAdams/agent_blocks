@@ -475,3 +475,23 @@ def test_a_read_on_a_session_signed_in_before_pictures_takes_one_first( tmp_path
     turn, browser = _signing_in( tmp_path, "ready" )
     turn.run( Intent( kind="recent_transactions", account="essential checking 5938", count=2 ))
     assert turn.ok and len( browser.taken ) == 1 and Path( turn.private[ "sign_in_screenshot" ]).is_file()
+
+def test_a_refused_operation_leaves_its_phase_failed_but_still_answers():
+    import pytest
+    for needed in ( "yaml", "rich", "dotenv" ):
+        pytest.importorskip( needed )
+    import browser_workflow_adw as adw
+    from agent_comms.operations.base import OperationOutcome
+    class Op:
+        name, performer, description = "x", "t", "d"
+        def run( self, args ):
+            return OperationOutcome( ok=False, line="no", data={})
+    class Log:
+        def __getattr__( self, name ):
+            return lambda *a, **k: None
+    handle = type( "H", (), { "log": lambda self, **k: None })()
+    try:
+        adw.BrowserOperationPhase( Op(), {}, Log()).act( handle )
+        raise AssertionError( "a refusal must fail the phase" )
+    except adw.PhaseRefused as refused:
+        assert refused.outcome.line == "no"
