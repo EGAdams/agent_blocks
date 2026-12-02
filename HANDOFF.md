@@ -1,3 +1,39 @@
+# Git checkpoint — 2026-12-02
+
+- User authorized committing and pushing all pending work here and in associated
+  repositories on this machine. All 27 audited active project checkouts were clean
+  after the source commits; this handoff is the final checkpoint commit.
+- Twelve repository branches were pushed and their remote HEADs verified:
+  agent_blocks/main, letta-code/main, rol_finances/main,
+  spa_documentation/master, chinese_remote_system/master, planner/main,
+  rpi-rgb-led-matrix/master, digi/main, yonex/main, wilson/main,
+  super-simple-software-factory/main, lettabot/diag/executor-run-trace.
+- Local commits only (no remote): server_tools, rivertest2, tactical_debug_toolbox.
+  SwarmForge guidance is committed as 96116ea, but GitHub denied writing to
+  unclebob/swarm-forge (403). No remote or permission settings were changed.
+- lettabot-restored was safely fast-forwarded to the primary checkout’s saved
+  checkpoint. Existing branches were preserved. Other machines were untouched.
+- Tests: supervisor 145; dashboard focused Python 206; JS 3107 pass/2 skip;
+  tax intake 6; smart menu 9; SwarmForge 24 tests/91 assertions. Documentation
+  consistency and real browser diagrams passed. Normal dashboard hooks passed.
+  Server tools: 6 pass, one pre-existing missing-client-function failure.
+- Shared dashboard HTML/boot changes were split by feature in a temporary
+  detached checkout with normal hooks; that checkout has been removed.
+  Existing Recently Stored edits exactly matched origin and were fast-forwarded
+  without changing their bytes. Generated traces, binaries and runtime records
+  remain on disk, outside Git. Financial source archives were committed.
+- Saved the reusable commit-everything skill for Codex under
+  ~/.codex/skills/commit-everything/SKILL.md; validation passed.
+- Detailed per-repository commits, push evidence, test limits and preserved
+  files: mailbox/git_checkpoint_20261202/report.md (local, intentionally ignored).
+  Initial patches and command logs: /tmp/git-checkpoint-20261202/.
+- Next action on Mom’s machine: read local instructions and handoffs, preserve
+  local edits, fetch and fast-forward agent_blocks/main, letta-code/main,
+  rol_finances/main and spa_documentation/master if present. Do not deploy or
+  restart services as part of the Git update. BATI/R46 Git was not inspected.
+
+---
+
 # Shared development resources channel (read only) — 2026-11-30
 
 - `agent_bridge/shared_dev/`: allowlisted, hash-checked copy of the GoF constitution and the live-update code
