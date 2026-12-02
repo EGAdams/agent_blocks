@@ -10,8 +10,14 @@
 A pass with nothing to take up runs no model. The agent works in a boxed clone; nothing is printed, mailed,
 resent, deployed or closed.
 """
+import argparse
+import json
+import re
 import sys
+from functools import partial
+from time import monotonic, sleep
 from pathlib import Path
+from urllib.error import URLError
 
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
@@ -20,10 +26,94 @@ from machine_supervisor.adw import finish, start                         # noqa:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sheila-key", help="stable assignment key for an explicit read-only Sheila dispatch")
+    parser.add_argument("--title")
+    parser.add_argument("--prompt-file", type=Path)
+    parser.add_argument("--json-out")
+    parser.add_argument("--retry-refused", action="store_true", help="retry once after a pre-execution refusal was corrected")
+    args = parser.parse_args()
+    if args.sheila_key is not None:
+        if not re.fullmatch(r"[a-z0-9-]{1,60}", args.sheila_key) or not args.title or args.prompt_file is None:
+            parser.error("--sheila-key requires a lowercase key, --title, and --prompt-file")
+        try:
+            prompt = args.prompt_file.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError) as error:
+            parser.error(str(error))
+        if not prompt or len(prompt) > 7800:
+            parser.error("prompt must be 1 to 7800 characters")
+        return dispatch_sheila(args.sheila_key, args.title, prompt, args.json_out, args.retry_refused)
     adw_id, kit = start("continue")
     outcome = kit.continuation.run()
     line = f"{outcome.idle} idle; {outcome.request_id or '-'} {outcome.note}"
     return finish(None, True, line, outcome.model_dump(), adw_id)
+
+
+def dispatch_sheila(key: str, title: str, prompt: str, json_out: str | None, retry_refused: bool = False) -> int:
+    adw_id, kit = start("continue Sheila")
+    call = partial(kit.request_desk.call, retries=2)
+    match = f"supervisor assignment {key}"
+    request_id = task_id = ""
+    try:
+        if prompt.startswith("{"):
+            operation = json.loads(prompt)
+            match = f"sheila:{operation['sheila']}"
+            if operation["sheila"] == "run_adw":
+                match += f":{operation['adw']}"
+        else:
+            prompt = f"{match}\n\n{prompt}"
+        view = call("/requests", {
+            "title": title, "agents": ["sheila"], "idempotency_key": f"sheila-{key}",
+            "deliverables": [{"label": title, "agent": "sheila", "operation": "inspect", "match": match,
+                              "post_office_reply": True}],
+        })
+        request_id = view["request_id"]
+        children = view.get("child_tasks", [])
+        existing = view["deliverables"][0]["task_id"]
+        attempt = f"supervisor-sheila-{key}"
+        if existing and retry_refused and len(children) == 1:
+            prior = call(f"/tasks/{existing}")
+            if prior["state"] == "failed" and (prior.get("last_error") or "").startswith("refused by the worker:"):
+                existing = None
+                attempt += "-retry"
+        if existing:
+            task_id = existing
+        else:
+            task = call("/tasks", {
+                "schema_version": "1.0", "task_type": "agent_task", "agent": "sheila", "workspace": "sheila",
+                "operation": "inspect", "approval_mode": "read_only", "request_id": request_id,
+                "idempotency_key": attempt, "prompt": prompt,
+            })
+            task_id = task["task_id"]
+        last_phase = None
+        until = monotonic() + 1200
+        while monotonic() < until:
+            task = call(f"/tasks/{task_id}")
+            state = task["state"]
+            view = call(f"/requests/{request_id}")
+            phase = "stalled" if view.get("timer") in {"warning", "escalated"} and state != "succeeded" else state
+            if phase != last_phase:
+                kit.log.line(f"[{adw_id}] Sheila {request_id} {task_id}: {phase}")
+                last_phase = phase
+            if state in {"failed", "cancelled"}:
+                raise ValueError(task.get("last_error") or state)
+            if state == "succeeded":
+                if any(item["status"] == "unconfirmed" for item in view["deliverables"]):
+                    raise ValueError("completion lacked a correlated Post Office reply")
+                if view["state"] == "completed":
+                    result = call(f"/tasks/{task_id}/result")
+                    correlation = (result.get("details") or {}).get("post_office_correlation_id")
+                    if not result.get("ok") or not correlation or not view.get("completion_evidence"):
+                        raise ValueError("completion lacked a correlated Post Office reply or request evidence")
+                    line = f"Sheila {request_id} {task_id} completed; Post Office {correlation}"
+                    kit.log.line(f"[{adw_id}] {line}")
+                    return finish(json_out, True, line, {"request": view, "result": result}, adw_id)
+            sleep(5)
+        raise ValueError("timed out awaiting completion; the existing task can still be checked by its id")
+    except (OSError, URLError, ValueError, TypeError, KeyError) as error:
+        line = f"Sheila {request_id or '-'} {task_id or '-'}: {error}"
+        kit.log.line(f"[{adw_id}] {line}")
+        return finish(json_out, False, line, {"request_id": request_id, "task_id": task_id}, adw_id)
 
 
 if __name__ == "__main__":

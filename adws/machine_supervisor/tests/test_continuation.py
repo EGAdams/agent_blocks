@@ -4,15 +4,36 @@ import shutil
 import subprocess
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from pathlib import Path
+from urllib.error import URLError
 
 import pytest
 
-from machine_supervisor.adapters.continuation import Bubblewrap
+from machine_supervisor.adapters import continuation as adapters
+from machine_supervisor.adapters.continuation import Bubblewrap, GatewayRequestDesk
 from machine_supervisor.adapters.stores import FileFollowUpLedger
 from machine_supervisor.guards.bash_guard import verdict
 from machine_supervisor.models import AgentReport
 from machine_supervisor.operations.continuation import PER_REQUEST, Continuation
+
+
+def test_gateway_transport_retry_reuses_the_same_idempotent_submission(tmp_path, monkeypatch):
+    token = tmp_path / "token"
+    token.write_text("test")
+    calls = []
+
+    def urlopen(request, timeout):
+        calls.append(request.data)
+        if len(calls) == 1:
+            raise URLError("temporary network failure")
+        return BytesIO(b'{"task_id":"original-task"}')
+
+    monkeypatch.setattr(adapters.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(adapters, "sleep", lambda _: None)
+    desk = GatewayRequestDesk("https://example.invalid", token)
+    assert desk.call("/tasks", {"idempotency_key": "one-assignment"}, retries=2) == {"task_id": "original-task"}
+    assert len(calls) == 2 and calls[0] == calls[1]
 
 
 class Clock:

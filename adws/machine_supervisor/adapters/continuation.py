@@ -6,6 +6,7 @@ import shutil
 import urllib.error
 import urllib.request
 from pathlib import Path
+from time import sleep
 
 from ..interfaces import IBox, IBriefWriter, ICliFactory
 from ..models import AgentReport, Machine
@@ -31,17 +32,31 @@ class GatewayRequestDesk:
         return self._post(request_id, {"action": "release", "reason": reason})
 
     def _post(self, request_id: str, body: dict) -> bool:
-        request = urllib.request.Request(
-            f"{self._base_url}/requests/{request_id}/supervise", data=json.dumps(body).encode(), method="POST",
-            headers={"Authorization": "Bearer " + self._token_file.read_text().strip(),
-                     "Content-Type": "application/json", "User-Agent": "request-supervisor/1"})
         try:
-            with urllib.request.urlopen(request, timeout=30):
-                return True
+            self.call(f"/requests/{request_id}/supervise", body)
+            return True
         except urllib.error.HTTPError as error:
             if error.code == 409:
                 return False
             raise
+
+    def call(self, path: str, body: dict | None = None, *, retries: int = 0) -> dict:
+        request = urllib.request.Request(
+            self._base_url + path, data=None if body is None else json.dumps(body).encode(),
+            headers={"Authorization": "Bearer " + self._token_file.read_text().strip(),
+                     "Content-Type": "application/json", "User-Agent": "request-supervisor/1"})
+        # Callers opt in only for reads and idempotency-keyed submissions.
+        for attempt in range(retries + 1):
+            try:
+                with urllib.request.urlopen(request, timeout=30) as reply:
+                    return json.load(reply)
+            except urllib.error.HTTPError as error:
+                if error.code < 500 or attempt == retries:
+                    raise
+            except (urllib.error.URLError, TimeoutError):
+                if attempt == retries:
+                    raise
+            sleep(2 ** attempt)
 
 
 class Bubblewrap:

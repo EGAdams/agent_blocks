@@ -137,8 +137,9 @@ class Kit:
         boxed = lambda folder: ClaudeCli(machine, policy, guard, self.steps, box, folder)   # noqa: E731
         desk_token = Path(os.environ.get("MACHINE_SUPERVISOR_DESK_TOKEN")
                           or home / ".config/agent_bridge/request_supervisor_token")
+        self.request_desk = GatewayRequestDesk("https://bridge.americansjewelry.com/api/agent-bridge/v1", desk_token)
         self.continuation = Continuation(
-            requests, GatewayRequestDesk("https://bridge.americansjewelry.com/api/agent-bridge/v1", desk_token),
+            requests, self.request_desk,
             CloneWorkspace(work, [Path(machine.repo), home / "letta-code"], box, machine),
             BoxedContinuationAgent(boxed, briefs, machine, policy.continue_timeout),
             FileFollowUpLedger(root / "continuation.json"), self.lock, self.clock, self.log, policy.continue_timeout,
