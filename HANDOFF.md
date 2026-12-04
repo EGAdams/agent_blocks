@@ -1849,3 +1849,48 @@ Content hashes for all five existing notes matched before and after.
   wrote 62 bytes directly to /dev/tty1 at 0.12 seconds per byte without
   injecting shell input or changing console permissions. Screen visibility
   was not independently confirmed.
+
+## Dad's terminal saver stopped on dadscomputer — 2026-12-04 UTC
+
+- Confirmed active physical VT tty1 and foreground saver
+  `bash ./agent_blocks/terminal-saver.sh` (PID 3420) through the process
+  table, its tty file descriptors, and its open script. Sent SIGTERM to
+  that PID only. Verified its exit and that login shell PID 2708 regained
+  the foreground. No service or persistent console setting changed.
+- Sent a console unblank sequence and wrote “Hello Dad! This is ChatGPT
+  typing live.” directly to tty1 at 0.2 seconds per character. tty1 stayed
+  active. /dev/vcs1 denied access, so screen contents were not verified.
+
+## Dad's terminal saver rotation — 2026-12-04 UTC
+
+- Added `ls -lart` to `/home/adamsl/agent_blocks/terminal-saver.sh`.
+  It inherits the launch directory, which was `/home/adamsl` on tty1.
+- Bash syntax passed. An isolated run exercised all six rotation entries,
+  confirmed no consecutive repeats, and listed a hidden file in its launch
+  directory. The saver was stopped. Its next launch reads the new rotation.
+
+## Dad's terminal saver restart check — 2026-12-04 UTC
+
+- Bridge task t_5e65cf7a3bf06a73223615a1 succeeded. Bash syntax passed and
+  the script contains `ls -lart` in both the rotation and its dispatch.
+- Active physical console tty1 had only its original foreground login bash,
+  PID 2708, in /home/adamsl. No temporary shell or saver was running there.
+  The established launch from that prompt is `./agent_blocks/terminal-saver.sh`.
+- The Bridge worker has no controlling terminal and tty input injection is
+  disabled. No process was stopped or started. Dad or EG can launch the saver
+  from the existing tty1 login prompt.
+
+## Dad's tty1 hands-free saver follow-up — 2026-12-04 UTC
+
+- Reviewed Bridge task t_6e471cfd5ff10277a30a5fbe. On dadscomputer,
+  tty1 was active, login Bash PID 2708 still owned its foreground process
+  group, and no saver instance was running.
+- No saver launcher turned up in local helper, systemd, or login startup
+  checks. Opening /dev/tty1 for output was permitted, but the Bridge has no
+  controlling tty and tcgetpgrp returned ENOTTY. Redirection would draw over
+  the login prompt and leave Ctrl+C directed to the shell. Screen readback
+  via /dev/vcs1 and /dev/vcsa1 returned EACCES. Nothing was launched.
+- For hands-free operation, an administrator can provision a tty1 login
+  session integration that starts the fixed saver as a foreground job
+  within the existing shell and returns to its prompt on exit. Provide an
+  authorized screen readback path if remote verification is required.
