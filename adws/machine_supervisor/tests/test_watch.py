@@ -81,3 +81,18 @@ def test_a_todo_left_in_process_by_a_dead_worker_starts_the_worker_to_resume_it(
     lock.taken.discard("supervisor")
     outcome = watch.run()
     assert watch.todo.nudges == 1 and "interrupted todo: worker started to resume it" in outcome.lines
+
+
+def test_a_network_outage_wakes_nobody_until_it_is_over(tmp_path):
+    watch, s, _, _, waker, _ = build(tmp_path, {"unit"})         # threshold 1
+
+    class Line:
+        said = "no internet connection"
+        def problem(self): return self.said
+    watch._connection = line = Line()
+    for _ in range(5):                                           # no wake spent, no incident, no mail
+        outcome = watch.run()
+        assert outcome.incident is None and "network outage (no internet connection)" in " ".join(outcome.lines)
+    assert waker.woken == [] and s.outbox.pending() == []
+    line.said = ""
+    assert watch.run().incident is not None and len(waker.woken) == 1

@@ -49,6 +49,9 @@ keeps failing.
   `~/.config/machine_supervisor/settings.json`, never the repo), one exact subject, and a body whose
   SHA-256 matches. Mail counts as sent only when the connector's tool result says so.
 - **Wake limit**: `max_wakes_per_day`; after that a mail is held and the check left alone.
+- **A network outage wakes nobody** (`adapters/connection.py`, behind `IConnection`): a supervisor is a model
+  run and cannot work offline. The watch logs the outage (no internet, or only names failing) and wakes her on the
+  first run back online if the check still fails. Nothing is counted against the wake limit.
 - **One supervisor at a time** per machine (lock `supervisor`); the watch has its own lock.
 - Gmail has no priority field. "High priority" is a subject prefix.
 - **Usage limit is a wait, not a failure** (`adapters/usage_limit.py`, behind `IUsageLimit`): when the Claude CLI

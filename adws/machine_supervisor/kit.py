@@ -21,6 +21,7 @@ from .adapters.catalog import JsonMachineCatalog
 from .adapters.handoffs import FileHandoffBoxes
 from .adapters.codex_agent import CodexCli
 from .adapters.continuation import (BoxedContinuationAgent, Bubblewrap, CloneWorkspace, GatewayRequestDesk)
+from .adapters.connection import SocketConnection
 from .adapters.live import PostOfficeSteps
 from .adapters.mailer import ChainMailer, GmailConnectorMailer, NoConnectorMailer, peer_mailers
 from .adapters.probes import CommandProbe, HttpProbe, ProbeRegistry, TcpProbe, UnitProbe
@@ -114,7 +115,7 @@ class Kit:
                                    self.lock, self.log)
         collect = DetachedNudge([machine.python, script("adw_machine_collect.py")], background, env)
         self.watch = Watch(self.catalog, self.probe, self.state, self.incidents, self.lock, self.clock, waker,
-                           self.outbox, flush_mail, work_todos, self.boxes, self.log, collect)
+                           self.outbox, flush_mail, work_todos, self.boxes, self.log, collect, SocketConnection())
         self.escalation = Escalation(self.catalog, self.probe, self.incidents, self.agents, self.alerter, self.mailer,
                                      self.state, self.lock, self.clock, self.log)
         # The Gateway is read with a client token (a client sees every request over REST); only SQMC runs this.

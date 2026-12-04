@@ -30,6 +30,11 @@ class IProbe(Protocol):
     def look(self, check: Check) -> CheckResult: ...
 
 
+class IConnection(Protocol):
+    """This machine's way out. A supervisor is a model run, so without it she can do nothing."""
+    def problem(self) -> str: ...        # "" when there is a connection, else what is wrong
+
+
 class IWatchState(Protocol):
     def load(self) -> WatchState: ...
     def save(self, state: WatchState) -> None: ...

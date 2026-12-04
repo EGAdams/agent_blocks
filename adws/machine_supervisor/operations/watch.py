@@ -6,7 +6,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta
 
-from ..interfaces import (IClock, IHandoffBoxes, IIncidentStore, ILock, IMachineCatalog, INudge, IOutbox, IProbe,
+from ..interfaces import (IClock, IConnection, IHandoffBoxes, IIncidentStore, ILock, IMachineCatalog, INudge, IOutbox, IProbe,
                           IRunLog, IWaker, IWatchState)
 from ..models import Check, CheckCounter, CheckResult, Incident, Unresolved, WatchOutcome, WatchState
 from . import letters
@@ -19,11 +19,12 @@ SUPERVISOR = "supervisor"
 class Watch:
     def __init__(self, catalog: IMachineCatalog, probe: IProbe, state: IWatchState, incidents: IIncidentStore,
                  lock: ILock, clock: IClock, waker: IWaker, outbox: IOutbox, flush: INudge, todo_worker: INudge,
-                 boxes: IHandoffBoxes, log: IRunLog, collect: INudge | None = None) -> None:
+                 boxes: IHandoffBoxes, log: IRunLog, collect: INudge | None = None,
+                 connection: IConnection | None = None) -> None:
         self._catalog, self._probe, self._state, self._incidents = catalog, probe, state, incidents
         self._lock, self._clock, self._waker, self._outbox = lock, clock, waker, outbox
         self._flush, self._todo_worker, self._boxes, self._log = flush, todo_worker, boxes, log
-        self._collect = collect
+        self._collect, self._connection = collect, connection
 
     def look(self) -> list[CheckResult]:
         return [self._probe.look(check) for check in self._catalog.me().checks]
@@ -64,7 +65,11 @@ class Watch:
                 state.outbox_tried = None
                 lines.append(f"{', '.join(back)}: passing again")
             incident = None
-            if due:
+            offline = self._connection.problem() if due and self._connection is not None else ""
+            if offline:                                  # counters stand, so the first run back online wakes her
+                lines.append(f"{', '.join(r.check for r in due)}: failing during a network outage ({offline}); "
+                             "the supervisor is woken once it is over, if still needed")
+            elif due:
                 incident, said = self._wake(state, [checks[r.check] for r in due], due, now)
                 lines.append(said)
             self._nudges(state, now, woke=incident is not None, lines=lines)
