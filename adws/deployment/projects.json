@@ -38,7 +38,7 @@
       "check_timeout_seconds": 600,
       "units": ["toyota-receptionist.service", "sydney-receptionist.service", "mazda-receptionist.service",
                 "liz-receptionist.service", "yolanda-receptionist.service", "cashy-agent.service",
-                "object-inspector.service"],
+                "object-inspector.service", "agent-bridge-live.service"],
       "self_units": ["agent-bridge-worker.service", "agent-bridge-worker-express.service"],
       "restart_when": ["*.py", "*.json", "*.yaml", "*.toml"],
       "log_files": {"toyota.log": "/tmp/toyota_receptionist.log", "sydney.log": "/tmp/sydney_receptionist.log",
@@ -50,6 +50,7 @@
         {"name": "cashy-agent.service", "kind": "unit", "unit": "cashy-agent.service"},
         {"name": "inspector API", "kind": "http", "url": "http://127.0.0.1:8790/api/health", "contains": "\"ok\": true"},
         {"name": "agent-bridge-worker.service", "kind": "unit", "unit": "agent-bridge-worker.service"},
+        {"name": "agent-bridge-live.service", "kind": "unit", "unit": "agent-bridge-live.service"},
         {"name": "agent-bridge-worker-express.service", "kind": "unit", "unit": "agent-bridge-worker-express.service"},
         {"name": "general worker heartbeat", "kind": "file_fresh", "path": "~/.cache/agent_bridge/worker_health.json", "max_age_seconds": 600}
       ],
