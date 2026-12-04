@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 from ..models import BankAccount, Intent, PageOption, PageSnapshot, Transaction
 from ..page.ranker import ACTIONABLE
+from .bank_actions import on_hosts
 from .page_actions import arrive
 
 if TYPE_CHECKING:
@@ -329,7 +330,7 @@ def ensure_accounts_page( turn: "Turn" ) -> PageSnapshot | None:
             return None
         return _final( turn )
     bank = turn.bank
-    if bank and bank.accounts_url and any( h in turn.browser().current_url for h in bank.hosts ):
+    if bank and bank.accounts_url and on_hosts( turn.browser().current_url, bank.hosts ):
         turn.browser().navigate( bank.accounts_url )       # the bank's own accounts address, only while inside the bank's site
         return _final( turn )
     if not arrive( turn, "accounts" ):

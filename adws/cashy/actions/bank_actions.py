@@ -79,7 +79,7 @@ class OpenBankAction:
     def _open( self, turn: "Turn", url: str, hosts: list[ str ]) -> None:
         browser = turn.browser()
         turn.event( "navigating", url )
-        if any( h in browser.current_url for h in hosts ):
+        if on_hosts( browser.current_url, hosts ):
             browser.navigate( url )
         else:
             browser.open_tab( url )                     # the person's own tab is left alone
@@ -94,7 +94,10 @@ LANDING_SECONDS = 20.0
 def on_hosts( url: str, hosts: list[ str ]) -> bool:
     """The URL's own host is one of the bank's, or a subdomain of one -- not merely a string containing it."""
     try:
-        host = ( urlsplit( url ).hostname or "" ).lower()
+        parsed = urlsplit( url )
+        if parsed.scheme.lower() != "https":
+            return False
+        host = ( parsed.hostname or "" ).lower()
     except ValueError:
         return False
     return any( host == h.lower() or host.endswith( "." + h.lower()) for h in hosts )

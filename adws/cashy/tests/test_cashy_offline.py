@@ -230,6 +230,14 @@ def test_open_bank_waits_for_the_bank_domain_and_never_trusts_a_lookalike() -> N
         raise AssertionError( "a lookalike domain was accepted" )
 
 
+def test_on_hosts_requires_https_and_the_bank_domain() -> None:
+    from cashy.actions.bank_actions import on_hosts
+
+    assert on_hosts( "https://secure.chase.com/", [ "chase.com" ])
+    assert not on_hosts( "http://secure.chase.com/", [ "chase.com" ])
+    assert not on_hosts( "https://chase.com.evil.example/", [ "chase.com" ])
+
+
 def test_fnbo_is_a_known_bank_on_its_own_domain() -> None:
     from cashy.actions.bank_actions import on_hosts
     from cashy.banks.profiles import ALL_BANKS
