@@ -460,6 +460,13 @@ def build_machine_application( base_url: str, worker_id: str, hooks: Any = None 
     if machine.agent.endswith( "-computer" ):
         caps = { machine.agent: { "inspect": False }}                # status only: nothing on that machine is written
     workdirs = { machine.agent: workdir }
+    if machine.alias == "R46":
+        from agent_bridge_worker.download_publisher import DownloadPublisher
+        from agent_bridge_worker.r46_terminal_agent import NAME, LocalTerminalAdw, R46TerminalAgent
+        agents[ NAME ] = R46TerminalAgent( LocalTerminalAdw( _HERE / "adw_r46_terminal.py" ),
+                                           publisher=DownloadPublisher( gateway ))
+        caps[ NAME ] = { "inspect": False, "implement": True }
+        workdirs[ NAME ] = workdir
     if machine.notes_agent:                                         # Dad's own notes, list and read only
         from agent_bridge_worker.adapters.dad_notes_process import DadHomeNoteReads
         from agent_bridge_worker.dad_notes_agent import DadNotesAgent

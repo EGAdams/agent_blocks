@@ -179,7 +179,10 @@ final class WorkerDownloads
         // The phone's pictures travel the same road: only the three android operations that return a picture.
         $android = $task !== null && $task['agent'] === AndroidTools::AGENT && is_array($req)
                 && in_array($req['android'] ?? null, AndroidTools::PUBLISHES, true);
-        if (!$browser && !$android) {
+        // R46 Terminal's desktop screenshot, so ChatGPT can look at Mom's screen with browser_view_file.
+        $r46 = $task !== null && $task['agent'] === 'r46-terminal' && is_array($req)
+            && ($req['terminal'] ?? null) === 'desktop' && ($req['desktop'] ?? null) === 'screenshot';
+        if (!$browser && !$android && !$r46) {
             throw new BridgeError(404, 'not_found', 'no such browser download task');
         }
         return $task;

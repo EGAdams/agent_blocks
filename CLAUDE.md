@@ -230,6 +230,14 @@ The top-level areas are:
   Cashy's usual `/json` endpoints on 127.0.0.1:9223 (`machines.json`:
   `chrome_port`, `launch_chrome: false`). Nothing ever clicks Chrome's Allow box.
   Chrome's password manager may fill the password (EG, 2026-11-27).
+  `adws/adw_r46_terminal.py` is R46 Terminal, protected Bridge agent `r46-terminal` (only `chatgpt-bridge`;
+  read `agent_bridge/docs/R46_TERMINAL.md` first): EG's hands-free control of R46 through ChatGPT. It is a
+  persistent tmux session `chatgpt-r46` shown in a visible Windows Terminal, with a validated, shell-free command
+  grammar (`adws/r46_terminal/commands.py`, one Strategy per command), scroll/search/scrollback controls, paged
+  output that never truncates silently, and Windows desktop operations (`r46_desktop.ps1`), including a
+  screenshot ChatGPT views with `browser_view_file`. Permission is one capability policy (`RootedPaths`: LIST /
+  READ / WRITE under `/home/adamsl` and `/mnt/c/Users/rbarn`; no hidden, AppData or credential-looking contents;
+  no overwrite, no `rm`), so authorized requests need no approvals. Verified live end to end 2026-12-02.
   `adws/adw_scala_storage.py` is Scala's multi-machine filing (read
   `agent_bridge/docs/SCALA_STORAGE.md` first): it COPIES a scan, by scan id,
   from SQMC's scanner API into an allowlisted folder on BATI, R46 or SQMC
