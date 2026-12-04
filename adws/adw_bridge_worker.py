@@ -136,19 +136,48 @@ class SystemClock:
 
 
 class SignalWaiter:
-    """IWaiter: sleeps on an Event that SIGTERM / SIGINT set, so systemd stops it promptly."""
+    """IWaiter: sleeps until the time is up, `wake()` is called, or SIGTERM / SIGINT asks it to stop."""
 
     def __init__( self ) -> None:
-        self._stop = threading.Event()
+        self._stop  = threading.Event()
+        self._moved = threading.Event()
         for sig in ( signal.SIGTERM, signal.SIGINT ):
-            signal.signal( sig, lambda *_: self._stop.set())
+            signal.signal( sig, self._end )
+
+    def _end( self, *_: object ) -> None:
+        self._stop.set()
+        self._moved.set()
+
+    def wake( self ) -> None:
+        self._moved.set()
 
     @property
     def stopping( self ) -> bool:
         return self._stop.is_set()
 
     def wait( self, seconds: float ) -> bool:
-        return self._stop.wait( seconds )
+        self._moved.wait( seconds )
+        self._moved.clear()
+        return self._stop.is_set()
+
+
+def listen_for_wakes( path: Path, wake: Callable[[], None ], say: Callable[[ str ], None ]) -> None:
+    """Bridge Live writes `path` when a task is queued. Without it the worker still checks on its own schedule."""
+    from object_trace.adapters.inotify_signal import InotifySignal
+
+    def listen( signal_: Any ) -> None:
+        seen = signal_.mark()
+        while True:
+            now = signal_.wait( seen, 3600.0 )
+            if now != seen:
+                seen = now
+                wake()
+
+    try:
+        path.parent.mkdir( parents=True, exist_ok=True )
+        threading.Thread( target=listen, args=( InotifySignal( path ), ), name="wake-file", daemon=True ).start()
+    except OSError as error:
+        say( f"not listening for wakes ({ error }); checking on schedule only" )
 
 
 _PHASE_LOG: list[ Callable[ ..., Any ]] = []      # the running phase's log; one run, one thread
@@ -535,6 +564,7 @@ def build_watcher( base_url: str, settings_path: Path, run_work: Callable[[], in
     """The composition root for `--watch`: a cheap probe, the schedule, the waiter."""
     from agent_bridge_worker.adapters.http_gateway import HttpTaskGateway, load_worker_token
     from agent_bridge_worker.adapters.poll_state_file import JsonPollStateFile
+    from agent_bridge_worker.live.wake import WAKE_FILE
     from agent_bridge_worker.polling import build_schedule, load_settings
     from agent_bridge_worker.watch import PollLoop
 
@@ -552,8 +582,10 @@ def build_watcher( base_url: str, settings_path: Path, run_work: Callable[[], in
     say      = lambda line: print( f"{ datetime.now():%Y-%m-%d %H:%M:%S} watch: { line }", flush=True )  # noqa: E731
     say( f"settings { settings.model_dump_json()}" )
     now      = lambda: datetime.now().astimezone()  # noqa: E731 -- offset-aware, so the dashboard can count down
+    waiter   = SignalWaiter()
+    listen_for_wakes( WAKE_FILE, waiter.wake, say )
     return PollLoop( lambda: probe.next() is not None, run_work, build_schedule( settings ),
-                     SignalWaiter(), now, say, observers=[ JsonPollStateFile( lane.poll_state_path )])
+                     waiter, now, say, observers=[ JsonPollStateFile( lane.poll_state_path )])
 
 
 def phases( svc: BridgeTaskRun ) -> list[ tuple[ str, str, Callable[[], Any ]]]:

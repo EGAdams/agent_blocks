@@ -1,0 +1,17 @@
+[Unit]
+Description=Bridge Live (one open connection to the gateway; wakes workers and feeds the Object Debugger)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/adamsl/agent_blocks
+ExecStart=/home/adamsl/agent_blocks/lancedb_memory/.venv/bin/python adws/adw_bridge_live.py --url https://bridge.americansjewelry.com/api/agent-bridge/v1
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=10
+# Exit 78 = the gateway rejected the monitor token; restarting would only repeat it.
+RestartPreventExitStatus=78
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target
