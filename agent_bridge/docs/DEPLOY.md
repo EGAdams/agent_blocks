@@ -283,7 +283,8 @@ Deployed by hand, under EG's Bridge repair mission. The host's own PHP ran the g
 ## 2026-12-04 — live task events
 
 - **Changed**: `src/TaskStream.php` (new), `Http.php`, `Monitor.php`, `GatewayApp.php`, `Bootstrap.php`. No migration.
-- **Tests**: 235 gateway tests passed on the host before the copy.
-- **Backup**, with the database: `~/agent_bridge_backups/stream_20261204T193143Z`.
+- **Tests**: 236 gateway tests passed on the host before the copy.
+- **Backups**, with the database: `~/agent_bridge_backups/stream_20261204T193143Z` (before any of it) and
+  `stream_20261204T193740Z` (before a new stream could replace an old one).
 - **Rollback**: copy the backup's `src` back. Bridge Live then keeps retrying, and workers fall back to their own checks.
 - See `LIVE_EVENTS.md`.

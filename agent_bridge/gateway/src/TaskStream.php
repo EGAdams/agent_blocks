@@ -15,8 +15,8 @@ interface ITaskSignal
 
 interface ITaskListener
 {
-    /** Returns when the signal fires, or after $seconds. */
-    public function wait(float $seconds): void;
+    /** Returns when the signal fires, or after $seconds. False once a newer stream has taken this one's place. */
+    public function wait(float $seconds): bool;
 
     public function close(): void;
 }
@@ -46,10 +46,24 @@ final class SocketTaskSignal implements ITaskSignal
         if (!is_dir($this->dir)) {
             @mkdir($this->dir, 0700, true);
         }
-        if (count(array_filter($this->sockets(), [$this, 'poke'])) >= $this->maxStreams) {
-            throw new BridgeError(429, 'too_many_streams', 'the gateway already has ' . $this->maxStreams . ' live streams');
-        }
+        $this->makeRoom();
         return new SocketTaskListener($this->dir . '/' . bin2hex(random_bytes(6)) . '.sock');
+    }
+
+    /** The web server does not say when a client hangs up, so the oldest streams may be talking to nobody. */
+    private function makeRoom(): void
+    {
+        $open = array_values(array_filter($this->sockets(), [$this, 'poke']));
+        usort($open, function (string $a, string $b): int { return (int) @filemtime($a) <=> (int) @filemtime($b); });
+        foreach (array_slice($open, 0, max(0, count($open) - $this->maxStreams + 1)) as $path) {
+            $peer = @stream_socket_client('udg://' . $path, $code, $message, 1);
+            @unlink($path);                     // first, so the listener finds it gone when the notice wakes it
+            if ($peer !== false) {
+                stream_set_blocking($peer, false);
+                @fwrite($peer, '1');
+                fclose($peer);
+            }
+        }
     }
 
     private function sockets(): array
@@ -89,7 +103,7 @@ final class SocketTaskListener implements ITaskListener
         register_shutdown_function([$this, 'close']);       // a client that hangs up ends the script mid-loop
     }
 
-    public function wait(float $seconds): void
+    public function wait(float $seconds): bool
     {
         $read  = [$this->socket];
         $write = $except = null;
@@ -97,6 +111,8 @@ final class SocketTaskListener implements ITaskListener
             while ((string) @stream_socket_recvfrom($this->socket, 64) !== '') {
             }
         }
+        clearstatcache(true, $this->path);
+        return file_exists($this->path);
     }
 
     public function close(): void
@@ -230,7 +246,9 @@ final class TaskStream
                 }
             } while (count($events) > 0);
             $due = microtime(true) + $this->beat;
-            $listener->wait($this->beat);
+            if (!$listener->wait($this->beat)) {
+                return;
+            }
             if (microtime(true) >= $due && !$send(['type' => 'beat', 'seq' => $seq])) {
                 return;
             }

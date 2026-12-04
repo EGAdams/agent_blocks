@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace AgentBridge\Tests;
 
-use AgentBridge\BridgeError;
 use AgentBridge\MonitorAuthenticator;
 use AgentBridge\SocketTaskSignal;
 use AgentBridge\TaskFeed;
@@ -52,14 +51,6 @@ test('stream: a notice wakes a waiting listener at once, and dead listeners are 
     $dir      = wakeDir();
     $signal   = new SocketTaskSignal($dir, 1);
     $listener = $signal->listen();
-    $refused  = null;
-    try {
-        $signal->listen();
-    } catch (BridgeError $e) {
-        $refused = $e->status;
-    }
-    eq(429, $refused, 'the host\'s processes are shared, so streams are capped');
-    $listener->wait(0.0);                       // the cap check itself pokes the sockets
     $signal->notify();
     $t = microtime(true);
     $listener->wait(5.0);
@@ -72,6 +63,17 @@ test('stream: a notice wakes a waiting listener at once, and dead listeners are 
     touch($dir . '/dead.sock');
     $signal->notify();
     ok(!file_exists($dir . '/dead.sock'), 'a socket nobody holds is removed');
+});
+
+test('stream: a new stream takes the oldest one\'s place, so a client that hung up cannot lock itself out', function () {
+    $signal = new SocketTaskSignal(wakeDir(), 1);
+    $old    = $signal->listen();
+    ok($old->wait(0.0), 'alone, it stays');
+    $new    = $signal->listen();
+    $t      = microtime(true);
+    ok(!$old->wait(5.0) && microtime(true) - $t < 1.0, 'the old one ends at once');
+    $old->close();
+    ok($new->wait(0.0), 'and the new one stays');
 });
 
 test('stream: only a monitor token may open one', function () {

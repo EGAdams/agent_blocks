@@ -29,6 +29,7 @@ flowchart LR
   each failure, up to two minutes.
 - **The 60-second check stays.** It is also how each worker reports that it is alive.
 - **Two streams at most.** The gateway is on a shared host with few processes, so workers do not each hold one open.
+  A third one ends the oldest, because the web server never says when a client has hung up.
 - **It is a one-way HTTPS stream, not a WebSocket.** Shared PHP hosting cannot hold WebSockets.
 - **SQMC starts every connection.** Dad's computer has no key to SQMC, and this does not change that.
 - The events carry no prompt, reason or result.
