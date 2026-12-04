@@ -29,6 +29,7 @@ from ..models import Answer
 from ..viewer_control import SelectionStore, selectable_folders
 from .components import CurrentNoteSnapshot, component_events, current_note, wait_for_note_change, watch_notes
 from .images import GALLERY_ROUTE, IMAGE_PREFIX, IMAGE_ROOT, gallery, image_bytes
+from .live_tunnel import LIVE_ROUTE, carry, open_upstream
 from .picture_viewer import CATALOG_ROUTE, PICTURE_PREFIX, VIEWER_ROUTE, equipment_folders, picture_bytes
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -125,6 +126,25 @@ class App:
         except (OSError, ValueError):
             if not started:
                 handler.send_error(503)
+        finally:
+            self._streams.release()
+
+    def stream_debugger(self, handler: BaseHTTPRequestHandler, query: str) -> None:
+        if not self._streams.acquire(blocking=False):
+            handler.send_error(503)
+            return
+        handler.close_connection = True
+        try:
+            upstream = open_upstream(self._inspector, query, handler.headers)
+        except OSError:
+            self._streams.release()
+            handler.send_error(502)
+            return
+        try:
+            with upstream:
+                carry(handler.connection, upstream)
+        except OSError:
+            pass                                # one end left; the page reconnects from its own cursor
         finally:
             self._streams.release()
 
@@ -271,6 +291,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                     return self._send(reply({"error": "refused"}, 403))
                 if url.path == COMPONENT_STREAM:
                     return app.stream_components(self)
+            if url.path == LIVE_ROUTE and app.allows_host(host):
+                return app.stream_debugger(self, url.query)
             self._guarded(lambda: app.get(host, url.path, url.query))
 
         def do_POST(self) -> None:              # noqa: N802

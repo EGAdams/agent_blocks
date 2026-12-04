@@ -13,7 +13,7 @@ Tailnet only: `tailscale serve`, never Funnel. The app has no sign-in of its own
 | Worker Q | that computer's own file queues (not the gateway's queue) |
 | SSH Connections | `ss`, `who`, `~/.ssh/config` host names |
 | PC Monitor | `/proc` and `statvfs` |
-| Object Debugger | the existing inspector (:8790), proxied under `/od/` |
+| Object Debugger | the existing inspector (:8790), proxied under `/od/`; its live events go through `web/live_tunnel.py` |
 
 ## Shape
 
