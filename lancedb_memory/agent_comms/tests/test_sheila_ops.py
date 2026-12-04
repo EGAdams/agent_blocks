@@ -310,10 +310,12 @@ def test_the_card_builds_operations_in_front_of_pi() -> None:
         built = factory.default_builders( None, None, h.dir, None, h.kit.dispatcher, h.kit.replies )[ "pi_coding_agent" ]( card )
         assert isinstance( built, SheilaOperations )
         assert set( built._operations ) == {
-            "status", "bridge", "message", "run_adw", "memory_remember", "memory_recall", "memory_ask",
+            "status", "bridge", "message", "run_adw", "memory_remember", "memory_recall", "memory_ask", "memory_converse",
         }
         refused = asyncio.run( built.execute( envelope( '{"sheila":"memory_remember","fact":"fixture"}' )))
         assert not refused.ok and "runs as implement" in refused.text
+        refused = asyncio.run( built.execute( envelope( '{"sheila":"memory_converse","question":"fixture?"}' )))
+        assert not refused.ok and "runs as implement" in refused.text      # keeping a conversation is a write
         no_po = factory.default_builders( None, None, h.dir )[ "pi_coding_agent" ]( card )
         assert "message" not in no_po._operations                   # no dispatcher, no message operation
     finally:
@@ -328,7 +330,9 @@ def test_the_card_takes_bridge_work_and_only_her_machine_lane_serves_it() -> Non
     assert bati.agent == "bati-desktop" and bati.post_office_agents == ( "sheila", )
     assert Machine.load( MACHINES, "Rosemary46" ).post_office_agents == ()
     adws = card.settings[ "operations" ][ "adws" ]
-    assert all( not AdwEntry.model_validate( e ).writes for e in adws.values())   # nothing on her list writes today
+    assert { name for name, entry in adws.items() if AdwEntry.model_validate( entry ).writes } == {
+        "dad_ssh_acceptance", "dad_ssh_transfer",
+    }
 
 
 if __name__ == "__main__":

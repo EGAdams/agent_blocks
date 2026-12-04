@@ -382,6 +382,24 @@
               "timeout_seconds": 180,
               "about": "BATI's supervisor checks, once, observe only: no counter, no wake, no mail"
             },
+            "dad_ssh_probe": {
+              "argv": [ "lancedb_memory/.venv/bin/python", "adws/adw_sheila_dad_ssh.py", "probe" ],
+              "writes": false,
+              "timeout_seconds": 450,
+              "about": "Dad's computer through Sheila's pinned Tailscale SSH adapter (probe)"
+            },
+            "dad_ssh_transfer": {
+              "argv": [ "lancedb_memory/.venv/bin/python", "adws/adw_sheila_dad_ssh.py", "transfer" ],
+              "writes": true,
+              "timeout_seconds": 450,
+              "about": "Dad's computer through Sheila's pinned Tailscale SSH adapter (transfer)"
+            },
+            "dad_ssh_acceptance": {
+              "argv": [ "lancedb_memory/.venv/bin/python", "adws/adw_sheila_dad_ssh.py", "acceptance" ],
+              "writes": true,
+              "timeout_seconds": 450,
+              "about": "Dad's computer through Sheila's pinned Tailscale SSH adapter (acceptance)"
+            },
             "sheila_selftest": {
               "argv": [ "lancedb_memory/.venv/bin/python", "lancedb_memory/agent_comms/tests/test_sheila_ops.py" ],
               "timeout_seconds": 180,

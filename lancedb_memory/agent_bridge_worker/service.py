@@ -17,6 +17,7 @@ to a store outside every workspace and is verified by the agent's own read-back.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from .models import AgentOutcome, Beat, ClaimedTask, OutcomeKind, RunReport, WriteStart
@@ -40,6 +41,20 @@ def is_sheila_memory_write( task: ClaimedTask ) -> bool:
     except ValidationError:
         return False
     return True
+
+
+def is_sheila_dad_write( task: ClaimedTask ) -> bool:
+    """The two fixed SSH ADWs verify their remote writes by reading them back."""
+    if ( task.agent, task.workspace, task.operation ) != ( "sheila", "sheila", "implement" ):
+        return False
+    try:
+        request = json.loads( task.prompt )
+    except ValueError:
+        return False
+    return request in (
+        { "sheila": "run_adw", "adw": "dad_ssh_acceptance" },
+        { "sheila": "run_adw", "adw": "dad_ssh_transfer" },
+    )
 
 
 def judged_write( outcome: AgentOutcome, details: dict ) -> AgentOutcome:
@@ -139,7 +154,7 @@ class BridgeTaskRun:
         """PrepareWorkspace: for a write task, lock the workspace and record what it holds now."""
         if self.stopped or self.task.operation not in WRITE_OPERATIONS:
             return
-        if self.task.agent in self._self_contained or is_sheila_memory_write( self.task ):
+        if self.task.agent in self._self_contained or is_sheila_dad_write( self.task ) or is_sheila_memory_write( self.task ):
             return
         if self._writes is None:
             self.outcome = AgentOutcome( kind=OutcomeKind.REFUSED, summary="refused by the worker: writes are not set up here" )
