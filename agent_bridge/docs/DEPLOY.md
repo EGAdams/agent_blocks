@@ -279,3 +279,11 @@ Deployed by hand, under EG's Bridge repair mission. The host's own PHP ran the g
 - **Applying one migration**: `bin/migrate.php` also re-seeds the agent list from the config it is given, and
   seeding disables every agent that config does not name. Always pass the live `bridge.php`.
 - Rollback: copy a backup's `src`, `bin` and `migrations` back. The new table is additive and can stay.
+
+## 2026-12-04 — live task events
+
+- **Changed**: `src/TaskStream.php` (new), `Http.php`, `Monitor.php`, `GatewayApp.php`, `Bootstrap.php`. No migration.
+- **Tests**: 235 gateway tests passed on the host before the copy.
+- **Backup**, with the database: `~/agent_bridge_backups/stream_20261204T193143Z`.
+- **Rollback**: copy the backup's `src` back. Bridge Live then keeps retrying, and workers fall back to their own checks.
+- See `LIVE_EVENTS.md`.

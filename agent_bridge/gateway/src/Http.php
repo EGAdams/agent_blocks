@@ -68,6 +68,7 @@ final class Response
     /** @var array|null */ public $json;
     /** @var array<string,string> */ public $headers;
     /** @var string|null HTML, for the few pages a person sees */ public $text;
+    /** @var callable|null writes the answer as it happens, one JSON line at a time */ public $stream;
 
     public function __construct(int $status, ?array $json, array $headers = [])
     {
@@ -87,6 +88,15 @@ final class Response
         ]);
         $page->text = $html;
         return $page;
+    }
+
+    /** An answer that stays open. $write is given a function that sends one message and says whether the client is still there. */
+    public static function stream(callable $write): Response
+    {
+        $live = new Response(200, null, ['Content-Type' => 'application/x-ndjson', 'Content-Encoding' => 'none',
+                                         'X-Accel-Buffering' => 'no']);
+        $live->stream = $write;
+        return $live;
     }
 
     public static function redirect(string $url): Response
@@ -112,6 +122,16 @@ final class Response
             echo json_encode($this->json, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         } elseif ($this->text !== null) {
             echo $this->text;
+        } elseif ($this->stream !== null) {
+            set_time_limit(0);
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            ($this->stream)(function (array $message): bool {
+                echo json_encode($message, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
+                flush();
+                return !connection_aborted();
+            });
         }
     }
 }

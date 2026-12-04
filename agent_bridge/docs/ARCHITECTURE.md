@@ -54,6 +54,7 @@ stateDiagram-v2
 | Piece | Path | Role |
 | --- | --- | --- |
 | Gateway | `agent_bridge/gateway/src/` | `GatewayApp` (routing), `SubmitWorkflow`, `Policy`, `TaskState` (State), `SqliteStore` (repository + leases + audit), `McpEndpoint` (Adapter onto the same workflow), `Contracts.php` (interfaces) |
+| Monitor routes | `agent_bridge/gateway/src/Monitor.php` | read-only `GET /monitor/queue`, `/monitor/watch` and `/monitor/stream`, for the monitor token only; see `LIVE_EVENTS.md` |
 | Schema | `agent_bridge/gateway/migrations/001_init.sql` | tasks, task_events, task_results, worker_leases, agent_registry, audit_events, schema_migrations |
 | Tooling | `agent_bridge/gateway/bin/` | `migrate.php`, `issue_token.php` (tokens stored hashed, printed once, revocable) |
 | Worker logic | `lancedb_memory/agent_bridge_worker/` | `service.py` (BridgeTaskRun), `policy.py` (ReadOnlyPolicy), `ports.py` (Protocols), `models.py` (Pydantic) |

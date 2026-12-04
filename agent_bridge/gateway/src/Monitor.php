@@ -42,18 +42,20 @@ final class MonitorAuthenticator implements ITaskAuthenticator
     }
 }
 
-/** GET /monitor/queue and GET /monitor/watch. Neither claims, recovers or changes a task. */
+/** GET /monitor/queue, /monitor/watch and /monitor/stream. None of them claims, recovers or changes a task. */
 final class MonitorRoutes
 {
     /** @var ITaskAuthenticator */ private $auth;
     /** @var QueueInventory */     private $queue;
     /** @var AlertWatch */         private $watch;
+    /** @var TaskStream|null */    private $stream;
 
-    public function __construct(ITaskAuthenticator $auth, QueueInventory $queue, AlertWatch $watch)
+    public function __construct(ITaskAuthenticator $auth, QueueInventory $queue, AlertWatch $watch, ?TaskStream $stream = null)
     {
         $this->auth  = $auth;
         $this->queue = $queue;
         $this->watch = $watch;
+        $this->stream = $stream;
     }
 
     public function handle(Request $request, string $method, string $path): Response
@@ -67,6 +69,9 @@ final class MonitorRoutes
         switch ($path) {
             case '/monitor/queue': return new Response(200, $this->queue->read());
             case '/monitor/watch': return new Response(200, $this->watch->outline());
+        }
+        if ($path === '/monitor/stream' && $this->stream !== null) {
+            return $this->stream->open(isset($request->query['after']) ? max(0, (int) $request->query['after']) : null);
         }
         throw new BridgeError(404, 'not_found', 'no such endpoint');
     }

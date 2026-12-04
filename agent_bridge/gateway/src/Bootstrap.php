@@ -28,6 +28,7 @@ require_once __DIR__ . '/UploadStore.php';
 require_once __DIR__ . '/AlertWatch.php';
 require_once __DIR__ . '/RequestWatch.php';
 require_once __DIR__ . '/QueueInventory.php';
+require_once __DIR__ . '/TaskStream.php';
 require_once __DIR__ . '/Monitor.php';
 require_once __DIR__ . '/McpEndpoint.php';
 require_once __DIR__ . '/OAuth.php';
@@ -112,6 +113,8 @@ final class Bootstrap
         $reqCfg   = (array) ($config['requests'] ?? []);
         $requests = new RequestWatch($requestStore, new RequestPolicy(array_intersect_key($reqCfg, RequestPolicy::defaults())),
                                      $clock, $ids, $audit, $pdo, $viewers);
+        $signal = $config['database'] === ':memory:' ? new NoTaskSignal()
+                : new SocketTaskSignal(dirname((string) $config['database']) . '/wake', (int) ($config['max_streams'] ?? 2));
         $submit = new SubmitWorkflow([
             new ReceiveTaskPhase($maxBody),
             new AuthenticateTaskPhase($auth),
@@ -122,6 +125,7 @@ final class Bootstrap
             new GuardRequestDuplicatesPhase($requests, $store),
             new QueueTaskPhase($store, $audit, (int) $config['max_attempts']),
             new LinkRequestPhase($requests),
+            new AnnounceTaskPhase($signal),
         ], $audit);
 
         $client = new ClientTasks($submit, $store, $registry, $audit, $clientScopes);
@@ -164,7 +168,9 @@ final class Bootstrap
                               array_map('strval', (array) ($config['request_supervisors'] ?? [])),
                               new MonitorRoutes(new AuditedAuthenticator(new MonitorAuthenticator($pdo), $audit),
                                                 new QueueInventory(new SqliteWatchSource($pdo),
-                                                                   new WorkerPins((array) ($config['worker_pins'] ?? []))), $watch));
+                                                                   new WorkerPins((array) ($config['worker_pins'] ?? []))), $watch,
+                                                new TaskStream(new TaskFeed($pdo, new WorkerPins((array) ($config['worker_pins'] ?? []))),
+                                                               $signal)), $signal);
     }
 
     /** Applies each migrations/*.sql once, then seeds the agent registry. Returns applied file names. */

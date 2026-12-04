@@ -313,6 +313,7 @@ final class GatewayApp
     /** @var IRecordVisibility|null who may read and acknowledge alerts */ private $viewers;
     /** @var string[] token ids that may claim and report on any open request */ private $supervisors;
     /** @var MonitorRoutes|null */ private $monitor;
+    /** @var ITaskSignal|null told after every request that may have changed a task */ private $signal;
 
     const BLOB_ROUTE = '#^/worker/scans/(scan_[0-9A-HJKMNP-TV-Z]{26})/blobs/([0-9a-f]{64})$#';
     const SCAN_ROUTE = '#^/worker/scans/(scan_[0-9A-HJKMNP-TV-Z]{26})$#';
@@ -324,8 +325,10 @@ final class GatewayApp
                                 OAuthServer $oauth, int $maxBody, array $challenge, int $maxResultBody = 0,
                                 ?WorkerScans $scans = null, int $maxBlob = 0, ?WorkerDownloads $downloads = null,
                                 ?WorkerUploads $uploads = null, int $maxMcpBody = 0, ?AlertWatch $watch = null,
-                                ?IRecordVisibility $viewers = null, array $supervisors = [], ?MonitorRoutes $monitor = null)
+                                ?IRecordVisibility $viewers = null, array $supervisors = [], ?MonitorRoutes $monitor = null,
+                                ?ITaskSignal $signal = null)
     {
+        $this->signal        = $signal;
         $this->monitor       = $monitor;
         $this->supervisors   = $supervisors;
         $this->watch         = $watch;
@@ -351,7 +354,11 @@ final class GatewayApp
             $this->watch->tick();
         }
         try {
-            return $this->route($request);
+            $response = $this->route($request);
+            if ($this->signal !== null && $request->method !== 'GET') {
+                $this->signal->notify();
+            }
+            return $response;
         } catch (BridgeError $e) {
             $headers = $e->status === 401 ? $this->challenge : [];
             return Response::error($e->status, $e->errorCode, $e->getMessage(), $headers);
