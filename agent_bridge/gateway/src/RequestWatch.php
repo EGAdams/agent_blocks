@@ -129,8 +129,18 @@ final class RequestPolicy
         $pending  = [];
         $events   = [];
         $failedDeliverable = null;
+        // A read that checked on handed-over work proves that work, and is nobody else's: on 2026-11-28 the read of
+        // one deliverable's todo also marked a second deliverable met, as both were machine-supervisor inspect.
+        $given = [];
+        foreach ($tasks as $t) {
+            $given[] = self::json($t['result_details'] ?? null)['handoff']['prompt']['id'] ?? null;
+        }
+        $own = array_values(array_filter($tasks, function ($t) use ($given) {
+            $read = self::json($t['result_details'] ?? null)['handoff_state']['id'] ?? null;
+            return $read === null || !in_array($read, $given, true);
+        }));
         foreach (self::json($req['deliverables']) as $d) {
-            $row = $this->deliverable($d, $tasks, $outbox);
+            $row = $this->deliverable($d, $own, $outbox);
             $deliver[] = $row;
             if ($row['status'] === 'met') {
                 $events[] = ['deliverable_met', 'deliverable_met@' . $row['key'], ['deliverable' => $row['label'],

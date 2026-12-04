@@ -517,6 +517,22 @@ test('request: a todo that was only queued is not completion; a read that finds 
         }
     }
 
+    // 2026-11-28, rq_9687210f337e8999aa7de22d: the read of one deliverable's todo is not another deliverable's work
+    $w   = alertWorld();
+    $req = reqTool($w, 'request_open', ['title' => 'Enroll the computer', 'agents' => ['codex'], 'deliverables' => [
+        ['label' => 'Report written', 'agent' => 'codex', 'operation' => 'explain', 'match' => 'write the report'],
+        ['label' => 'Supervisor verified live', 'agent' => 'codex', 'operation' => 'explain']]]);
+    $todo = $w->submit(['operation' => 'explain', 'request_id' => $req['request_id'],
+        'prompt' => '{"supervisor":"todo","machine":"SQMC","text":"write the report"}'])->json['task_id'];
+    $finish($w, $todo, true, ['supervisor' => 'todo', 'handoff' => $handoff]);
+    $w->clock->t += 5;
+    $r = $w->submit(['operation' => 'explain', 'request_id' => $req['request_id'], 'prompt' => json_encode($read)])->json['task_id'];
+    $finish($w, $r, true, $seen('completed'));
+    $st = reqTool($w, 'request_status', ['request_id' => $req['request_id']]);
+    eq('met', $st['deliverables'][0]['status']);
+    ok($st['deliverables'][1]['status'] !== 'met', 'one read proved two deliverables: ' . $st['deliverables'][1]['evidence']);
+    eq('open', $st['state']);
+
     // a task whose details name no handoff is met on success, as before
     $w   = alertWorld();
     $req = reqTool($w, 'request_open', ['title' => 'Explain the scanner', 'agents' => ['codex'],
