@@ -713,6 +713,8 @@ test('request: a list row keeps unfinished work and the newest finished tasks; r
     $full = reqTool($w, 'request_status', ['request_id' => $id]);
     eq($ids, array_column($full['child_tasks'], 'task_id'));
     eq(0, $full['child_tasks_omitted']);
+    $alerts = reqTool($w, 'bridge_alerts')['requests'];
+    eq([1, 'request_list'], [$alerts['open'], $alerts['see']]);
     foreach ([reqTool($w, 'request_list')['requests'][0], alertsNow($w)['requests']['open'][0]] as $row) {
         eq(array_merge([$ids[0]], array_slice($ids, -8)), array_column($row['child_tasks'], 'task_id'));
         eq([12, 3], [$row['child_task_count'], $row['child_tasks_omitted']]);

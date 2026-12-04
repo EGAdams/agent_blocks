@@ -803,6 +803,11 @@ final class AlertTools implements IToolFamily
                 $this->watch->store()->markShown(array_column(array_filter($out['alerts'], function ($a) {
                     return !$a['acknowledged'];
                 }), 'alert_id'), $who->label, $out['now']);
+                if (is_array($out['requests'])) {       // the rows are request_list's; here they doubled the answer's size
+                    $out['requests'] = ['open' => count($out['requests']['open']),
+                                        'by_phase' => (object) array_count_values(array_column($out['requests']['open'], 'phase')),
+                                        'see' => 'request_list'];
+                }
             } else {
                 $id = isset($args['alert_id']) && is_string($args['alert_id']) ? $args['alert_id'] : '';
                 $this->viewers->requireAlert($who, $this->watch->store()->find($id));

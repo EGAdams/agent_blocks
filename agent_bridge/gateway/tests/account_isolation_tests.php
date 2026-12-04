@@ -175,7 +175,8 @@ test('isolation: alerts, notices, acknowledgements, resolved alerts and pinned w
     $dad = tool($w, 'bridge_alerts', [], $w->client2)['structuredContent'];
     ok(count($dad['alerts']) >= 2, 'own task and request alerts missing');
     eq([], $dad['workers']);
-    eq([$dadRequest], array_column($dad['requests']['open'], 'request_id'));
+    eq([$dadRequest], array_column($w->call('GET', '/alerts', $w->client2)->json['requests']['open'], 'request_id'));
+    eq(1, $dad['requests']['open'], 'the count is of own requests only');
     ok(strpos(json_encode($dad), 'OWNER_PRIVATE_MARKER') === false, 'foreign request leaked in snapshot');
     foreach ($dad['alerts'] as $a) {
         ok($a['task_id'] === $dadTask || ($a['details']['request_id'] ?? null) === $dadRequest, 'foreign alert leaked');

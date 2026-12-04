@@ -61,6 +61,23 @@ test('pins: pinned=1 from an unpinned token is a 403, and a bad value is a 400 (
     eq(204, $w->call('GET', '/worker/tasks/next', $r46, null, ['pinned' => '1'])->status, 'nothing pinned queued');
 });
 
+test('pins: the queue inventory shows every lane to an ordinary worker, and a pinned one only its own', function () {
+    [$w, $r46] = pinWorld();
+    $home  = $w->submit()->json['task_id'];
+    $w->clock->t++;
+    $cashy = cashyTask($w);
+    $all   = $w->call('GET', '/worker/queue', $w->worker);
+    eq([[$home, 'general'], [$cashy, 'cashy-r46']],
+       array_map(function ($t) { return [$t['task_id'], $t['lane']]; }, $all->json['tasks']));
+    eq([true, ['general', 'cashy-r46']], [$all->json['complete'], $all->json['lanes']]);
+    ok(strpos(json_encode($all->json), 'prompt') === false, 'the inventory carries no prompt');
+    eq('queued', $w->call('GET', "/tasks/$home", $w->client)->json['state'], 'reading claims nothing');
+    $own = $w->call('GET', '/worker/queue', $r46)->json;
+    eq([[$cashy], ['cashy-r46'], false], [array_column($own['tasks'], 'task_id'), $own['lanes'], $own['complete']]);
+    eq(401, $w->call('GET', '/worker/queue', null)->status);
+    eq(403, $w->call('GET', '/worker/queue', $w->client)->status, 'workers only');
+});
+
 test('pins: with no worker_pins configured, nothing changes', function () {
     $w  = new World();
     $id = $w->submit()->json['task_id'];
