@@ -70,7 +70,7 @@ One exception mail to EG sent from SQMC, adw `e61bdf14`.
 | EG | Approve commit + Gateway and dashboard deploy |
 | EG | Choose the continuation owner (recommended: SQMC supervisor, one read-only triage todo per idle request) |
 | EG | Gateway mail and re-alert policy; cron to 5 min; `/mcp` Gmail on R46; Dad -> SQMC SSH key if DAD should send |
-| Agents | Refresh `agent_blocks_dev`; fix BATI sync port; BATI :8790 tunnel; unread Post Office mail |
+| Agents | ~~Refresh `agent_blocks_dev`~~ (done 2026-12-04, `6f0fd876`: it refreshes itself); fix BATI sync port; BATI :8790 tunnel; unread Post Office mail |
 
 ## Deployed, 2026-11-28 about 09:08-09:20 EST
 

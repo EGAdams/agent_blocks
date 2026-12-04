@@ -36,7 +36,9 @@ _OPENS_BLOCKED = re.compile( r"^\W*(?:i(?:'m| am| was)\s+)?blocked\b", re.IGNORE
 # The requester's own words, so an agent cannot excuse unfinished work by calling it a question.
 _CHANGE_NOTHING = re.compile(
     r"\b(?:read|discovery|inspection)[- ]only\b|\bmake no changes\b|\bno (?:repo|file|code) (?:edits|changes)\b"
-    r"|\b(?:do not|don't) (?:modify|change|edit) any(?:thing| files)\b", re.IGNORECASE )
+    r"|\b(?:do not|don't) (?:modify|change|edit) any(?:thing| files)\b"
+    r"|\b(?:modify|change|edit) (?:nothing|no files)\b(?! (?:else|other|outside|except|besides|beyond|but|in)\b)",
+    re.IGNORECASE )
 
 
 def asked_for_no_changes( request: str ) -> bool:

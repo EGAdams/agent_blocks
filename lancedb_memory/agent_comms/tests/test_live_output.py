@@ -100,6 +100,9 @@ def test_a_read_only_request_may_succeed_without_changes_and_nothing_else_may() 
     assert not answered( "Add a gallery page.", reply )                       # a build is not a question
     assert not answered( asked, "OUTCOME: NO_CHANGES - already so" )
     assert not answered( "Fix the gallery. Do not deploy, commit or push.", reply )
+    assert answered( "How many ZIPs are there? Change no files.", reply )
+    assert not answered( "Fix the gallery title and change nothing else.", reply )
+    assert not answered( "Fix the gallery. Change no files outside it.", reply )
     good = AgentOutcome( kind=OutcomeKind.SUCCEEDED, summary="done" )
     assert judged_write( good, { "outcome": "no_changes" }, answered=True ) is good
     assert judged_write( good, { "outcome": "no_changes", "checks_run": [{ "passed": False }]}, answered=True ).kind is OutcomeKind.FAILED
