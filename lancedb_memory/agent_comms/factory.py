@@ -319,10 +319,11 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
         if s.get( "persistent_memory" ) is True:
             from .executors.sheila_memory import MemoryOperation, MemoryQuestions, build_sheila_memory
 
-            memory = build_sheila_memory( WORKSPACE )
+            events_log = Path( os.getenv( "AGENT_POST_OFFICE_ROOT" ) or DEFAULT_ROOT ) / "events.jsonl"
+            memory = build_sheila_memory( WORKSPACE, events_log )
             pi = MemoryQuestions( pi, memory )
             operations.extend( MemoryOperation( name, memory, pi )
-                               for name in ( "memory_remember", "memory_recall", "memory_ask" ))
+                               for name in ( "memory_remember", "memory_recall", "memory_ask", "memory_converse" ))
         return SheilaOperations( pi, operations, ledger )
 
     def pi_home( value: object, source: Path ) -> Path:
