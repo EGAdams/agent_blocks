@@ -13,13 +13,14 @@ from pathlib import Path
 
 sys.path.insert( 0, str( Path( __file__ ).resolve().parents[ 2 ]))
 
-from agent_bridge_worker.activity_snapshot import build_rows, duration, safe_error, write_snapshot
+from agent_bridge_worker.activity_snapshot import ELSEWHERE, build_rows, duration, safe_error, write_snapshot
 from agent_bridge_worker.live.interfaces import TaskEvent as LiveTaskEvent
 from agent_bridge_worker.live.trace import TaskTrace
 from agent_bridge_worker.redaction import SecretScanner
 from agent_comms.adapters.event_log import JsonlEventLog
 from agent_comms.models import Envelope, MessageKind, TaskEvent, TaskStatus
 from object_trace.adapters.sqlite_store import SqliteTraceStore
+from object_trace.models import TraceObject
 
 NOW = datetime( 2026, 11, 3, 15, 0, 0, tzinfo=timezone.utc )
 
@@ -186,6 +187,15 @@ def test_every_gateway_task_has_a_row_and_the_post_office_row_wins() -> None:
         assert rows[ "1" ].agent == "codex" and rows[ "1" ].status == "succeeded"      # its envelope says more
         assert ( rows[ "2" ].status, rows[ "2" ].agent, rows[ "2" ].workspace, rows[ "2" ].queue_age ) == ( "running", "cashy-r46", "r46_bank", "5s" )
         assert ( rows[ "3" ].status, rows[ "3" ].run_duration, len( rows[ "3" ].events )) == ( "failed", "8s", 3 )
+        assert rows[ "3" ].error == ELSEWHERE and rows[ "2" ].error is None
+
+        store = SqliteTraceStore( db )
+        store.put_object( TraceObject( object_id="bridge.task_run:x:1", kind="bridge.task_run", created_at=base, state="failed",
+                                       task_id=f"t_{ 3:024x}", error={ "message": "refused by the worker: status needs machine" }))
+        store.close()
+        ( row, ) = [ r for r in build_rows( root, Path( tmp ) / "none.json", NOW, trace_db=db ) if r.id.endswith( "3" )]
+        assert row.error == "refused by the worker: status needs machine"
+
 
 if __name__ == "__main__":
     for name, fn in list( globals().items()):

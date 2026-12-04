@@ -69,6 +69,7 @@ TRACE_STATES    = { "waiting": "queued" }       # the store's word for a state, 
 MAX_EVENTS      = 50
 PROGRESS        = "task.progress"
 ERROR_CLIP      = 240
+ELSEWHERE       = "another machine ran this task; its run record there has the reason"
 OPEN_STATES     = { TaskStatus.QUEUED, TaskStatus.RUNNING }
 NOTES_LOG       = Path( os.environ.get( "NOTES_ACTIVITY_LOG" ) or os.path.expanduser( "~/.cache/agent_bridge/notes_activity.jsonl" ))
 NOTES_TAIL      = 2000
@@ -252,11 +253,19 @@ def notes_rows( path: Path, now: datetime, scanner: SecretScanner ) -> list[ Wor
     return rows
 
 
+def _why_failed( store: SqliteTraceStore, task_id: str, scanner: SecretScanner ) -> str:
+    """The worker's own recorded reason. The gateway's events carry none, so another machine's stays with it."""
+    runs = store.objects( task_id=task_id, kind="bridge.task_run", limit=1 )
+    if not runs:
+        return ELSEWHERE
+    return safe_error( str(( runs[ 0 ].error or {}).get( "message" ) or "" ), scanner ) or "no reason recorded"
+
+
 def gateway_rows( db: Path, now: datetime, limit: int = MAX_ROWS ) -> list[ WorkerTaskRow ]:
     """Worker Activity rows for every Bridge task, on any machine, from the events Bridge Live recorded."""
     if not db.is_file():
         return []
-    rows = []
+    rows, scanner = [], SecretScanner()
     with closing( SqliteTraceStore( db, read_only=True )) as store:
         for task in store.objects( kind="bridge.task", limit=limit ):
             events = store.latest_events( task.object_id )
@@ -270,7 +279,8 @@ def gateway_rows( db: Path, now: datetime, limit: int = MAX_ROWS ) -> list[ Work
             rows.append( WorkerTaskRow(
                 id=task.task_id or task.object_id, agent=agent, operation=operation, workspace=workspace or "—", status=status,
                 queue_age=duration( queued, start or ended or now ), run_duration=duration( start, ended or now ),
-                attempts=sum( e.message == "running" for e in events ), last_update=_iso( last ), error=None,
+                attempts=sum( e.message == "running" for e in events ), last_update=_iso( last ),
+                error=_why_failed( store, task.task_id or task.object_id, scanner ) if status == "failed" else None,
                 queued_at=_iso( queued ), started_at=_iso( start ), completed_at=_iso( ended ),
                 events=[{ "timestamp": _iso( datetime.fromtimestamp( e.at, timezone.utc )), "agent": agent, "phase": e.message,
                           "message": f"{ e.message } ({ agent })" } for e in events ]))
