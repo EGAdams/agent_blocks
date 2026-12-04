@@ -14,9 +14,12 @@ from pathlib import Path
 sys.path.insert( 0, str( Path( __file__ ).resolve().parents[ 2 ]))
 
 from agent_bridge_worker.activity_snapshot import build_rows, duration, safe_error, write_snapshot
+from agent_bridge_worker.live.interfaces import TaskEvent as LiveTaskEvent
+from agent_bridge_worker.live.trace import TaskTrace
 from agent_bridge_worker.redaction import SecretScanner
 from agent_comms.adapters.event_log import JsonlEventLog
 from agent_comms.models import Envelope, MessageKind, TaskEvent, TaskStatus
+from object_trace.adapters.sqlite_store import SqliteTraceStore
 
 NOW = datetime( 2026, 11, 3, 15, 0, 0, tzinfo=timezone.utc )
 
@@ -167,6 +170,22 @@ def test_notes_rows_are_left_out_unless_asked_for_and_a_missing_log_is_empty() -
     with tempfile.TemporaryDirectory() as tmp:
         assert build_rows( Path( tmp ) / "nope", Path( tmp ) / "nope.json", NOW, notes_log=Path( tmp ) / "absent" ) == []
 
+
+
+def test_every_gateway_task_has_a_row_and_the_post_office_row_wins() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root, db = Path( tmp ) / "mailboxes", Path( tmp ) / "trace.db"
+        _post( root, _envelope( 1, TaskStatus.SUCCEEDED, minutes_ago=3, ran=20 ), "completed" )
+        store, base = SqliteTraceStore( db ), NOW.timestamp()
+        story = [( 1, "queued", 100 ), ( 2, "queued", 60 ), ( 2, "running", 55 ), ( 3, "queued", 50 ), ( 3, "running", 48 ), ( 3, "failed", 40 )]
+        for seq, ( n, state, ago ) in enumerate( story, 1 ):
+            TaskTrace( store ).handle( LiveTaskEvent( seq=seq, task_id=f"t_{ n:024x}", state=state, agent="cashy-r46", operation="status",
+                                                      workspace="r46_bank", lane="r46_bank", at=int( base - ago )))
+        store.close()
+        rows = { r.id[ -1 ]: r for r in build_rows( root, Path( tmp ) / "none.json", NOW, trace_db=db )}
+        assert rows[ "1" ].agent == "codex" and rows[ "1" ].status == "succeeded"      # its envelope says more
+        assert ( rows[ "2" ].status, rows[ "2" ].agent, rows[ "2" ].workspace, rows[ "2" ].queue_age ) == ( "running", "cashy-r46", "r46_bank", "5s" )
+        assert ( rows[ "3" ].status, rows[ "3" ].run_duration, len( rows[ "3" ].events )) == ( "failed", "8s", 3 )
 
 if __name__ == "__main__":
     for name, fn in list( globals().items()):

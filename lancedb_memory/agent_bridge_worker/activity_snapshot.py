@@ -8,8 +8,9 @@ into the JSON array the dashboard reads through `WORKER_ACTIVITY_SNAPSHOT`
 
 Read-only: it never moves, claims or edits an envelope, and never talks to the
 gateway. The prompt text and the result are left out, as in the gateway's own
-client view. What it cannot see, it does not invent: a task still queued at the
-gateway, or one refused before it reached the post office, has no row.
+client view. A task with no envelope here -- still queued at the gateway, refused,
+or run by another machine's worker -- gets its row from Bridge Live's record of
+the gateway's own events in the trace store (`agent_bridge/docs/LIVE_EVENTS.md`).
 
 Each row also carries the task's own events from the post office's event log
 (`events.jsonl`): its lifecycle (sent, claimed, executing, executed, replied)
@@ -31,6 +32,7 @@ names and revisions only, never note text.
     cd lancedb_memory
     .venv/bin/python -m agent_bridge_worker.activity_snapshot          # write it once
     .venv/bin/python -m agent_bridge_worker.activity_snapshot --print  # show it, write nothing
+    .venv/bin/python -m agent_bridge_worker.activity_snapshot --follow # write it whenever its sources change
 """
 from __future__ import annotations
 
@@ -39,6 +41,8 @@ import json
 import os
 import sys
 import tempfile
+import time
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -49,6 +53,9 @@ sys.path.insert( 0, str( Path( __file__ ).resolve().parents[ 1 ]))
 from agent_bridge_worker.redaction import SecretScanner  # noqa: E402
 from agent_comms.adapters.event_log import JsonlEventLog  # noqa: E402
 from agent_comms.models import Envelope, MessageKind, TaskEvent, TaskStatus  # noqa: E402
+from object_trace.adapters.inotify_signal import InotifySignal  # noqa: E402
+from object_trace.adapters.sqlite_store import SqliteTraceStore  # noqa: E402
+from object_trace.factory import trace_db_path  # noqa: E402
 
 SENDER          = "chatgpt-bridge"
 WORKSPACE_ROOT  = Path( __file__ ).resolve().parents[ 2 ]
@@ -56,6 +63,9 @@ MAILBOX_ROOT    = WORKSPACE_ROOT / "adws" / "adw_data" / "post_office" / "mailbo
 WORKSPACES_FILE = Path( __file__ ).resolve().parent / "workspaces.json"
 SNAPSHOT_PATH   = Path( os.path.expanduser( "~/.cache/agent_bridge/worker_activity.json" ))
 MAX_ROWS        = 50
+HEARTBEAT       = 15.0       # an unchanged snapshot is rewritten this often: the page calls one older than a minute stale
+SHORTEST_GAP    = 0.5        # between two writes, however fast the sources change
+TRACE_STATES    = { "waiting": "queued" }       # the store's word for a state, where it is not the Worker Activity page's
 MAX_EVENTS      = 50
 PROGRESS        = "task.progress"
 ERROR_CLIP      = 240
@@ -242,9 +252,35 @@ def notes_rows( path: Path, now: datetime, scanner: SecretScanner ) -> list[ Wor
     return rows
 
 
+def gateway_rows( db: Path, now: datetime, limit: int = MAX_ROWS ) -> list[ WorkerTaskRow ]:
+    """Worker Activity rows for every Bridge task, on any machine, from the events Bridge Live recorded."""
+    if not db.is_file():
+        return []
+    rows = []
+    with closing( SqliteTraceStore( db, read_only=True )) as store:
+        for task in store.objects( kind="bridge.task", limit=limit ):
+            events = store.latest_events( task.object_id )
+            when   = { e.message: datetime.fromtimestamp( e.at, timezone.utc ) for e in events }
+            agent, _, rest          = task.label.partition( ": " )
+            operation, _, workspace = rest.partition( " in " )
+            status        = TRACE_STATES.get( task.state, task.state )
+            queued, start = when.get( "queued" ), when.get( "running" )
+            ended         = when.get( status ) if status in { "succeeded", "failed", "cancelled" } else None
+            last          = datetime.fromtimestamp( task.last_event_at or task.created_at, timezone.utc )
+            rows.append( WorkerTaskRow(
+                id=task.task_id or task.object_id, agent=agent, operation=operation, workspace=workspace or "—", status=status,
+                queue_age=duration( queued, start or ended or now ), run_duration=duration( start, ended or now ),
+                attempts=sum( e.message == "running" for e in events ), last_update=_iso( last ), error=None,
+                queued_at=_iso( queued ), started_at=_iso( start ), completed_at=_iso( ended ),
+                events=[{ "timestamp": _iso( datetime.fromtimestamp( e.at, timezone.utc )), "agent": agent, "phase": e.message,
+                          "message": f"{ e.message } ({ agent })" } for e in events ]))
+    return rows
+
+
 def build_rows( root: Path = MAILBOX_ROOT, workspaces_file: Path = WORKSPACES_FILE,
                 now: datetime | None = None, limit: int = MAX_ROWS,
-                event_log: Path | None = None, notes_log: Path | None = None ) -> list[ WorkerTaskRow ]:
+                event_log: Path | None = None, notes_log: Path | None = None,
+                trace_db: Path | None = None ) -> list[ WorkerTaskRow ]:
     """Open work first, then the most recently touched. One row per bridge task."""
     now     = now or datetime.now( timezone.utc )
     names   = workspace_names( workspaces_file )
@@ -260,6 +296,9 @@ def build_rows( root: Path = MAILBOX_ROOT, workspaces_file: Path = WORKSPACES_FI
     if notes_log is not None:
         seen = { r.id for r in rows }
         rows += [ r for r in notes_rows( notes_log, now, scanner ) if r.id not in seen ]
+    if trace_db is not None:
+        seen = { r.id for r in rows }
+        rows += [ r for r in gateway_rows( trace_db, now, limit ) if r.id not in seen ]
     rows.sort( key=lambda r: r.last_update, reverse=True )
     rows.sort( key=lambda r: r.status not in { s.value for s in OPEN_STATES })
     return rows[ :limit ]
@@ -281,12 +320,26 @@ def write_snapshot( rows: list[ WorkerTaskRow ], path: Path = SNAPSHOT_PATH ) ->
     return path
 
 
+def follow( out: Path, root: Path = MAILBOX_ROOT ) -> None:
+    """Until stopped: write the snapshot whenever the post office, the Notes log or the trace store changes."""
+    db     = trace_db_path()
+    signal = InotifySignal( root.parent / "events.jsonl", NOTES_LOG, db )
+    while True:
+        seen = signal.mark()
+        write_snapshot( build_rows( root, notes_log=NOTES_LOG, trace_db=db ), out )
+        time.sleep( SHORTEST_GAP )
+        signal.wait( seen, HEARTBEAT )
+
+
 def main( argv: list[ str ] | None = None ) -> int:
     parser = argparse.ArgumentParser( description=__doc__.splitlines()[ 0 ])
     parser.add_argument( "--out", type=Path, default=SNAPSHOT_PATH )
     parser.add_argument( "--print", action="store_true", help="print the rows instead of writing them" )
+    parser.add_argument( "--follow", action="store_true", help="keep running, and write them again on every change" )
     args = parser.parse_args( argv )
-    rows = build_rows( notes_log=NOTES_LOG )
+    if args.follow:
+        follow( args.out )
+    rows = build_rows( notes_log=NOTES_LOG, trace_db=trace_db_path())
     if args.print:
         print( json.dumps([ r.model_dump() for r in rows ], indent=1 ))
         return 0
