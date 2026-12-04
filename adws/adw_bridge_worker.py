@@ -70,7 +70,7 @@ from sssf_roles import ( ConsoleLifecycleLog, ILifecycleLog, IPhase, IPhaseHandl
 from adw_modules.data_types import PhaseParams  # noqa: E402
 
 from agent_bridge_worker.lanes import WorkerLane  # noqa: E402
-from agent_bridge_worker.models import RunReport  # noqa: E402
+from agent_bridge_worker.models import OutcomeKind, RunReport  # noqa: E402
 from agent_bridge_worker.service import BridgeTaskRun  # noqa: E402
 
 REQUIRED_AGENTS: list[ str ] = []          # no model in the worker; Codex runs behind the post office
@@ -632,7 +632,8 @@ def one_run( args: argparse.Namespace, cfg: Any, boot: ILifecycleLog ) -> RunRep
             if svc is not None:
                 svc.close()            # a write task's workspace lock, whatever happened
     report = svc.report
-    run.finish( accepted=True, reason=( report.summary or "done" )[ :300 ])
+    # A failed or refused task is a failed run, as the gateway says. The worker itself did its job, so nothing is raised.
+    run.finish( accepted=report.outcome not in ( OutcomeKind.FAILED, OutcomeKind.REFUSED ), reason=( report.summary or "done" )[ :300 ])
     return report
 
 
