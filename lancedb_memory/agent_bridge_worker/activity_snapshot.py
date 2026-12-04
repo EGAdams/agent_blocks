@@ -102,7 +102,7 @@ class WorkerTaskRow( BaseModel ):
 
 
 def _iso( at: datetime | None ) -> str | None:
-    return at.astimezone().isoformat( timespec="seconds" ) if at is not None else None
+    return at.astimezone().isoformat( timespec="milliseconds" ) if at is not None else None
 
 
 def event_rows( events: list[ TaskEvent ], scanner: SecretScanner ) -> list[ dict[ str, str ]]:
@@ -181,7 +181,7 @@ def row_for( envelope: Envelope, names: dict[ str, str ], now: datetime, scanner
         queue_age=duration( queued, started or ( now if status == TaskStatus.QUEUED else None )),
         run_duration=duration( started, ended or ( now if status == TaskStatus.RUNNING else None )),
         attempts=envelope.attempts,
-        last_update=latest.astimezone().isoformat( timespec="seconds" ),
+        last_update=latest.astimezone().isoformat( timespec="milliseconds" ),
         error=safe_error( envelope.error, scanner ),
         queued_at=_iso( queued ), started_at=_iso( started ), completed_at=_iso( ended ),
         current=next(( r[ "message" ] for r in reversed( shown ) if r[ "phase" ] not in LIFECYCLE ), None ),
