@@ -311,11 +311,26 @@ def build_application( base_url: str, worker_id: str, hooks: Any = None, lane: W
         status   = getattr( getattr( envelope, "status", None ), "value", "" )
         return envelope is None or status in ( "succeeded", "failed", "cancelled", "timed_out" )
 
+    from agent_bridge_worker.adapters.workspace_refresh import GitWorkspaceRefresher
+    refresher = GitWorkspaceRefresher( _HERE.parent, home / ".cache/agent_bridge/development_baseline.json" )
+
+    def refresh_development( workspace: str, workdir: Path ) -> None:
+        if workspace != "agent_blocks_dev":
+            return
+        try:
+            report = refresher.refresh( workdir )
+        except Exception as exc:                        # an older copy is still workable; say so and go on
+            print( f"agent_blocks_dev was not refreshed: { exc }", flush=True )
+            return
+        if report.updated or report.conflicts:
+            print( f"agent_blocks_dev refreshed to { report.commit[ :8 ]}: { len( report.updated )} updated, "
+                   f"kept but changed on both sides: { report.conflicts[ :20 ]}", flush=True )
+
     writes = ScopedWriteSession(
         FlockWorkspaceLock( WRITE_DATA / "locks" ), GitChangeTracker(),
         JailedCheckRunner( wrap_check ),
         JsonWriteJournal( WRITE_DATA ), workspaces.checks, settled, SecretScanner( known=[ token ]),
-        write_problem=workspaces.write_problem )
+        write_problem=workspaces.write_problem, refresh=refresh_development )
     modes   = { "read_only", "workspace_write" }
     if SCAN_TOKEN_FILE.exists():                        # scanning is off until the façade token is provisioned
         SCAN_WORKDIR.mkdir( mode=0o700, parents=True, exist_ok=True )

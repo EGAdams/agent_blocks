@@ -94,6 +94,12 @@ existing workspace resolver, bubblewrap jail, write journal and change tracker.
 The live checkout and credential/configuration directories are outside that
 jail. Its own `.git` is read-only during coding execution.
 
+Since 2026-12-04 the worker brings this copy up to the live checkout's commit
+before each new write task (`adapters/workspace_refresh.py`), under the same
+write lock. A file an agent changed is kept; one changed on both sides is kept
+and named in the worker's log. The copy as it stood before that date is in
+SQMC `~/.local/share/agent_bridge/agent_blocks_dev_20261204`.
+
 Post-write checks run with no network, a read-only development checkout,
 and trusted production tests/interpreter mounted read-only under `/opt`.
 The gate runs Machine Ops and lifecycle-monitor regressions, checks Python

@@ -39,7 +39,8 @@ class Verification:
 class ScopedWriteSession:
     def __init__( self, lock: IWorkspaceLock, tracker: IChangeTracker, checks: ICheckRunner, journal: IWriteJournal,
                   checks_for: Callable[[ str ], list[ list[ str ]]], settled: Callable[[ str ], bool ],
-                  scanner: SecretScanner, write_problem: Callable[[ str ], str | None ] = lambda name: None ) -> None:
+                  scanner: SecretScanner, write_problem: Callable[[ str ], str | None ] = lambda name: None,
+                  refresh: Callable[[ str, Path ], None ] = lambda name, workdir: None ) -> None:
         self._lock       = lock
         self._tracker    = tracker
         self._checks     = checks
@@ -48,6 +49,7 @@ class ScopedWriteSession:
         self._settled    = settled
         self._scan       = scanner
         self._problem    = write_problem          # re-checked per task: the directory may have changed since start-up
+        self._refresh    = refresh                # bring the code up to date, before the baseline is taken
         self._held: str | None = None
 
     # -- PrepareWorkspace ---------------------------------------------------------
@@ -68,6 +70,7 @@ class ScopedWriteSession:
         record = self._journal.load( task.task_id )
         if record is not None:
             return WriteStart( baseline=record[ "baseline" ], resumed=True )
+        self._refresh( task.workspace, workdir )      # a new task only: a resumed one keeps its own baseline
         baseline = self._tracker.snapshot( workdir )
         self._journal.save( task.task_id, { "task_id": task.task_id, "workspace": task.workspace, "baseline": baseline,
                                             "state": "started", "attempt": task.attempt, "at": time.time()})

@@ -42,7 +42,8 @@ def plan():
     changes = []
     names = set(baseline)
     for prefix in ALLOWED_ROOTS:
-        names.update(str(p.relative_to(DEVELOPMENT)) for p in (DEVELOPMENT / prefix).rglob("*") if p.is_file())
+        names.update(str(p.relative_to(DEVELOPMENT)) for p in (DEVELOPMENT / prefix).rglob("*") if p.is_file()
+                     and not {"__pycache__", ".pytest_cache"} & set(p.parts))
     for name in sorted(names):
         if not name.startswith(ALLOWED_ROOTS): continue
         source, target = DEVELOPMENT / name, PRODUCTION / name
