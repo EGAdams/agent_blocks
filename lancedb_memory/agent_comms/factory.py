@@ -316,6 +316,13 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
         if not isinstance( s.get( "operations" ), dict ):
             return pi
         operations, ledger = sheila_operations( card, lifetime.seconds_left, dispatcher, replies )
+        if s.get( "persistent_memory" ) is True:
+            from .executors.sheila_memory import MemoryOperation, MemoryQuestions, build_sheila_memory
+
+            memory = build_sheila_memory( WORKSPACE )
+            pi = MemoryQuestions( pi, memory )
+            operations.extend( MemoryOperation( name, memory, pi )
+                               for name in ( "memory_remember", "memory_recall", "memory_ask" ))
         return SheilaOperations( pi, operations, ledger )
 
     def pi_home( value: object, source: Path ) -> Path:

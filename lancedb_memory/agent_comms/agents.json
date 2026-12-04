@@ -358,6 +358,7 @@
         "timeout_seconds": 900,
         "write_timeout_seconds": 1800,
         "shell": true,
+        "persistent_memory": true,
         "workdir": "/home/adamsl/agent_blocks",
         "read_roots": [
           "/home/adamsl/letta-code",

@@ -28,6 +28,20 @@ MAX_EVENTS = 25
 PUBLISH_RETRY_SECONDS = 5.0     # between sends of a result the gateway never answered
 
 
+def is_sheila_memory_write( task: ClaimedTask ) -> bool:
+    """A validated memory write verifies its LanceDB row rather than changing a workspace."""
+    if ( task.agent, task.workspace, task.operation ) != ( "sheila", "sheila", "implement" ):
+        return False
+    from pydantic import ValidationError
+    from agent_comms.executors.sheila_memory import RememberRequest
+
+    try:
+        RememberRequest.model_validate_json( task.prompt )
+    except ValidationError:
+        return False
+    return True
+
+
 def judged_write( outcome: AgentOutcome, details: dict ) -> AgentOutcome:
     """A write task the agent called successful, held against what the workspace shows."""
     if outcome.kind is not OutcomeKind.SUCCEEDED:
@@ -125,7 +139,7 @@ class BridgeTaskRun:
         """PrepareWorkspace: for a write task, lock the workspace and record what it holds now."""
         if self.stopped or self.task.operation not in WRITE_OPERATIONS:
             return
-        if self.task.agent in self._self_contained:     # it touches no git workspace; it reads its own write back
+        if self.task.agent in self._self_contained or is_sheila_memory_write( self.task ):
             return
         if self._writes is None:
             self.outcome = AgentOutcome( kind=OutcomeKind.REFUSED, summary="refused by the worker: writes are not set up here" )

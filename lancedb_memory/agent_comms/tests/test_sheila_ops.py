@@ -309,7 +309,11 @@ def test_the_card_builds_operations_in_front_of_pi() -> None:
                                                        "jail_login_file": str( home.parent / "jail.json" )}})
         built = factory.default_builders( None, None, h.dir, None, h.kit.dispatcher, h.kit.replies )[ "pi_coding_agent" ]( card )
         assert isinstance( built, SheilaOperations )
-        assert set( built._operations ) == { "status", "bridge", "message", "run_adw" }
+        assert set( built._operations ) == {
+            "status", "bridge", "message", "run_adw", "memory_remember", "memory_recall", "memory_ask",
+        }
+        refused = asyncio.run( built.execute( envelope( '{"sheila":"memory_remember","fact":"fixture"}' )))
+        assert not refused.ok and "runs as implement" in refused.text
         no_po = factory.default_builders( None, None, h.dir )[ "pi_coding_agent" ]( card )
         assert "message" not in no_po._operations                   # no dispatcher, no message operation
     finally:

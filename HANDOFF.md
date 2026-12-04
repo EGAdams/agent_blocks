@@ -1,3 +1,78 @@
+# Sheila memory on BATI — 2026-12-02
+
+- Resumed Bridge request `rq_1adacc323fe81bd8fdcd320d`. Prior Codex inspection,
+  inventory and interface mapping ran as `3c2602f2`, `80d4c721` and
+  `ffc8bbd9`. Sheila's sandbox prototype (`48cc9e9e`) was an isolated JSON
+  implementation. The live Pi/Post Office path now uses the receptionist
+  `MemoryDesk` and the established `Embedder`, `MemoryStore`,
+  `RecallStrategy` and `PromptComposer` contracts. Toyota's architecture
+  was verified in source. Giz's implementation was not located.
+- Sheila uses a private, sender-scoped LanceDB hash-profile table. An explicit
+  `memory_remember` write persists one supplied fact and reads it back.
+  `memory_ask` uses recalled facts in a fresh Pi conversation. Ordinary
+  conversations are not automatically archived. Each interface boundary has
+  its own ADW and records its parent, Post Office correlation, tool call and
+  sanitized result or failure in the existing SSSF store.
+- Use `{"sheila":"memory_remember","fact":"..."}` as `implement`. Use
+  `{"sheila":"memory_ask","question":"..."}` as `inspect` in workspace
+  `sheila`. `memory_recall` uses the same question field and returns the
+  recalled context directly.
+
+| ADW suffix | Input | Output | Failure |
+| --- | --- | --- | --- |
+| `observe` | Validated fact and sender | Verified persisted turn | Reject invalid facts and credential-like content |
+| `embedding` | Fact or question | Vector for the selected profile | Reject invalid vector width |
+| `store` | Embedded turn or scoped query | Verified row IDs or scoped matches | Return a failed phase when the repository cannot verify the operation |
+| `recall` | Sender scope and question vector | Bounded set of matching turns | Return a failed phase when a query fails |
+| `compose` | Recalled turns and current question | Prompt with facts labeled as context | Return a failed phase and leave the original question available |
+
+- Live acceptance returned the synthetic fact `quartz plover 6149` in two
+  independent Pi runs. The second was after restarting the idle machine
+  worker from PID `1805776` to `1810686`. The private table held one row
+  after the deliberate rejection. All 1,321 files in the existing memory
+  tree matched their pre-activation SHA-256 manifest.
+- BATI's Object Debugger feed and the existing browser sequence panel
+  displayed all five live ADWs, including phase, call, result and error.
+  The shared SQMC dashboard resolved only its local trace database. The
+  browser test loaded BATI's feed in a temporary loopback page.
+
+| Result | Bridge task | Post Office correlation | Memory ADWs |
+| --- | --- | --- | --- |
+| Verified store | `t_66213c96f4b9b4b286ed6337` | `20261202T141744Z_747f034c_from_chatgpt-bridge` | `cfe05cb7`, `1056174d`, `fc768aab` |
+| Fresh recall | `t_c6ca00694da97a4c0a02a354` | `20261202T141914Z_dc246ee7_from_chatgpt-bridge` | `d858cc00`, `b9fea6e7`, `b3824a9e`, `b65d1aaa`, `59e7ffc4` |
+| Recall after restart | `t_9407ab0d4592e9c297d258c0` | `20261202T142150Z_6e9ef269_from_chatgpt-bridge` | `6e1de8ee`, `5534acaa`, `eea514d5`, `a836b5d0`, `d948d478` |
+| Deliberate rejection | `t_8bba501af85006665099fa33` | `20261202T142220Z_016c3ada_from_chatgpt-bridge` | `cdde1603` |
+
+- Detached Post Office ADWs for those rows, in order: `c93740c6`,
+  `37289a22`, `6ceaaa35`, `e225f60c`. Each reply carried its
+  original correlation ID.
+- Initial live store failed before persistence because the factory wiring
+  was placed on the Claude branch. It was moved to the Pi branch and covered
+  by a factory test. The rejected task was `t_3c4422ab64f41515ff8d3ca5`,
+  correlation `20261202T141606Z_0395505a_from_chatgpt-bridge`.
+- StarTrekBridge desktop status hit intermittent Windows/WSL stdio handoff
+  errors (`UtilAcceptVsock: accept4 failed 110`). The existing BATI machine
+  supervisor now checks repeated launches. Status probes are bounded and
+  the read-only relay hello retries once on this precise error. The patched
+  probe returned `verified: true` in 23.5 seconds (task
+  `t_1d1590e474591dbe1950e003`, ADW `5f1b49bd`). The machine supervisor
+  opened incident `20261202T143020Z-bati-a9dff9` (watch ADW `763b7561`).
+  It closed the incident after repeated launches passed and dry-run watch
+  ADW `8a8bc5b3` passed 12/12 checks. BATI's WSL stayed up throughout.
+  The final status returned `verified: true` in 15.8 seconds (task
+  `t_cfcb3d38f9cecb92d26e0fe9`, ADW `b7038223`), reporting debug Chrome
+  stopped, consistent with the Windows loopback check. The independent
+  ChatGPT relay status also succeeded (task
+  `t_f33cdd5e5b9f1d691acbbbd9`, ADW `6217a5e5`).
+- BATI backup `~/backups/sheila-memory-20261202T1414Z`. BATI was at
+  `3fde127` with local changes, while SQMC was at `80fe2b9`. Applied
+  focused source patches to BATI and preserved its existing edits.
+- Verification suites: 188 focused supervisor, Sheila and desktop tests
+  on SQMC, 25 desktop and WSL-link tests on BATI, and real LanceDB
+  storage, isolation and trace tests on both machines.
+
+---
+
 # Git checkpoint — 2026-12-02
 
 - User authorized committing and pushing all pending work here and in associated
