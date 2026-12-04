@@ -28,6 +28,7 @@ require_once __DIR__ . '/UploadStore.php';
 require_once __DIR__ . '/AlertWatch.php';
 require_once __DIR__ . '/RequestWatch.php';
 require_once __DIR__ . '/QueueInventory.php';
+require_once __DIR__ . '/Monitor.php';
 require_once __DIR__ . '/McpEndpoint.php';
 require_once __DIR__ . '/OAuth.php';
 require_once __DIR__ . '/GatewayApp.php';
@@ -161,7 +162,9 @@ final class Bootstrap
                               new WorkerUploads($store, $store, $uploads, $blobs, $audit, (int) $config['lease_seconds']),
                               (int) $config['max_mcp_body'], $watch, $viewers,
                               array_map('strval', (array) ($config['request_supervisors'] ?? [])),
-                              new QueueInventory(new SqliteWatchSource($pdo), new WorkerPins((array) ($config['worker_pins'] ?? []))));
+                              new MonitorRoutes(new AuditedAuthenticator(new MonitorAuthenticator($pdo), $audit),
+                                                new QueueInventory(new SqliteWatchSource($pdo),
+                                                                   new WorkerPins((array) ($config['worker_pins'] ?? []))), $watch));
     }
 
     /** Applies each migrations/*.sql once, then seeds the agent registry. Returns applied file names. */

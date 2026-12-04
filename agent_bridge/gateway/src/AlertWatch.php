@@ -585,6 +585,21 @@ final class AlertWatch
                             'requests_supervised' => $this->requests !== null]];
     }
 
+    /** The worst open alerts and worker contact, without the requests or the details: a watcher's regular read. */
+    public function outline(int $limit = 50): array
+    {
+        $now  = $this->clock->now();
+        $open = array_map(function ($a) use ($now) { return self::view($a, $now); }, $this->store->open());
+        usort($open, function ($a, $b) {
+            return [$a['acknowledged'], -$a['level']] <=> [$b['acknowledged'], -$b['level']];
+        });
+        $keep = array_flip(['alert_id', 'kind', 'task_id', 'severity', 'problem', 'recommended_action', 'duration', 'acknowledged']);
+        return ['checked_at' => $this->lastRefresh(), 'now' => $now, 'open' => count($open),
+                'unacknowledged' => count(array_filter($open, function ($a) { return !$a['acknowledged']; })),
+                'alerts' => array_map(function ($a) use ($keep) { return array_intersect_key($a, $keep); }, array_slice($open, 0, $limit)),
+                'workers' => $this->contacts()];
+    }
+
     public function store(): IAlertStore
     {
         return $this->store;

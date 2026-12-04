@@ -312,7 +312,7 @@ final class GatewayApp
     /** @var AlertWatch|null the gateway's own queue watch, refreshed on any request */ private $watch;
     /** @var IRecordVisibility|null who may read and acknowledge alerts */ private $viewers;
     /** @var string[] token ids that may claim and report on any open request */ private $supervisors;
-    /** @var QueueInventory|null */ private $queue;
+    /** @var MonitorRoutes|null */ private $monitor;
 
     const BLOB_ROUTE = '#^/worker/scans/(scan_[0-9A-HJKMNP-TV-Z]{26})/blobs/([0-9a-f]{64})$#';
     const SCAN_ROUTE = '#^/worker/scans/(scan_[0-9A-HJKMNP-TV-Z]{26})$#';
@@ -324,9 +324,9 @@ final class GatewayApp
                                 OAuthServer $oauth, int $maxBody, array $challenge, int $maxResultBody = 0,
                                 ?WorkerScans $scans = null, int $maxBlob = 0, ?WorkerDownloads $downloads = null,
                                 ?WorkerUploads $uploads = null, int $maxMcpBody = 0, ?AlertWatch $watch = null,
-                                ?IRecordVisibility $viewers = null, array $supervisors = [], ?QueueInventory $queue = null)
+                                ?IRecordVisibility $viewers = null, array $supervisors = [], ?MonitorRoutes $monitor = null)
     {
-        $this->queue         = $queue;
+        $this->monitor       = $monitor;
         $this->supervisors   = $supervisors;
         $this->watch         = $watch;
         $this->viewers       = $viewers;
@@ -419,8 +419,8 @@ final class GatewayApp
             $next = $this->worker->next($skip, $who);
             return $next === null ? new Response(204, null) : new Response(200, $next);
         }
-        if ($this->queue !== null && $m === 'GET' && $p === '/worker/queue') {
-            return new Response(200, $this->queue->read($this->principal($r, 'worker')));
+        if ($this->monitor !== null && strncmp($p, '/monitor/', 9) === 0) {
+            return $this->monitor->handle($r, $m, $p);
         }
         if ($this->watch !== null && $m === 'GET' && $p === '/alerts') {
             $who = $this->auth->authenticate($r);

@@ -262,3 +262,20 @@ diagnostic note only (never the deed or any other note)", so ChatGPT never tried
 - **Worker**: deploy ADW release `20261109T114844-cf7f8a04` (85d7f26), all units restarted.
 - **Verified** through MCP and through Toyota: see the verification table in `BROWSER_CONTROL.md`.
 - Rollback: copy the backup's `src/BrowserTools.php` back.
+
+## 2026-12-04 — smaller lists, and a read-only monitor login
+
+Deployed by hand, under EG's Bridge repair mission. The host's own PHP ran the gateway tests before each copy.
+
+- **Compact lists** (`265ddfa`): `/requests` fell from 167 KB to 94 KB and can be paged with `limit`.
+  Backup: `~/agent_bridge_backups/compact_lists_20261204T182031Z`.
+- **Queue inventory** (`3134ee7`): first served at `/worker/queue` with the worker token. That route is gone.
+  Backup: `~/agent_bridge_backups/queue_inventory_20261204T182332Z`.
+- **Monitor login** (migration 012, `src/Monitor.php`): `GET /monitor/queue` lists every queued or running task
+  in every lane, and `GET /monitor/watch` the open alerts and worker contact. A monitor token works on
+  those two routes and nowhere else, and no other token works on them. SQMC's `adw-supervisor` uses token
+  `m_19701c072ceda115ee46004a`. Revoke it with `php bin/issue_token.php --revoke <id> ~/agent_bridge_data/bridge.php`.
+  Backup, with the database: `~/agent_bridge_backups/monitor_20261204T191414Z`.
+- **Applying one migration**: `bin/migrate.php` also re-seeds the agent list from the config it is given, and
+  seeding disables every agent that config does not name. Always pass the live `bridge.php`.
+- Rollback: copy a backup's `src`, `bin` and `migrations` back. The new table is additive and can stay.

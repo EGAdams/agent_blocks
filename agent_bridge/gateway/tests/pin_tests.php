@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace AgentBridge\Tests;
 
+use AgentBridge\MonitorAuthenticator;
 use AgentBridge\TokenAuthenticator;
 
 /** A gateway where workspace `cashy-r46` is pinned to one machine's worker token (`$w->pinned`). */
@@ -61,21 +62,43 @@ test('pins: pinned=1 from an unpinned token is a 403, and a bad value is a 400 (
     eq(204, $w->call('GET', '/worker/tasks/next', $r46, null, ['pinned' => '1'])->status, 'nothing pinned queued');
 });
 
-test('pins: the queue inventory shows every lane to an ordinary worker, and a pinned one only its own', function () {
-    [$w, $r46] = pinWorld();
+test('monitor: a monitor token sees every lane and the alerts, and claims nothing', function () {
+    [$w]   = pinWorld();
+    $watch = MonitorAuthenticator::issue($w->pdo, $w->ids, $w->clock, 'adw-supervisor')['token'];
     $home  = $w->submit()->json['task_id'];
     $w->clock->t++;
     $cashy = cashyTask($w);
-    $all   = $w->call('GET', '/worker/queue', $w->worker);
+    $all   = $w->call('GET', '/monitor/queue', $watch);
     eq([[$home, 'general'], [$cashy, 'cashy-r46']],
        array_map(function ($t) { return [$t['task_id'], $t['lane']]; }, $all->json['tasks']));
     eq([true, ['general', 'cashy-r46']], [$all->json['complete'], $all->json['lanes']]);
     ok(strpos(json_encode($all->json), 'prompt') === false, 'the inventory carries no prompt');
     eq('queued', $w->call('GET', "/tasks/$home", $w->client)->json['state'], 'reading claims nothing');
-    $own = $w->call('GET', '/worker/queue', $r46)->json;
-    eq([[$cashy], ['cashy-r46'], false], [array_column($own['tasks'], 'task_id'), $own['lanes'], $own['complete']]);
-    eq(401, $w->call('GET', '/worker/queue', null)->status);
-    eq(403, $w->call('GET', '/worker/queue', $w->client)->status, 'workers only');
+    $w->clock->t += 7200;
+    $seen = $w->call('GET', '/monitor/watch', $watch);
+    eq(200, $seen->status);
+    ok($seen->json['open'] > 0, 'a task waiting two hours is an alert');
+    ok(!isset($seen->json['requests']) && !isset($seen->json['alerts'][0]['details']), 'no requests, no details');
+});
+
+test('monitor: the two kinds of token never work on each other\'s routes', function () {
+    [$w, $r46] = pinWorld();
+    $issued = MonitorAuthenticator::issue($w->pdo, $w->ids, $w->clock, 'adw-supervisor');
+    $watch  = $issued['token'];
+    $id     = $w->submit()->json['task_id'];
+    foreach (['/monitor/queue', '/monitor/watch'] as $path) {
+        foreach ([null, $w->client, $w->worker, $r46] as $token) {
+            eq(401, $w->call('GET', $path, $token)->status, $path);
+        }
+        eq(405, $w->call('POST', $path, $watch, [])->status);
+    }
+    foreach ([['GET', '/tasks/' . $id], ['GET', '/agents'], ['GET', '/worker/tasks/next'], ['GET', '/alerts'], ['GET', '/requests'],
+              ['POST', "/worker/tasks/$id/claim"], ['POST', '/tasks/' . $id . '/cancel'], ['POST', '/mcp']] as [$method, $path]) {
+        eq(401, $w->call($method, $path, $watch, $method === 'POST' ? ['worker_id' => 'w1'] : null)->status, "$method $path");
+    }
+    eq(401, $w->submit([], $watch)->status, 'it cannot submit');
+    $w->pdo->prepare('UPDATE monitor_tokens SET revoked = 1 WHERE id = ?')->execute([$issued['id']]);
+    eq(401, $w->call('GET', '/monitor/queue', $watch)->status, 'revoked');
 });
 
 test('pins: with no worker_pins configured, nothing changes', function () {
