@@ -39,7 +39,8 @@ return [
     // owner-bound callers with broad scopes, is refused. Example: 'dad-email' => ['client_id' => 'k_...', 'sender' => 'dad-chatgpt-bridge'].
     'private_agent_routes' => [],
     // Token ids (not labels) of the request supervisor, which may claim an idle request and report on it.
-    // It cannot close one. Give that token a client_scopes entry with no agents, so it can submit nothing.
+    // Foreign requests can only be claimed and reported on. To dispatch Sheila inspections from the supervisor ADW,
+    // bind its token in client_scopes to sender request-supervisor, agents/workspaces ['sheila'], operations ['inspect'].
     'request_supervisors' => [],
     // Shared alerts/requests require explicit owner ids here. A client_scopes binding grants only its own records.
     // During an upgrade, copy existing trusted client_scopes ids here to retain their shared owner access.

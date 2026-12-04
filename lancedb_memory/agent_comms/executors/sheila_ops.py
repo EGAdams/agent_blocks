@@ -501,6 +501,9 @@ class SheilaOperations:
         return value if isinstance( value, dict ) and isinstance( value.get( "sheila" ), str ) else None
 
     async def execute( self, envelope: Envelope ) -> TaskResult:
+        if envelope.sender == "request-supervisor" and envelope.task_type != "inspect":
+            return TaskResult( ok=False, performer=PERFORMER, text="The request supervisor may only inspect",
+                               details={ "retryable": False })
         request = self.request_of( envelope.text )
         if request is None:
             result = await self._inner.execute( envelope )

@@ -26,6 +26,36 @@ function reqTool(World $w, string $name, array $args = [], ?string $token = null
     return $r['structuredContent'];
 }
 
+test('request: structured Sheila operations match three distinct acceptance results', function () {
+    $now = 1796172439;
+    $request = ['state' => 'open', 'id' => 'rq_sheila', 'created_at' => $now, 'last_progress_at' => $now,
+                'blocked_on' => '', 'blocked_owner' => '', 'progress_note' => '', 'client_label' => 'EG'];
+    $tasks = [];
+    $deliverables = [];
+    foreach (['status' => ['sheila' => 'status'],
+              'run_adw:sheila_selftest' => ['sheila' => 'run_adw', 'adw' => 'sheila_selftest'],
+              'message' => ['sheila' => 'message', 'text' => 'Sheila status selftest acceptance']] as $key => $prompt) {
+        $deliverables[] = ['key' => $key, 'label' => ucfirst($key), 'agent' => 'sheila',
+                           'operation' => 'inspect', 'match' => 'sheila:' . $key];
+        $tasks[] = ['id' => $key, 'agent' => 'sheila', 'operation' => 'inspect', 'state' => 'succeeded',
+                    'attempts' => 1, 'created_at' => $now + count($tasks), 'prompt' => json_encode($prompt)];
+    }
+    $request['deliverables'] = json_encode($deliverables);
+    $policy = new RequestPolicy();
+    $pending = $policy->assess($request, array_slice($tasks, 0, 2), null, $now);
+    eq('missing', $pending['deliverables'][2]['status']);
+    $complete = $policy->assess($request, $tasks, null, $now);
+    eq(true, $complete['complete']);
+    eq(['status', 'run_adw:sheila_selftest', 'message'], array_column($complete['deliverables'], 'task_id'));
+    $deliverables[2]['post_office_reply'] = true;
+    $request['deliverables'] = json_encode($deliverables);
+    eq('unconfirmed', $policy->assess($request, $tasks, null, $now)['deliverables'][2]['status']);
+    $correlation = '20261202T013247Z_16986e3e_from_request-supervisor';
+    $tasks[2]['result_details'] = json_encode(['post_office_correlation_id' => $correlation,
+                                              'post_office_reply_id' => $correlation . '_reply']);
+    eq(true, $policy->assess($request, $tasks, null, $now)['complete']);
+});
+
 function deedRequest(World $w, array $extra = []): array
 {
     return reqTool($w, 'request_open', $extra + [
@@ -619,6 +649,9 @@ test('request supervisor: a lapsed or released claim brings the stall alert back
     $w->clock->t += 61;
     alertsNow($w);
     ok(requestAlert($w, 'request_stalled', $id) !== null, 'a claim that lapses hides nothing');
+    eq(409, supervise($w, $sup, $id, ['action' => 'report', 'finding' => 'late result',
+        'blocked_on' => 'stale prerequisite', 'blocked_owner' => 'EG'])->status);
+    eq(409, supervise($w, $sup, $id, ['action' => 'release'])->status);
     eq(200, supervise($w, $sup, $id, ['action' => 'claim'])->status, 'and may be taken up again');
     $r = supervise($w, $sup, $id, ['action' => 'release', 'reason' => 'usage limit']);
     eq(200, $r->status);

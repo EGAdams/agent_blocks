@@ -11,10 +11,17 @@ still applies its own operation, mode, workspace and approval checks.
 - `sydney-bridge`:  Sydney, the receptionist for code, agents, browser and ADWs
 """
 
+from .models import ClaimedTask
+
 APPROVED_BRIDGE_SENDERS: frozenset[ str ] = frozenset({ "chatgpt-bridge", "toyota-bridge", "sydney-bridge" })
 
 
 DAD_EMAIL_SENDER = "dad-chatgpt-bridge"
+
+
+def is_supervisor_inspection( task: ClaimedTask ) -> bool:
+    return ( task.sender == "request-supervisor" and task.agent == "sheila" and task.workspace == "sheila"
+             and task.operation == "inspect" and task.approval_mode == "read_only" )
 
 
 def approved_senders_text() -> str:

@@ -27,7 +27,7 @@ from agent_bridge_worker.service import BridgeTaskRun
 from agent_comms.adapters.launchers import RecordingLauncher
 from agent_comms.executors.basic import ScriptedExecutor
 from agent_comms.factory import build_post_office
-from agent_comms.models import TaskEvent, TaskRequest, TaskResult
+from agent_comms.models import Envelope, MessageKind, TaskEvent, TaskRequest, TaskResult, TaskStatus
 from agent_comms.tests.fakes import FakeClock
 
 TASK_ID = "t_" + "a" * 24
@@ -142,6 +142,31 @@ def test_unapproved_gateway_sender_does_not_execute() -> None:
     h, report = with_harness(gateway)
     assert report.outcome is OutcomeKind.REFUSED
     assert not h.codex.seen
+
+
+def test_supervisor_lease_retry_reuses_the_delivered_request_and_consumed_reply() -> None:
+    gateway = FakeGateway( operation="inspect", agent="sheila", workspace="sheila" )
+    gateway._claim.update( sender="request-supervisor", attempt=2 )
+    h = Harness( gateway, drain=False )
+    try:
+        receipt = h.kit.dispatcher.send( TaskRequest( sender="request-supervisor", recipient="sheila",
+                                                     task_type="inspect", text="Inspect the evidence",
+                                                     context={ "bridge_task_id": TASK_ID }, wait_seconds=0 ))
+        assert receipt.accepted
+        local = receipt.task_id
+        request = h.kit.transport.claim( "sheila", local )
+        h.kit.transport.complete( "sheila", request )
+        reply = Envelope( id=f"{ local }_reply", kind=MessageKind.REPLY, sender="sheila",
+                          recipient="request-supervisor", task_type="inspect", text="Evidence verified",
+                          result="Evidence verified", correlation_id=local, outcome=TaskStatus.SUCCEEDED )
+        h.kit.transport.deliver( reply )
+        assert h.kit.replies.take( "request-supervisor", local ) is not None
+        outcome = h.agent.run( gateway.claim( TASK_ID, "worker-test" ), h.dir, lambda: "ok" )
+        assert outcome.kind is OutcomeKind.SUCCEEDED and outcome.local_task_id == local
+        assert outcome.details[ "post_office_reply_id" ] == reply.id
+        assert len( h.kit.board.tasks_from( "request-supervisor" )) == 1
+    finally:
+        h.close()
 
 
 def test_nothing_queued() -> None:

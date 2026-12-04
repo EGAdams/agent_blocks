@@ -13,6 +13,7 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path( __file__ ).resolve().parents[ 3 ]
 sys.path.insert( 0, str( ROOT / "lancedb_memory" ))
@@ -73,10 +74,27 @@ def test_the_lane_policy_takes_her_three_operations_and_nothing_else() -> None:
     assert policy.refusal( task( "sheila", "implement", "sheila", "workspace_write" )) is None
     assert policy.refusal( task( "sheila", "implement", "agent_blocks_dev", "workspace_write" ))   # only her sandbox
     assert policy.refusal( task( "sheila", "scan", "sheila", "read_only" ))
+    supervisor = { "sender": "request-supervisor" }
+    assert policy.refusal( task( "sheila", "inspect", "sheila", "read_only" ).model_copy( update=supervisor )) is None
+    assert policy.refusal( task( "sheila", "implement", "sheila", "workspace_write" ).model_copy( update=supervisor ))
+    assert policy.refusal( task( "bati-desktop", "inspect", "bati-desktop", "read_only" ).model_copy( update=supervisor ))
 
 
 def test_r46_lane_builds_no_post_office_agent() -> None:
     assert Machine.load( worker.MACHINES_FILE, "Rosemary46" ).post_office_agents == ()
+
+
+def test_bati_can_poll_without_probing_windows() -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        with (
+            patch.object( worker.socket, "gethostname", return_value="DESKTOP-SHDBATI" ),
+            patch.object( worker, "MACHINE_WORKDIRS", { "bati-desktop": Path( folder ) }),
+            patch.object( worker, "machine_post_office_agents" ),
+            patch( "agent_bridge_worker.adapters.http_gateway.load_worker_token", return_value="test" ),
+            patch( "browser_control.link.WslInteropLink.ensure", side_effect=AssertionError( "Windows probe blocked the queue" )),
+            patch.dict( worker.os.environ ),
+        ):
+            worker.build_machine_application( "http://localhost", "test-worker" )
 
 
 if __name__ == "__main__":

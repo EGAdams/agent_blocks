@@ -410,7 +410,7 @@
         "aliases": [ "sheila", "the pi coding agent", "pi agent" ]
       },
       "accepts_from": [
-        "toyota", "sydney", "claude-code", "chatgpt-bridge", "toyota-bridge", "sydney-bridge"
+        "toyota", "sydney", "claude-code", "chatgpt-bridge", "toyota-bridge", "sydney-bridge", "request-supervisor"
       ],
       "capabilities": [
         {
@@ -463,6 +463,13 @@
           "description": "anything this user account can do on Dad's computer: read, write, run commands, use the network (no sandbox). Dad's independent Notes are in Dad Home at https://dadscomputer.tailb8fc54.ts.net/. Manage them with lancedb_memory/.venv/bin/python adws/adw_dad_home_note.py --args JSON: action list/read/save/trash/restore, note_id, title, text and expected_revision from a read. Use this same Notes store; do not use the owner notes agent. Intentional sharing uses Uncle Bob's Post Office."
         }
       ]
+    },
+    {
+      "name": "request-supervisor",
+      "display_name": "Gateway request supervisor",
+      "runtime": "none",
+      "accepts_from": [],
+      "capabilities": []
     },
     {
       "name": "claude-code",

@@ -27,6 +27,14 @@ class MailboxTaskBoard:
         found = self._transport.find( task_id )
         return found[ 2 ] if found else None
 
+    def task_for_bridge( self, agent: str, sender: str, bridge_task_id: str ) -> Envelope | None:
+        for box in ( "new", "in_process", "completed", "failed" ):
+            for envelope in self._transport.box( agent, box ):
+                if ( envelope.kind is MessageKind.REQUEST and envelope.sender == sender
+                     and envelope.context.get( "bridge_task_id" ) == bridge_task_id ):
+                    return envelope
+        return None
+
 
 class TaskCanceller:
     """Withdraws a queued task and tells its sender. A running one is left alone."""

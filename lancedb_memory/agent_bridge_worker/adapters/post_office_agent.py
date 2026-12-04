@@ -25,7 +25,7 @@ from typing import Any, Protocol
 
 from ..models import AgentOutcome, ClaimedTask, OutcomeKind
 from ..ports import IClock, Signal
-from ..senders import APPROVED_BRIDGE_SENDERS
+from ..senders import APPROVED_BRIDGE_SENDERS, is_supervisor_inspection
 
 
 class ISender( Protocol ):
@@ -42,6 +42,7 @@ class ICanceller( Protocol ):
 
 class ITaskLookup( Protocol ):
     def task( self, task_id: str ) -> Any | None: ...          # -> Envelope | None
+    def task_for_bridge( self, agent: str, sender: str, bridge_task_id: str ) -> Any | None: ...
 
 
 class IEventLog( Protocol ):
@@ -69,7 +70,8 @@ class PostOfficeAgent:
                   relay: Callable[[ ClaimedTask, str ], None ] | None = None, max_relayed: int = 80,
                   run_id: Callable[[], str ] = lambda: os.environ.get( "BRIDGE_ADW_ID", "" ),
                   mirror: Callable[[ str ], None ] | None = None,
-                  accepted_senders: frozenset[ str ] = APPROVED_BRIDGE_SENDERS ) -> None:
+                  accepted_senders: frozenset[ str ] = APPROVED_BRIDGE_SENDERS,
+                  wake: Callable[[ str ], None ] | None = None ) -> None:
         self._allowed_senders = accepted_senders
         self._me       = sender_name
         self._sender   = sender
@@ -85,25 +87,37 @@ class PostOfficeAgent:
         self._max      = max_relayed
         self._run_id   = run_id
         self._mirror   = mirror            # every step, into the waiting ADW's own log (stays on this machine)
+        self._wake     = wake
         self._mirrored = 0
         self._relayed: dict[ str, int ] = {}
 
     def run( self, task: ClaimedTask, workdir: Path, keep_alive: Callable[[], Signal ]) -> AgentOutcome:
         sender = task.sender
-        if sender not in self._allowed_senders:
+        supervisor_inspection = is_supervisor_inspection( task )
+        if sender not in self._allowed_senders and not supervisor_inspection:
             return AgentOutcome( kind=OutcomeKind.REFUSED, summary="gateway sender is not approved" )
-        receipt = self._sender.send( self._request(
-            sender=sender, recipient=task.agent, task_type=task.operation, text=task.prompt,
-            context={ "workdir": str( workdir ), "bridge_task_id": task.task_id,
-                      **({ "adw_id": self._run_id()} if self._run_id() else {})}, wait_seconds=0 ))
-        if not receipt.accepted:
-            return AgentOutcome( kind=OutcomeKind.REFUSED, summary=f"the post office refused it: { receipt.reason }" )
-        local = receipt.task_id
+        previous = self._board.task_for_bridge( task.agent, sender, task.task_id ) if supervisor_inspection and task.attempt > 1 else None
+        if previous is not None:
+            local = previous.id
+            if self._wake is not None and previous.status.value == "queued":
+                self._wake( task.agent )
+        else:
+            receipt = self._sender.send( self._request(
+                sender=sender, recipient=task.agent, task_type=task.operation, text=task.prompt,
+                context={ "workdir": str( workdir ), "bridge_task_id": task.task_id,
+                          **({ "adw_id": self._run_id()} if self._run_id() else {})}, wait_seconds=0 ))
+            if not receipt.accepted:
+                return AgentOutcome( kind=OutcomeKind.REFUSED, summary=f"the post office refused it: { receipt.reason }" )
+            local = receipt.task_id
         self._mirrored = 0
         start = self._clock.monotonic()
         next_relay = start + RELAY_EVERY
         while True:
             reply = self._replies.take( sender, local )
+            if reply is None and previous is not None:
+                saved = self._board.task( f"{ local }_reply" )
+                if saved is not None and saved.correlation_id == local and saved.recipient == sender and saved.sender == task.agent:
+                    reply = saved
             self._copy_steps( local )
             if reply is not None or self._clock.monotonic() >= next_relay:
                 self._relay_progress( task, local )
@@ -114,6 +128,8 @@ class PostOfficeAgent:
                 # Replies predate structured runtime fields. Read only a small
                 # numeric/identifier allowlist from the existing audit event.
                 details = self._runtime_details( local )
+                if supervisor_inspection:
+                    details.update( post_office_correlation_id=reply.correlation_id, post_office_reply_id=reply.id )
                 return outcome.model_copy( update={ "details": details or None })
             now = self._clock.monotonic()
             if now - start >= self._timeout:

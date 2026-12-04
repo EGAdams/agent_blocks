@@ -444,16 +444,15 @@ def build_machine_application( base_url: str, worker_id: str, hooks: Any = None 
         hooks.closing( gateway.close )
     workdir = MACHINE_WORKDIRS.get( machine.agent, _HERE / "adw_data" / f"{ machine.agent.replace( '-', '_' )}_bridge" / "workspace" )
     workdir.mkdir( mode=0o700, parents=True, exist_ok=True )
-    # A systemd user service has no WSL_INTEROP and no Windows PATH, so the Cashy run it starts could not start
-    # chrome.exe or ask cmd.exe for %LOCALAPPDATA%. Find a live interop socket (checked each run: it changes with
-    # the Windows logon) and put System32 on PATH, for this process and every Cashy run it starts.
-    if not machine.agent.endswith( "-computer" ):                    # Dad's computer is native Linux: no Windows to reach
+    # Cashy inherits the interop socket and Windows PATH from its worker. BATI's desktop ADW discovers its
+    # own socket when it needs Windows, so an interop failure cannot delay the shared Sheila queue.
+    if machine.agent.startswith( "cashy-" ):
         from browser_control.link import WslInteropLink
         windows_ok, why = WslInteropLink().ensure()
         if not windows_ok:
             print( f"machine lane: { why }", flush=True )
-        if "/mnt/c/Windows/System32" not in os.environ.get( "PATH", "" ).split( ":" ):
-            os.environ[ "PATH" ] = os.environ.get( "PATH", "" ) + ":/mnt/c/Windows/System32"
+    if not machine.agent.endswith( "-computer" ) and "/mnt/c/Windows/System32" not in os.environ.get( "PATH", "" ).split( ":" ):
+        os.environ[ "PATH" ] = os.environ.get( "PATH", "" ) + ":/mnt/c/Windows/System32"
     clock    = SystemClock()
     agents   = { machine.agent: machine_agent( machine, clock )}
     caps     = { machine.agent: { "inspect": False, "implement": True }}
@@ -524,7 +523,7 @@ def machine_post_office_agents( machine: Any, gateway: Any, clock: Any, agents: 
                        float( card.settings.get( "write_timeout_seconds", 0 ))) + 60
         agents[ name ]   = PostOfficeAgent( sender, kit.dispatcher, kit.replies, kit.canceller, kit.board, kit.event_log,
                                             TaskRequest, clock, timeout_seconds=timeout, relay=relay, mirror=mirror,
-                                            accepted_senders=accepted )
+                                            accepted_senders=accepted, wake=kit.launcher.wake )
         caps[ name ]     = offered[ name ]
         workdirs[ name ] = Path( str( card.settings.get( "write_workdir", "" ))).expanduser()
         workdirs[ name ].mkdir( mode=0o700, parents=True, exist_ok=True )

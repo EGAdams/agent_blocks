@@ -367,6 +367,20 @@ final class RequestPolicy
             return self::handedOver($row, $found, $handoff);
         }
         if ($op !== 'print') {
+            if (($d['post_office_reply'] ?? false) === true) {
+                $details = self::json($found['result_details'] ?? null);
+                $correlation = $details['post_office_correlation_id'] ?? '';
+                if (!is_string($correlation)
+                    || !preg_match('/^[0-9]{8}T[0-9]{6}Z_[0-9a-f]{8}_from_request-supervisor$/', $correlation)
+                    || ($details['post_office_reply_id'] ?? null) !== $correlation . '_reply') {
+                    $row['status'] = 'unconfirmed';
+                    $row['why'] = 'task ' . $found['id'] . ' has no correlated Post Office reply';
+                    return $row;
+                }
+                $row['status'] = 'met';
+                $row['evidence'] = 'task ' . $found['id'] . ' succeeded with Post Office reply ' . $correlation . '_reply';
+                return $row;
+            }
             $row['status']   = 'met';
             $row['evidence'] = 'task ' . $found['id'] . ' succeeded: ' . self::clip(trim((string) ($found['result_summary'] ?? '')), 160);
             return $row;
@@ -456,6 +470,18 @@ final class RequestPolicy
      */
     private static function matches(array $task, string $match, string $label, ?array $outbox): bool
     {
+        if ($task['agent'] === 'sheila' && strpos($match, 'sheila:') === 0) {
+            $request = self::json($task['prompt'] ?? null);
+            $operation = $request['sheila'] ?? null;
+            if (!is_string($operation) || $operation === '') {
+                return false;
+            }
+            $selector = 'sheila:' . $operation;
+            if ($operation === 'run_adw' && is_string($request['adw'] ?? null)) {
+                $selector .= ':' . $request['adw'];
+            }
+            return $selector === $match;
+        }
         $hay = self::subject($task, $outbox);
         if ($match !== '') {
             return strpos($hay, $match) !== false;
@@ -817,7 +843,8 @@ final class RequestWatch
                 throw new BridgeError(422, 'invalid_request', 'each deliverable needs label, agent and operation');
             }
             $deliverables[] = ['key' => 'd' . ($i + 1), 'label' => self::text($d, 'label', 120), 'agent' => self::text($d, 'agent', 40),
-                               'operation' => self::text($d, 'operation', 40), 'match' => self::text($d, 'match', 120)];
+                               'operation' => self::text($d, 'operation', 40), 'match' => self::text($d, 'match', 120),
+                               'post_office_reply' => ($d['post_office_reply'] ?? false) === true];
             if (!in_array($deliverables[$i]['agent'], $agents, true) && $agents !== []) {
                 $agents[] = $deliverables[$i]['agent'];
             }
@@ -894,7 +921,8 @@ final class RequestWatch
             throw new BridgeError(409, 'closed', 'that request is already ' . $row['state']);
         }
         $now  = $this->clock->now();
-        $mine = (string) ($row['supervised_by'] ?? '') === $who->id;
+        $mine = (string) ($row['supervised_by'] ?? '') === $who->id
+             && (int) ($row['supervised_until'] ?? 0) > $now;
         if ($action === 'claim') {
             $a = $this->policy->assess($row, $this->store->tasks($row['id']), $this->outboxFor($row), $now);
             if (!in_array($a['phase'], ['idle', 'queued'], true)) {
@@ -910,7 +938,7 @@ final class RequestWatch
                                 'how' => 'the request supervisor took up an idle request'], $now);
         } elseif ($action === 'report') {
             if (!$mine) {
-                throw new BridgeError(409, 'not_claimed', 'no claim of yours on it; its owner may have taken it back');
+                throw new BridgeError(409, 'not_claimed', 'you have no active claim on it');
             }
             $finding = self::text($args, 'finding', 590);
             $needs   = self::text($args, 'blocked_on', 600);
@@ -1364,7 +1392,8 @@ final class RequestTools implements IToolFamily
                                                     'properties' => ['label' => ['type' => 'string'], 'agent' => ['type' => 'string'],
                                                                      'operation' => ['type' => 'string'],
                                                                      'match' => ['type' => 'string', 'description' =>
-                                                                         'Words in the print title or outbox file name that identify it']]]],
+                                                                         'Task identifying words, or a Sheila operation selector such as '
+                                                                         . 'sheila:status, sheila:run_adw:sheila_selftest, or sheila:message']]]],
                                                 'blocked_on' => ['type' => 'string', 'maxLength' => 600],
                                                 'blocked_owner' => ['type' => 'string', 'maxLength' => 80],
                                                 'idempotency_key' => ['type' => 'string', 'maxLength' => 100]]],

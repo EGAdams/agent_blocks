@@ -18,7 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .models import ClaimedTask
-from .senders import APPROVED_BRIDGE_SENDERS
+from .senders import APPROVED_BRIDGE_SENDERS, is_supervisor_inspection
 
 READ_ONLY_OPERATIONS = frozenset({ "inspect", "explain", "search_memory" })
 WRITE_OPERATIONS     = frozenset({ "implement" })
@@ -91,7 +91,7 @@ class ScopedPolicy:
     def refusal( self, task: ClaimedTask ) -> str | None:
         private_sender = self._private_senders.get( task.agent )
         allowed = frozenset({ private_sender }) if private_sender else APPROVED_BRIDGE_SENDERS
-        if task.sender not in allowed:
+        if task.sender not in allowed and not is_supervisor_inspection( task ):
             return "gateway sender is not approved"
         expected = MODE_FOR.get( task.operation )
         if expected is None:

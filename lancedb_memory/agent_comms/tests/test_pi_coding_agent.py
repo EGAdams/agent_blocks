@@ -261,7 +261,8 @@ def test_the_sheila_card_builds_a_reader_and_a_writer_per_capability() -> None:
     home    = Path( tempfile.mkdtemp()) / "pi-home"
     builder = factory.default_builders( None, None, Path( tempfile.mkdtemp()))[ "pi_coding_agent" ]
     routed  = builder( _sheila_card( home ))
-    by_type = routed._inner._executors                 # SheilaOperations decorates her ByTaskType
+    pi      = routed._inner                            # SheilaOperations decorates her ByTaskType,
+    by_type = getattr( pi, "inner", pi )._executors    # through MemoryQuestions when her memory is on
     assert by_type[ "implement" ].performer == "pi:workspace-write+shell"
     for reader in ( "inspect", "explain", "ask" ):
         assert by_type[ reader ].performer == "pi:read-only"
@@ -280,9 +281,11 @@ def test_the_sheila_card_refuses_the_real_pi_home() -> None:
 
 
 def test_the_sheila_card_takes_only_the_approved_bridge_identities() -> None:
-    # Widened by EG's 2026-11-26 mission: the three approved Bridge senders, and nobody else.
+    # Widened by EG's 2026-11-26 mission to the three approved Bridge senders, and by his 2026-12-01 repair request
+    # ("the supervisor can dispatch assignments to Sheila") to request-supervisor, which may only inspect.
     card = _sheila_card( Path( tempfile.mkdtemp()))
-    assert set( card.accepts_from ) == { "toyota", "sydney", "claude-code", "chatgpt-bridge", "toyota-bridge", "sydney-bridge" }
+    assert set( card.accepts_from ) == { "toyota", "sydney", "claude-code", "chatgpt-bridge", "toyota-bridge", "sydney-bridge",
+                                         "request-supervisor" }
 
 
 if __name__ == "__main__":
