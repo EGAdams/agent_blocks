@@ -1,3 +1,38 @@
+# R46 Terminal over Star Trek Bridge — 2026-12-02
+
+- Registered protected agent/workspace `r46-terminal` on the live gateway,
+  pinned to the same worker as `cashy-r46`. The machine lane runs
+  `adws/adw_r46_terminal.py` through an authenticated ChatGPT-only adapter.
+  See `agent_bridge/docs/R46_TERMINAL.md` for calls and operating limits.
+- Deployed four source files on R46's 0ca7757 checkout. Preserved Cashy's
+  route and backed up the worker entry point under `~/backups/r46-terminal`.
+  Gateway config passed lint and was compared to its backup except for the
+  agent card, protected entry and pin. No schema changes.
+- Bridge verified the dedicated visible Windows Terminal window
+  `chatgpt-r46` (HWND 3082526), foreground with one WSL tmux client.
+  The server PID 428025 and session $0 survived worker PIDs 427579, 429236
+  and 430030. Bridge reconnected as ADW `b14ac2d2`, focused the same window
+  as `6cd0999d`, and reread prior hostname output as `7e7b1869`.
+- Actual Bridge read ADWs: hostname `05a1d492` (Rosemary46), whoami
+  `40c80b00` (adamsl), pwd `c1d7ab90` (/home/adamsl), date `cdcf94a2`,
+  and tmux list-sessions `8c2f9f6b` (one attached session).
+  A running sleep was observed via `9161c024` and interrupted by
+  `60f7e775` with signal 2. A chained shell command was refused.
+- Final Bridge foreground call `858df4f7` verified the same HWND, tmux
+  server and attachment with the deployed focus update. The dashboard's
+  `/api/live-activity?machine=R46` feed returned command, result, progress
+  and deliberate error events, including `858df4f7`, `f39164dc` and
+  `1ac8a4d5`. Gateway replay reused hostname job
+  `t_4ee4f2726e60afde68b7fe6d` and one pane remained for that job.
+  Python compile, PHP lint and Git whitespace checks passed.
+- R46's local cabinet is `/mnt/c/Users/rbarn/file_cabinet`; its solicitation
+  subtree was absent. The scanner cabinet is on SQMC, with four JPGs in
+  `/mnt/c/Users/NewUser/scanned_documents/documents_511/solicitation`.
+  Scala Storage Bridge ADW `fa5df734` verified the cabinet and hostname.
+  Listed the folder through the trusted SQMC administration path. No documents changed.
+
+---
+
 # Sheila memory on BATI — 2026-12-02
 
 - Resumed Bridge request `rq_1adacc323fe81bd8fdcd320d`. Prior Codex inspection,
@@ -108,6 +143,24 @@
   restart services as part of the Git update. BATI/R46 Git was not inspected.
 
 ---
+# Dad shared development access verification — 2026-12-01 UTC
+
+- On dadscomputer, Git origin main and HEAD matched at `b7b3b91`. The
+  documented Git export (`bfb41ee`, updated by `e6ea37a`) lists and reads
+  successfully. All 80 file hashes matched the SQMC manifest published
+  2026-12-01 00:49:39 UTC. All 12 shared-resource tests passed, including
+  allowlist, traversal, link, and off-origin publish refusal checks.
+- Bridge result `t_da97f2b5902c5fd1ec406db8` identified the earlier trainer
+  copy. Its inline block matches `595c23a3` and differs from the export
+  (SHA-256 `ab318d5576ae1c440ffada1edb94cfe57c19f859a1dfe6d459e7e9b837fa8415`).
+- Manifest records BATI matching all four updater files and 70 monitor-kit
+  files, with four debugger UI differences. The four updater files also
+  match local historical dashboard commits `4adef97f` and `a1dfe4b7`.
+  Exact BATI debugger bytes and live host sources remain unverified. EG
+  would need to designate a BATI export or provide a documented read route.
+- Git is the documented channel. The reported Bridge memory-search refusal
+  was left in place. No remote personal data, SSH trust changes, code
+  changes, deployments, or restarts.
 
 # Shared development resources channel (read only) — 2026-11-30
 
@@ -444,6 +497,65 @@
   Next action is EG review and approval for a narrow test-gated deployment
   target for those assets and inspector code. No commit, push, live edit or
   service restart was performed. Other machines were untouched.
+
+---
+
+# Sheila SSH to Dad - 2026-12-01 (BATI / SQMC / DAD)
+
+- BATI and SQMC reached `dadscomputer` at 100.100.229.107 over Tailscale.
+  Used SQMC's existing trusted admin login to install a BATI-only, forced
+  OpenSSH command for Sheila's dedicated Ed25519 key and pin Dad's ED25519
+  host key. Pi sandbox unchanged. See `agent_bridge/docs/SHEILA_DAD_SSH.md`.
+- Sheila's Scratch ADW `b30a6a66` on BATI created a directory and file,
+  edited/read it and transferred it both ways. Post Office
+  `20261202T021259Z_70d7c88d_from_chatgpt-bridge`.
+- After BATI worker restart (PID 1294364), Sheila copied and verified all
+  of BATI's images tree: one ZIP, 44,826,624 bytes, SHA-256
+  `2ba7ea2c912499ec50a261b72bc756fdfc3b10ce4282607cfd7631d09c7a6895`.
+  BATI ADW `4d3a56b9`; Post Office
+  `20261202T021451Z_2a83046c_from_chatgpt-bridge`. Both deliverables closed
+  under `rq_a16545be8961918571dcf467` with no escalations. Original retained.
+- Post-restart SQMC supervisor ADW `3f670bdb` closed probe request
+  `rq_8b754391c19b4e2733cb18b2` for BATI ADW `603167f2` with reply
+  `20261202T021519Z_b24dfe8d_from_request-supervisor`. The Object Debugger
+  feed showed SSH, rsync and verification phases. Sheila operations,
+  Bridge Worker and lane suites passed. No commit or push.
+
+---
+
+# Sheila and request supervisor - 2026-12-01 (BATI / SQMC)
+
+- Live Gateway request `rq_efb844e028ef435e8933d682` closed with three original
+  receipts after exact Sheila operation selectors replaced the ambiguous label
+  matching. Echo correlation `20261202T004714Z_2d6a219d_from_sheila`; no replay.
+- Deployed the request policy and tightly scoped supervisor credential on the
+  Gateway (backups `sheila-reconciliation.9ZDL8A`, `sheila-supervisor.exjVzf`).
+  Deployed the supervisor ADW on SQMC (backup `sheila-supervisor.VgEQiA`).
+  BATI's machine worker restarted and polled with the Windows probe removed
+  from the shared queue path. SQMC dashboard and timers remained active.
+- Three supervisor assignments closed with correlated Post Office receipts:
+  watch `90ae1933` / `t_4a2ca73343dae04abfaeeeb9`,
+  triage `3ef3d495` / `t_636c729156e5380c4cdc049a`,
+  source review `20ee2a4b` / `t_f386f2020222d4b7de2d669e`.
+  Watch ADW `031e916e` passed 11/11 checks. Object Debugger live feeds
+  showed the release, execution and reply records. Replaying the watch key
+  read the same result without another dispatch.
+- Dispatch an explicitly authorized read-only Sheila assignment on SQMC with
+  `adw_machine_continue.py --sheila-key <stable-key> --title <title> --prompt-file <path>`.
+  This uses the normal Gateway queue. Use `--retry-refused` once after
+  correcting a pre-execution refusal. The ordinary timer keeps its existing
+  idle-request behavior.
+- Notes report `2026-12-01_sheila-adw-supervisor-repair.md` was read back
+  through the dashboard. Completion report delivered to the BATI
+  `chatgpt-bridge` Post Office inbox as `20261202T014718Z_08a2897c_from_codex`.
+- Production PHP stage ran 196 pass, 3 fail (same 3 as baseline), SQMC
+  supervisor tests 11 pass, BATI Bridge Worker and Sheila suites passed.
+  BATI's bubblewrap test had one failure that did not reproduce on SQMC.
+  No commit or push. BATI and SQMC have working-tree deployments; R46 untouched.
+- Next diagnostic actions: inspect existing SQMC Window Scanner eSCL status
+  and backend logs, and isolate Cashy's third MachineOps failure before
+  treating its original mandatory check as passed. Both freezer filing paths
+  under SQMC's Windows scanned_documents cabinet are proven by host hashes.
 
 ---
 
@@ -1537,3 +1649,178 @@ Content hashes for all five existing notes matched before and after.
   selection. Confirmed the sole throwaway note is in trash and absent
   from the active store. Dad's real note content was never requested.
   No further activation is needed on dadscomputer. Changes are uncommitted.
+
+## Dad's ChatGPT image directory - 2026-12-02 UTC
+
+- Created and verified /home/adamsl/Pictures/ChatGPT on dadscomputer.
+- Dad's live Bridge agent list exposes no generated-image attachment transfer
+  or viewer. The documented browser download/view tools use their own store
+  and are absent from Dad's available tools. Dad Home returned HTTP 200 at
+  its root and 404 for /Pictures/ChatGPT/. A local browser download can be
+  saved into the folder and opened on Dad's desktop. No image was transferred.
+
+## Dad's lowercase images directory - 2026-12-02 UTC
+
+- Created and verified /home/adamsl/images on dadscomputer. Bridge result
+  t_837ce954e80ca1766cee875d confirmed it created the earlier Pictures/ChatGPT
+  directory. Checked that folder was empty and removed it with rmdir.
+- Dad can save a ChatGPT browser download to the new folder and open it on
+  his desktop. No image transfer or server changes were made.
+
+## Dad’s church audio equipment folders - 2026-12-02 UTC
+
+- Created and verified the root and eight requested equipment folders under
+  /home/adamsl/images/church_audio_equipment on dadscomputer, owned by adamsl.
+- Awaiting church_audio_equipment_photos_for_dadscomputer.zip for extraction
+  into /home/adamsl/images.
+
+## Dad Home Images gallery staged locally - 2026-12-02 UTC
+
+- Added read-only `/images` and an Images link beside Current Note
+  (the What We're Working On page). The gallery reads only
+  `/home/adamsl/images`, including subfolders. Refresh rereads the folder.
+  Lazy-loaded previews use the original raster bytes. No ChatGPT transfer.
+- All 39 Dad Home tests passed, including local HTTP tests for fresh
+  listings, image downloads, dashboard link wiring, and path and file
+  restrictions. No real browser visual test. The live image folder had
+  no files at verification.
+- Existing Tailscale Serve remains tailnet-only. Live HTTPS root returned
+  200 and /images returned 404. The running process does not advertise the
+  gallery. No deployment, restart, commit or push.
+- When authorized to activate, run `systemctl --user restart dad-home.service`
+  on dadscomputer, then verify https://dadscomputer.tailb8fc54.ts.net/images
+  and open Images from the dashboard.
+
+## Dad church audio archive integrity - 2026-12-02 UTC
+
+- ADW 75192ddb verified dadscomputer and the 44,826,624-byte ZIP at
+  /home/adamsl/images/church_audio_equipment_photos_for_dadscomputer.zip.
+  SHA-256 matched 2ba7ea2c912499ec50a261b72bc756fdfc3b10ce4282607cfd7631d09c7a6895.
+- Read-only inspection verified 67 complete local records by CRC. The next
+  record (Peavey_Q215F_Equalizer/20260906_120929.jpg) is missing at least
+  524,815 compressed bytes, and the central directory is absent. The eight
+  equipment folders are empty. No extraction was attempted.
+- Next: EG or the archive sender supplies a complete ZIP and its checksum.
+
+## Dad Home Images live diagnosis - 2026-12-02 UTC
+
+- Tailnet HTTPS and loopback port 8800 both returned 404, application/json,
+  and the sanitized body `{"error": "not found"}` for /images. Both served
+  the dashboard with HTTP 200 and no gallery marker, so the Images link is
+  hidden. Both served app.js byte-for-byte from the workspace.
+- Dad Home is active on dadscomputer, PID 1089768, started 2026-12-01
+  00:59:48 UTC from this workspace before the gallery Python changes.
+  Tailscale Serve proxies the tailnet URL to port 8800.
+- An isolated HTTP server using the current source returned 200,
+  text/html; charset=utf-8, and “No images yet.” with an empty folder.
+  It also advertised /images to the dashboard script. All 39 Dad Home
+  tests and git diff --check passed. No source repair was needed.
+- Live gallery activation remains pending. EG or an authorized operator
+  running as adamsl on dadscomputer must run
+  `systemctl --user restart dad-home.service`, then verify the HTTPS gallery
+  and dashboard link. No deployment, restart, commit, or push performed.
+
+## Dad church audio ZIP recheck - 2026-12-02 14:46 UTC
+
+- Recursively checked /home/adamsl/images on dadscomputer. The only file
+  was the same 44,826,624-byte ZIP with the same SHA-256 as the earlier check.
+  Its modification time was 01:14:18.438675400 UTC.
+- Python ZIP validation rejected the file. The end-of-central-directory
+  record is absent. Independently checked the CRCs of 67 complete JPEGs.
+  The next JPEG is missing 524,815 compressed bytes. The intended total
+  cannot be determined. No extraction or sorting was performed.
+
+## Dad Home Picture Viewer staged locally — 2026-12-02 UTC
+
+- Added the Picture Viewer dashboard tab beside Currently Working On and
+  retained the separate Images gallery. The viewer reads only the equipment
+  tree and uses the existing guarded raster reader. It refreshes automatically
+  while visible, supports folder bookmarks, and keeps speaker sets separate.
+- The actual root is `/home/adamsl/images`. Now present: 8 equipment folders
+  with 90 JPEGs (Biamp 9, DAK 7, dbx 7, Lexicon 9, Peavey speaker 1 13,
+  speaker 2 14, Peavey EQ 16, Soundcraft 15). Two ZIPs remain in the images
+  root and are outside the viewer. No photos or archives were changed.
+- All 41 Dad Home tests passed with Chromium enabled. The isolated HTTP
+  server returned HTML for the viewer home and all 8 deep links, Chromium
+  selected each exact folder and decoded its first JPEG, and all 90 image
+  URLs returned HTTP 200 with image/jpeg.
+- Live HTTPS dashboard and Current Note returned 200 with HTML. Live
+  `/images` and `/picture_viewer.html` returned 404 with application/json.
+  Loopback port 8800 also returned 404 for the viewer. Dad Home PID 1089768
+  is running the workspace's Python routes loaded on Dec 1.
+- Activation: EG or an authorized operator on dadscomputer, as adamsl, runs
+  `systemctl --user restart dad-home.service`, then verifies the private
+  HTTPS viewer returns HTML and opens from the dashboard. No restart,
+  deployment, commit, or push performed.
+
+## Dad Home Picture Viewer voice control staged locally — 2026-12-02 UTC
+
+- Confirmed Bridge task t_bac125600eef3c409925c06d succeeded before editing.
+  Built on its viewer, image reader and shared poll scheduler.
+- Dad's existing authenticated `dad-codex implement` route can invoke
+  `python -m dad_home.viewer_control` with the documented stdin JSON.
+  Select by equipment name, model or catalog ID. Next/previous use the shared
+  voice cursor. Ambiguity returns options. The open viewer follows new
+  revisions and labels photos from each speaker folder in the group.
+- The selection is local to Dad's account and private dashboard. The small
+  workspace runtime state is visible to the scoped Bridge write verifier.
+  Ambiguous and unknown inputs leave state alone and may get the generic
+  no-change task verdict. No dedicated Bridge action was registered.
+- Verified the actual CLI and already-open Chromium page together for
+  changes, next/previous, grouped duplicate filenames, a direct link,
+  ambiguity and empty folders. All 42 Dad Home tests passed with Chromium.
+  Real catalog checks found 16 equalizer and
+  27 grouped speaker images, with 13/14 individually. All 90 hashes matched
+  before and after. Used only temporary state for testing.
+- Exact CLI and Bridge prompt are in `adws/dad_home/DESIGN.md`. This task
+  ran inside Dad's Bridge worker, so an additional live voice submission
+  was not performed. Live loopback still returns 404 for the viewer.
+  EG or an authorized operator can activate by restarting Dad Home only
+  and then testing an authenticated ChatGPT voice command with the private
+  page open. No gateway changes, restart, deploy, commit, or push.
+
+## Dad Home read-only equipment inventory staged locally — 2026-12-02 UTC
+
+- Verified Bridge tasks t_bac125600eef3c409925c06d and
+  t_fc03f859dab2c96abf6d0a25 both succeeded before extending their files.
+- Viewer CLI accepts inventory/list and returns fresh structured photo-folder
+  entries, viewer IDs, model status, counts including zero, separate speaker
+  entries, review folders, and a speech summary. No selection state is written.
+- Dad Home suite: 43 discovered, 41 passed and 2 browser tests skipped
+  because Playwright was unavailable in the test venv. Inventory coverage
+  includes dynamic folders and photos, empty folders, ID roundtrips, review
+  and ZIP exclusions, traversal and link guards, and unchanged file contents.
+  Local CLI returned eight folders and 90 photos from Dad's current tree.
+  All 90 photo hashes and modification times matched before and after.
+- Live grant discovery confirmed no inventory-capable read-only route.
+  The proposed exact Dad-private inspect contract and existing select call
+  are in adws/dad_home/DESIGN.md. Bridge operator must register and verify
+  the scoped read route. Loopback viewer still returns 404 and an authorized
+  operator must activate Dad Home for on-screen selection. No gateway
+  change or service restart performed.
+
+## Dad Home Picture Viewer activated and verified live — 2026-12-02 UTC
+
+- With Dad's explicit approval, restarted only dad-home.service as adamsl
+  on dadscomputer at 17:10:22 UTC. The active process changed from PID
+  1089768 to 1871482. Live tailnet HTTPS / and /picture_viewer.html both
+  returned HTTP 200 with HTML. The viewer returned 404 before the restart.
+- Chromium opened Picture Viewer from the live dashboard tab. Local CLI
+  select Peavey Q215F, next, and previous updated the already-open page
+  without reloading (1 of 16, 2 of 16, 1 of 16). JPEGs decoded, and both
+  browser navigation buttons passed. The shared selection is at image 1.
+- Local read-only inventory reported 8 folders and 90 photos and left
+  selection bytes and modification time intact. SHA-256 and modification
+  times matched for all 90 photos and both ZIPs before and after the checks.
+- Bridge inventory remains pending. A Bridge operator must register and
+  verify the Dad-only dad-picture-viewer inspect route pinned to Dad's
+  worker and grant, as described in adws/dad_home/DESIGN.md. No deployment,
+  gateway change, commit, or push.
+
+## Dad's physical console typing demonstration — 2026-12-03 UTC
+
+- On dadscomputer, the Bridge process had no controlling terminal. The
+  physical VT was tty1 throughout the demonstration. The adamsl account
+  wrote 62 bytes directly to /dev/tty1 at 0.12 seconds per byte without
+  injecting shell input or changing console permissions. Screen visibility
+  was not independently confirmed.
