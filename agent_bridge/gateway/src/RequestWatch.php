@@ -60,8 +60,8 @@ interface IRequestStore
     public function openRequests(): array;
     /** @return array[] requests closed since $since, newest first */
     public function closedSince(int $since): array;
-    /** @return array[] every request of a client (or all when null), newest first */
-    public function listFor(?string $clientId, bool $includeClosed): array;
+    /** @return array[] a client's requests (or everyone's when null), newest first; $before is the last row already read */
+    public function listFor(?string $clientId, bool $includeClosed, int $limit = 50, ?array $before = null): array;
     public function newestOpenFor(string $clientId, string $agent): ?array;
     public function set(string $id, array $fields): void;
     public function link(string $requestId, string $taskId, int $now, string $origin = 'adopted'): bool;
@@ -648,7 +648,7 @@ final class SqliteRequestStore implements IRequestStore
         return $this->all("SELECT * FROM requests WHERE state <> 'open' AND closed_at >= ? ORDER BY closed_at DESC LIMIT 50", [$since]);
     }
 
-    public function listFor(?string $clientId, bool $includeClosed): array
+    public function listFor(?string $clientId, bool $includeClosed, int $limit = 50, ?array $before = null): array
     {
         $where = [];
         $args  = [];
@@ -659,8 +659,12 @@ final class SqliteRequestStore implements IRequestStore
         if (!$includeClosed) {
             $where[] = "state = 'open'";
         }
+        if ($before !== null) {
+            $where[] = '(created_at < ? OR (created_at = ? AND id < ?))';
+            array_push($args, (int) $before['created_at'], (int) $before['created_at'], $before['id']);
+        }
         return $this->all('SELECT * FROM requests' . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
-                          . ' ORDER BY created_at DESC, id DESC LIMIT 50', $args);
+                          . ' ORDER BY created_at DESC, id DESC LIMIT ' . max(1, $limit), $args);
     }
 
     public function newestOpenFor(string $clientId, string $agent): ?array
@@ -795,6 +799,13 @@ final class RequestWatch
 
     const ID = '/^rq_[0-9a-f]{24}$/';
     const OUTCOMES = ['completed', 'failed', 'cancelled'];
+    /** The most rows one listing returns; a caller reads the rest with next_cursor. */
+    const PAGE = 50;
+    /** An MCP answer carries its rows twice (text and structured), so its default page is smaller. */
+    const MCP_PAGE = 20;
+    /** Finished child tasks and escalations a list row keeps; request_status has them all. */
+    const ROW_TASKS = 8;
+    const ROW_ESCALATIONS = 5;
 
     /** @var IRequestStore */ private $store;
     /** @var RequestPolicy */ private $policy;
@@ -1013,10 +1024,18 @@ final class RequestWatch
         return $this->view($row, true);
     }
 
-    public function listing(Principal $who, bool $includeClosed, bool $all): array
+    /** One page of compact rows, newest first. `cursor` is the previous page's next_cursor. */
+    public function listing(Principal $who, bool $includeClosed, bool $all, int $limit = self::PAGE, string $cursor = ''): array
     {
-        $rows = $this->store->listFor($all ? null : $who->id, $includeClosed);
-        return ['now' => $this->clock->now(), 'requests' => array_map(function ($r) { return $this->view($r, false); }, $rows)];
+        if ($limit < 1 || $limit > self::PAGE) {
+            throw new BridgeError(400, 'bad_limit', 'limit is 1 to ' . self::PAGE);
+        }
+        $before = $cursor === '' ? null : $this->own($who, ['request_id' => $cursor], $all);
+        $rows   = $this->store->listFor($all ? null : $who->id, $includeClosed, $limit + 1, $before);
+        $more   = count($rows) > $limit;
+        $rows   = array_slice($rows, 0, $limit);
+        return ['now' => $this->clock->now(), 'requests' => array_map(function ($r) { return $this->view($r, false); }, $rows),
+                'next_cursor' => $more ? $rows[$limit - 1]['id'] : null];
     }
 
     /**
@@ -1176,6 +1195,27 @@ final class RequestWatch
         return $row;
     }
 
+    /**
+     * What a list row shows of a long history: every unfinished task, and the newest finished ones.
+     * Work comes before status checks, so a run of checks cannot hide that work was done.
+     */
+    private function recentTasks(array $tasks): array
+    {
+        $keep = [];
+        $left = self::ROW_TASKS;
+        foreach ([false, true] as $checks) {
+            foreach (array_reverse($tasks) as $t) {
+                if (TaskState::isTerminal($t['state']) === false) {
+                    $keep[$t['id']] = true;
+                } elseif ($left > 0 && $this->policy->isCheck((string) $t['operation']) === $checks) {
+                    $keep[$t['id']] = true;
+                    $left--;
+                }
+            }
+        }
+        return array_values(array_filter($tasks, function ($t) use ($keep) { return isset($keep[$t['id']]); }));
+    }
+
     public function view(array $row, bool $full): array
     {
         $now   = $this->clock->now();
@@ -1192,8 +1232,9 @@ final class RequestWatch
                 $recoveries++;
             }
         }
-        $open = $row['state'] === 'open';
-        $out  = ['request_id' => $row['id'], 'title' => $row['title'], 'client' => $row['client_label'], 'state' => $row['state'],
+        $open  = $row['state'] === 'open';
+        $shown = $full ? $tasks : $this->recentTasks($tasks);
+        $out   = ['request_id' => $row['id'], 'title' => $row['title'], 'client' => $row['client_label'], 'state' => $row['state'],
                  'phase' => $open ? $a['phase'] : $row['state'], 'created_at' => (int) $row['created_at'],
                  'updated_at' => (int) $row['updated_at'], 'last_progress_at' => $a['progress_at'],
                  'since_progress_seconds' => $open ? $now - $a['progress_at'] : null,
@@ -1210,8 +1251,9 @@ final class RequestWatch
                              // attached it because this was the newest open request at the time,
                              // which is not a claim that it is this request's work.
                              'link' => ($t['link_origin'] ?? 'adopted') === 'declared' ? 'declared' : 'adopted'];
-                 }, $tasks),
-                 'escalations' => $esc, 'recovery_attempts' => $recoveries,
+                 }, $shown),
+                 'child_task_count' => count($tasks), 'child_tasks_omitted' => count($tasks) - count($shown),
+                 'escalations' => $full ? $esc : array_slice($esc, -self::ROW_ESCALATIONS), 'recovery_attempts' => $recoveries,
                  'closed_at' => $row['closed_at'] === null ? null : (int) $row['closed_at'], 'outcome' => $row['outcome'],
                  'completion_evidence' => RequestPolicy::json($row['evidence'])];
         if ($full) {
@@ -1414,9 +1456,13 @@ final class RequestTools implements IToolFamily
                                'properties' => ['request_id' => $id]],
              'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'openWorldHint' => false]],
             ['name' => 'request_list', 'title' => 'List requests',
-             'description' => 'Your open requests (include_closed for the last ones closed). Reads only.',
+             'description' => 'Your open requests, newest first (include_closed adds the closed ones). Rows are compact: the newest '
+                            . 'child tasks only; request_status has the full history. When next_cursor is not null, pass it '
+                            . 'as cursor for the next page. Reads only.',
              'inputSchema' => ['type' => 'object', 'additionalProperties' => false,
-                               'properties' => ['include_closed' => ['type' => 'boolean']]],
+                               'properties' => ['include_closed' => ['type' => 'boolean'],
+                                                'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => RequestWatch::PAGE],
+                                                'cursor' => ['type' => 'string', 'description' => 'next_cursor of the previous page']]],
              'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'openWorldHint' => false]],
             ['name' => 'request_close', 'title' => 'Close a request',
              'description' => 'outcome failed or cancelled, with the reason (what EG decided). completed is refused unless every '
@@ -1440,7 +1486,8 @@ final class RequestTools implements IToolFamily
                 case 'request_open':   $out = $this->requests->open($who, $args); break;
                 case 'request_update': $out = $this->requests->update($who, $args); break;
                 case 'request_status': $out = $this->requests->status($who, $args, $all); break;
-                case 'request_list':   $out = $this->requests->listing($who, !empty($args['include_closed']), $all); break;
+                case 'request_list':   $out = $this->requests->listing($who, !empty($args['include_closed']), $all,
+                                                                      (int) ($args['limit'] ?? RequestWatch::MCP_PAGE), (string) ($args['cursor'] ?? '')); break;
                 default:               $out = $this->requests->close($who, $args);
             }
         } catch (BridgeError $e) {

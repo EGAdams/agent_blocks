@@ -695,3 +695,50 @@ test('request supervisor: a filed report waits quietly; the owner or new work ma
     alertsNow($w);
     ok(requestAlert($w, 'request_blocked', $id) !== null, "the owner's own blocker alerts as before");
 });
+
+// One request held 191 child tasks on 2026-12-04, and every list carried all of them twice over MCP.
+test('request: a list row keeps unfinished work and the newest finished tasks; request_status keeps everything', function () {
+    $w  = alertWorld();
+    $id = reqTool($w, 'request_open', ['title' => 'A long request', 'agents' => ['codex'], 'idempotency_key' => 'long'])['request_id'];
+    $ids = [];
+    for ($i = 0; $i < 12; $i++) {
+        $w->clock->t += 1;
+        $ids[] = $w->submit(['operation' => 'explain', 'prompt' => 'Explain part ' . $i, 'request_id' => $id,
+                             'idempotency_key' => 'part-' . $i])->json['task_id'];
+    }
+    $finish = $w->pdo->prepare("UPDATE tasks SET state = 'succeeded' WHERE id = ?");
+    foreach (array_slice($ids, 1) as $done) {              // the oldest is still queued
+        $finish->execute([$done]);
+    }
+    $full = reqTool($w, 'request_status', ['request_id' => $id]);
+    eq($ids, array_column($full['child_tasks'], 'task_id'));
+    eq(0, $full['child_tasks_omitted']);
+    foreach ([reqTool($w, 'request_list')['requests'][0], alertsNow($w)['requests']['open'][0]] as $row) {
+        eq(array_merge([$ids[0]], array_slice($ids, -8)), array_column($row['child_tasks'], 'task_id'));
+        eq([12, 3], [$row['child_task_count'], $row['child_tasks_omitted']]);
+    }
+});
+
+test('request: a listing is read page by page, every request once, and a foreign cursor reads as absent', function () {
+    $w   = alertWorld();
+    $all = [];
+    for ($i = 0; $i < 7; $i++) {                           // the same second: the id breaks the tie
+        $all[] = reqTool($w, 'request_open', ['title' => 'Request ' . $i, 'idempotency_key' => 'page-' . $i])['request_id'];
+    }
+    $seen = [];
+    $cursor = '';
+    $pages = 0;
+    do {
+        $page   = reqTool($w, 'request_list', ['limit' => 3] + ($cursor === '' ? [] : ['cursor' => $cursor]));
+        $seen   = array_merge($seen, array_column($page['requests'], 'request_id'));
+        $cursor = (string) $page['next_cursor'];
+        $pages++;
+    } while ($cursor !== '' && $pages < 10);
+    sort($all);
+    $sorted = $seen;
+    sort($sorted);
+    eq([3, $all], [$pages, $sorted]);
+    eq(3, count($w->call('GET', '/requests', $w->client, null, ['limit' => '3'])->json['requests']));
+    eq(true, tool($w, 'request_list', ['limit' => 51])['isError']);
+    eq(true, tool($w, 'request_list', ['cursor' => 'rq_' . str_repeat('0', 24)])['isError']);
+});

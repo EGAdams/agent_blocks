@@ -512,7 +512,8 @@ final class GatewayApp
         }
         if ($id === '') {
             if ($m === 'GET') {
-                return new Response(200, $requests->listing($who, ($r->query['include_closed'] ?? '') === '1', $this->viewers->shared($who)));
+                return new Response(200, $requests->listing($who, ($r->query['include_closed'] ?? '') === '1', $this->viewers->shared($who),
+                                                             (int) ($r->query['limit'] ?? RequestWatch::PAGE), (string) ($r->query['cursor'] ?? '')));
             }
             if ($m === 'POST') {
                 return new Response(201, $requests->open($who, $this->json($r)));

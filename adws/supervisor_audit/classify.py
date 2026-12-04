@@ -42,5 +42,5 @@ def classify( view: dict ) -> RequestFinding:
                            owner            = owner,
                            next_action      = action[ :400 ],
                            quiet_hours      = round(( view.get( "since_progress_seconds" ) or 0 ) / 3600, 1 ),
-                           tasks            = len( tasks ),
+                           tasks            = view.get( "child_task_count", len( tasks )),
                            can_close_itself = bool( deliverables ))
