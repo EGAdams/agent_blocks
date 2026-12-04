@@ -604,6 +604,16 @@ def phases( svc: BridgeTaskRun ) -> list[ tuple[ str, str, Callable[[], Any ]]]:
     ]
 
 
+def _leave( signum: int, _frame: object ) -> None:
+    raise SystemExit( 128 + signum )
+
+
+def _settled() -> None:
+    """The run is over. Its own signal handler would mark it failed when this worker is restarted, hours later."""
+    for number in ( signal.SIGTERM, signal.SIGINT ):
+        signal.signal( number, _leave )
+
+
 def one_run( args: argparse.Namespace, cfg: Any, boot: ILifecycleLog ) -> RunReport:
     from object_trace.adw_hooks import AdwRunTrace
     from object_trace.factory import default_tracer
@@ -627,6 +637,7 @@ def one_run( args: argparse.Namespace, cfg: Any, boot: ILifecycleLog ) -> RunRep
                 executor.execute( run, ServicePhase( name, description, hooks.phase( name, act, description ), log ))
         except BaseException as error:  # noqa: BLE001 -- the lease expires and the gateway retries; the run log has the traceback
             run.finish( accepted=False, reason=f"{ type( error ).__name__ }: { error }"[ :300 ])
+            _settled()
             raise
         finally:
             if svc is not None:
@@ -634,6 +645,7 @@ def one_run( args: argparse.Namespace, cfg: Any, boot: ILifecycleLog ) -> RunRep
     report = svc.report
     # A failed or refused task is a failed run, as the gateway says. The worker itself did its job, so nothing is raised.
     run.finish( accepted=report.outcome not in ( OutcomeKind.FAILED, OutcomeKind.REFUSED ), reason=( report.summary or "done" )[ :300 ])
+    _settled()
     return report
 
 
