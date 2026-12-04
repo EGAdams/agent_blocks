@@ -1,3 +1,28 @@
+# Star Trek Bridge repair — 2026-12-04 (not finished)
+
+- Live: the gateway's task stream and Bridge Live on SQMC wake the right
+  worker when a task is queued (`agent_bridge/docs/LIVE_EVENTS.md`). Workers
+  still poll as a fallback. The gateway link is a one-way HTTPS stream, not a
+  WebSocket, because that PHP host cannot hold one.
+- The dashboard's `/api/live` WebSocket carries `worker`, `activity`, `notes`,
+  `prompts`, `adws` and `supervisor`. The last was deployed as ADW `be78cc06`
+  (`letta-code` `9fdd4ba1`) and seen working in headless Chrome.
+- Still on a timer: `/api/agent-bridge-poll`, `/api/pc-metrics`,
+  `/api/agent-activity`, and other machines' `/api/live-activity`.
+- Code is at `0cf3bec` on all four machines, but the workers on R46 and Dad's
+  computer have not been restarted since `0b804a9`.
+- The gateway was deployed by hand (`agent_bridge/docs/DEPLOY.md`), since
+  `projects.json` allows only health checks for it. Backups are in
+  `~/agent_bridge_backups/` on its host.
+- Not done: gateway timeout cause; `request_close` text for the finished
+  requests (37 were open at the last count, none closed); a live Sheila memory
+  test; `last-deploy` seen in a real watch run and its tests rerun; a
+  supervising ADW; `letta-code` on the other machines; removing SQMC's
+  `~/.cache/bridge_repair`.
+- Do not resend `t_6e471cfd5ff10277a30a5fbe`: it needs a person at the tty1
+  prompt on Dad's computer. Scala's branch `e0b4d3b` removes the approved-folder
+  check on writes, so it waits on EG.
+
 # R46 Terminal over Star Trek Bridge — 2026-12-02
 
 - Registered protected agent/workspace `r46-terminal` on the live gateway,
