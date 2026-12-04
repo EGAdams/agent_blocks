@@ -73,6 +73,7 @@
         {"name": "agent-bridge-worker-express", "kind": "unit", "target": "agent-bridge-worker-express.service", "about": "The Bridge's express-lane worker."},
         {"name": "agent-bridge-live", "kind": "unit", "target": "agent-bridge-live.service", "about": "Bridge Live, which wakes every worker when a task is queued (agent_bridge/docs/LIVE_EVENTS.md). Restart is safe. Without it workers still check every 60 seconds. Exit status 78 means the gateway rejected the monitor token: that is EG's to fix, put it in needs."},
         {"name": "object-inspector", "kind": "unit", "target": "object-inspector.service", "about": "The Object Debugger's API and page on :8790. Restart is safe."},
+        {"name": "activity-snapshot", "kind": "unit", "target": "agent-bridge-activity-snapshot.service", "about": "Writes what the dashboard's Worker Activity page shows. Restart is safe."},
         {"name": "request-followup", "kind": "unit", "target": "request-followup.timer",
          "about": "The timer that gives each idle Bridge request one read-only check and mails EG a daily summary (adw_machine_followup.py). systemctl --user status request-followup.timer request-followup.service; log in ~/.local/share/machine_supervisor/followup.log. Starting the timer is safe."},
         {"name": "request-continue", "kind": "unit", "target": "request-continue.timer",
