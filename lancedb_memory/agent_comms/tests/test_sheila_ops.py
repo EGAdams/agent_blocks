@@ -306,7 +306,9 @@ def test_the_card_builds_operations_in_front_of_pi() -> None:
         base = factory.JsonAgentRegistry( factory.REGISTRY ).card( "sheila" )
         home = Path( tempfile.mkdtemp()) / "pi-home"
         card = base.model_copy( update={ "settings": { **base.settings, "pi_home": str( home ),
-                                                       "jail_login_file": str( home.parent / "jail.json" )}})
+                                                       "jail_login_file": str( home.parent / "jail.json" ),
+                                                       "operations": { **base.settings[ "operations" ],       # never her live ledger
+                                                                       "ledger": str( home.parent / "ledger.jsonl" )}}})
         built = factory.default_builders( None, None, h.dir, None, h.kit.dispatcher, h.kit.replies )[ "pi_coding_agent" ]( card )
         assert isinstance( built, SheilaOperations )
         assert set( built._operations ) == {
