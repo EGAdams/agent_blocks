@@ -15,7 +15,7 @@ STATES = {"task.sent": "queued", "task.claimed": "running", "task.executing": "r
           "task.output": "running", "task.executed": "running", "task.retrying": "queued",
           "task.cancelled": "cancelled"}
 VERDICTS = {"blocked": "blocked", "completed_without_changes": "completed without changes",
-            "implemented": "implemented (not independently verified)"}
+            "answered": "answered", "implemented": "implemented (not independently verified)"}
 
 
 class PostOfficeEventSource:

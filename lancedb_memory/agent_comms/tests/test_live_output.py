@@ -15,7 +15,7 @@ from agent_comms.executors.claude_cli import output_message
 from agent_comms.executors.codex_cli import CodexCliExecutor, codex_steps
 from agent_comms.live_output import clean, event_name
 from agent_comms.models import Envelope, MessageKind, TaskResult
-from agent_comms.outcome import JudgedExecutor, judge
+from agent_comms.outcome import JudgedExecutor, answered, judge
 
 BLOCKED_REPLY = ( "Blocked by pre-existing overlapping worktree changes.\n\nNo files were created or changed." )
 
@@ -91,6 +91,22 @@ def test_a_write_with_no_changes_or_failed_checks_is_not_a_success() -> None:
     assert judged_write( good, { "outcome": "no_changes" }).kind is OutcomeKind.FAILED
     assert judged_write( good, { "outcome": "changed", "checks_run": [{ "passed": False }]}).kind is OutcomeKind.FAILED
     assert judged_write( good, { "outcome": "changed", "checks_run": [{ "passed": True }]}) is good
+
+
+def test_a_read_only_request_may_succeed_without_changes_and_nothing_else_may() -> None:
+    reply = "One ZIP, no photos.\nOUTCOME: ANSWERED - one ZIP"
+    asked = "Read-only inventory of the images folder. Do not modify anything."
+    assert answered( asked, reply )
+    assert not answered( "Add a gallery page.", reply )                       # a build is not a question
+    assert not answered( asked, "OUTCOME: NO_CHANGES - already so" )
+    assert not answered( "Fix the gallery. Do not deploy, commit or push.", reply )
+    good = AgentOutcome( kind=OutcomeKind.SUCCEEDED, summary="done" )
+    assert judged_write( good, { "outcome": "no_changes" }, answered=True ) is good
+    assert judged_write( good, { "outcome": "no_changes", "checks_run": [{ "passed": False }]}, answered=True ).kind is OutcomeKind.FAILED
+    build = asyncio.run( JudgedExecutor( _Says( reply )).execute( _envelope()))
+    assert not build.ok and build.details[ "verdict" ] == "completed_without_changes"
+    question = asyncio.run( JudgedExecutor( _Says( reply )).execute( _envelope().model_copy( update={ "text": asked })))
+    assert question.ok and question.details[ "verdict" ] == "answered"
 
 
 def test_detail_stays_local_and_secrets_are_withheld() -> None:

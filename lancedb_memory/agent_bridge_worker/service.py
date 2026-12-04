@@ -20,6 +20,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from agent_comms.outcome import answered as was_answered
+
 from .models import AgentOutcome, Beat, ClaimedTask, OutcomeKind, RunReport, WriteStart
 from .policy import WRITE_OPERATIONS
 from .ports import (GatewayError, IAgentAdapter, IClock, IExecutionPolicy, ITaskEventSource,
@@ -57,11 +59,15 @@ def is_sheila_dad_write( task: ClaimedTask ) -> bool:
     )
 
 
-def judged_write( outcome: AgentOutcome, details: dict ) -> AgentOutcome:
-    """A write task the agent called successful, held against what the workspace shows."""
+def judged_write( outcome: AgentOutcome, details: dict, answered: bool = False ) -> AgentOutcome:
+    """A write task the agent called successful, held against what the workspace shows.
+
+    `answered`: the request was read-only and the agent answered it, so no changes is the right result."""
     if outcome.kind is not OutcomeKind.SUCCEEDED:
         return outcome
     failed = [ c for c in details.get( "checks_run" ) or [] if not c.get( "passed" )]
+    if details.get( "outcome" ) == "no_changes" and answered and not failed:
+        return outcome
     if details.get( "outcome" ) == "no_changes":
         head = "COMPLETED WITHOUT CHANGES: no file in the workspace changed, so nothing was implemented"
     elif failed:
@@ -200,7 +206,8 @@ class BridgeTaskRun:
         else:
             details = self._writes.collect( self.task, self.workdir, self.write_start, self.outcome,
                                             self._found ).model_dump( mode="json" )
-        self.outcome = judged_write( self.outcome.model_copy( update={ "details": details }), details )
+        self.outcome = judged_write( self.outcome.model_copy( update={ "details": details }), details,
+                                     was_answered( self.task.prompt, self.outcome.body ))
         changed = details.get( "changed_paths" )
         self._note( "phase", f"write outcome { details[ 'outcome' ]}, "
                              f"{ 'unknown' if changed is None else len( changed )} path(s) changed" )

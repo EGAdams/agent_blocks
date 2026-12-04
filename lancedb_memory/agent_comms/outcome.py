@@ -18,17 +18,34 @@ OUTCOME_RULE = """
 Make the very last line of your answer exactly one of:
 OUTCOME: IMPLEMENTED
 OUTCOME: NO_CHANGES - <why nothing needed changing>
+OUTCOME: ANSWERED - <the answer in a few words>
 OUTCOME: BLOCKED - <what stopped you, and who can clear it>
 Use BLOCKED whenever you stopped before meeting the request, for example because of
-uncommitted changes you must not overwrite.
+uncommitted changes you must not overwrite. Use ANSWERED only when the request told you to change
+nothing and you have answered it in full.
 """
 
 BLOCKED   = "blocked"
 UNCHANGED = "completed_without_changes"
 DONE      = "implemented"
+ANSWERED  = "answered"
 
-_MARKER = re.compile( r"^\W*OUTCOME:\s*(IMPLEMENTED|NO_CHANGES|BLOCKED)\b[\s:—-]*(.*?)\W*$", re.IGNORECASE )
+_MARKER = re.compile( r"^\W*OUTCOME:\s*(IMPLEMENTED|NO_CHANGES|ANSWERED|BLOCKED)\b[\s:—-]*(.*?)\W*$", re.IGNORECASE )
 _OPENS_BLOCKED = re.compile( r"^\W*(?:i(?:'m| am| was)\s+)?blocked\b", re.IGNORECASE )
+
+# The requester's own words, so an agent cannot excuse unfinished work by calling it a question.
+_CHANGE_NOTHING = re.compile(
+    r"\b(?:read|discovery|inspection)[- ]only\b|\bmake no changes\b|\bno (?:repo|file|code) (?:edits|changes)\b"
+    r"|\b(?:do not|don't) (?:modify|change|edit) any(?:thing| files)\b", re.IGNORECASE )
+
+
+def asked_for_no_changes( request: str ) -> bool:
+    return _CHANGE_NOTHING.search( request ) is not None
+
+
+def answered( request: str, answer: str ) -> bool:
+    """A read-only request, answered: the one case where a write task may succeed with nothing changed."""
+    return judge( answer )[ 0 ] == ANSWERED and asked_for_no_changes( request )
 
 
 def judge( answer: str ) -> tuple[ str, str ]:
@@ -38,7 +55,7 @@ def judge( answer: str ) -> tuple[ str, str ]:
         found = _MARKER.match( line )
         if found:
             word = found.group( 1 ).upper()
-            verdict = { "IMPLEMENTED": DONE, "NO_CHANGES": UNCHANGED, "BLOCKED": BLOCKED }[ word ]
+            verdict = { "IMPLEMENTED": DONE, "NO_CHANGES": UNCHANGED, "ANSWERED": ANSWERED, "BLOCKED": BLOCKED }[ word ]
             return verdict, found.group( 2 ).strip()
     if lines and _OPENS_BLOCKED.match( lines[ 0 ]):
         return BLOCKED, lines[ 0 ]
@@ -59,8 +76,10 @@ class JudgedExecutor:
         if not result.ok or envelope.task_type not in WRITE_TASKS:
             return result
         verdict, reason = judge( result.text )
+        if verdict == ANSWERED and not asked_for_no_changes( envelope.text ):
+            verdict = UNCHANGED
         details = { **result.details, "verdict": verdict }
-        if verdict == DONE:
+        if verdict in ( DONE, ANSWERED ):
             return result.model_copy( update={ "details": details })
         label = "BLOCKED" if verdict == BLOCKED else "COMPLETED WITHOUT CHANGES"
         head  = f"{ label }: { reason }" if reason else label
