@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlparse
 
+from browser_control.windows import VSOCK_STALL
 from browser_session.models import DebugEndpoint
 from browser_workflows.errors import BrowserWorkflowError
 from cdp_browser.channel import WebSocketCdpChannel
@@ -34,11 +35,17 @@ class RelayError(BrowserWorkflowError):
     """The relay refused, failed, or did not answer in time."""
 
 
+class RelayInteropError(RelayError):
+    """Windows did not connect the stdio sockets for this relay."""
+
+
 class WindowsPythonRelay:
     """IRelay over a child Windows python.exe. Started on first use, closed by close()."""
 
-    def __init__(self, python_exe: str, port: int, call_seconds: float, env: dict[str, str] | None = None) -> None:
+    def __init__(self, python_exe: str, port: int, call_seconds: float, env: dict[str, str] | None = None,
+                 *, retry_hello: bool = False) -> None:
         self._exe, self._port, self._call_seconds, self._env = python_exe, int(port), call_seconds, env
+        self._retry_hello = retry_hello
         self._proc: subprocess.Popen[bytes] | None = None
         self._answers: queue.Queue[dict[str, Any] | None] = queue.Queue()
         self._next = 0
@@ -53,19 +60,29 @@ class WindowsPythonRelay:
                                               cwd="/mnt/c", env=self._env)
             except OSError as exc:
                 raise RelayError(f"could not start Windows Python at {self._exe} ({exc})") from exc
-            threading.Thread(target=self._read, args=(self._proc,), daemon=True).start()
+            threading.Thread(target=self._read, args=(self._proc, self._answers), daemon=True).start()
         return self._proc
 
-    def _read(self, proc: subprocess.Popen[bytes]) -> None:
+    def _read(self, proc: subprocess.Popen[bytes], answers: queue.Queue[dict[str, Any] | None]) -> None:
         assert proc.stdout is not None
         for line in proc.stdout:
             try:
-                self._answers.put(json.loads(line.decode("utf-8")))
+                answers.put(json.loads(line.decode("utf-8")))
             except ValueError:
                 continue
-        self._answers.put(None)                                       # the relay exited
+        answers.put(None)                                             # the relay exited
 
     def request(self, op: str, timeout: float | None = None, **fields: Any) -> dict[str, Any]:
+        try:
+            return self._exchange(op, timeout, **fields)
+        except RelayInteropError:
+            if op != "hello" or not self._retry_hello:
+                raise
+            self.close()
+            self._answers = queue.Queue()
+            return self._exchange(op, timeout, **fields)
+
+    def _exchange(self, op: str, timeout: float | None = None, **fields: Any) -> dict[str, Any]:
         proc = self._start()
         self._next += 1
         wanted = self._next
@@ -74,7 +91,7 @@ class WindowsPythonRelay:
             proc.stdin.write((json.dumps({"id": wanted, "op": op, **fields}) + "\n").encode("utf-8"))
             proc.stdin.flush()
         except OSError as exc:
-            raise RelayError(f"the Windows relay is gone ({exc}){self._stderr()}") from exc
+            raise self._exit_error(f"the Windows relay is gone ({exc})") from exc
         wait = timeout if timeout is not None else self._call_seconds
         while True:
             try:
@@ -82,7 +99,7 @@ class WindowsPythonRelay:
             except queue.Empty:
                 raise RelayError(f"the Windows relay did not answer '{op}' within {round(wait)}s") from None
             if answer is None:
-                raise RelayError(f"the Windows relay exited during '{op}'{self._stderr()}")
+                raise self._exit_error(f"the Windows relay exited during '{op}'")
             if answer.get("id") != wanted:
                 continue                                              # a late answer to a request that timed out
             if not answer.get("ok"):
@@ -95,13 +112,19 @@ class WindowsPythonRelay:
             return f": {said[-300:]}" if said else ""
         return ""
 
+    def _exit_error(self, message: str) -> RelayError:
+        stderr = self._stderr()
+        error = RelayInteropError if VSOCK_STALL in stderr else RelayError
+        return error(message + stderr)
+
     def close(self) -> None:
         if self._proc is None:
             return
-        try:
-            self.request("quit", timeout=2)
-        except RelayError:
-            pass
+        if self._proc.poll() is None:
+            try:
+                self.request("quit", timeout=2)
+            except RelayError:
+                pass
         try:
             self._proc.wait(timeout=5)
         except subprocess.TimeoutExpired:

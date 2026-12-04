@@ -17,6 +17,7 @@ from browser_control.models import BROWSERS, BrowserPlacement          # noqa: E
 from bati_desktop.models import BatiPolicy                             # noqa: E402
 from bati_desktop.operations import BatiChrome, Refused, bare, long_date   # noqa: E402
 from bati_desktop.relay import RelayCdpConnector, RelayError, RelayTargetDirectory   # noqa: E402
+from bati_desktop.relay import RelayInteropError, WindowsPythonRelay    # noqa: E402
 from browser_session.models import DebugEndpoint                       # noqa: E402
 
 DASH = "http://localhost:8765/"
@@ -128,6 +129,27 @@ def test_wrong_windows_computer_is_refused():
     with pytest.raises(Refused) as stop:
         chrome(FakeRelay(computer="ROSEMARY46")).status()
     assert stop.value.cause == "wrong_machine"
+
+
+@pytest.mark.parametrize("op", ["hello", "http"])
+def test_status_retries_only_an_interop_failure_in_the_read_only_hello(monkeypatch, op):
+    relay = WindowsPythonRelay("python.exe", 9222, 15, retry_hello=True)
+    calls = []
+
+    def exchange(name, timeout, **fields):
+        calls.append(name)
+        if len(calls) == 1:
+            raise RelayInteropError("UtilAcceptVsock: accept4 failed 110")
+        return {"ok": True}
+
+    monkeypatch.setattr(relay, "_exchange", exchange)
+    if op == "hello":
+        assert relay.request(op) == {"ok": True}
+        assert calls == ["hello", "hello"]
+    else:
+        with pytest.raises(RelayInteropError):
+            relay.request(op)
+        assert calls == ["http"]
 
 
 @pytest.mark.parametrize("url", ["https://evil.example/", "http://localhost:9999/", "http://u:p@localhost:8765/",

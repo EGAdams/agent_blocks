@@ -15,7 +15,7 @@ from browser_session.models import DebugEndpoint
 
 from .interfaces import IAlerter, IAuditLog, IRelay
 from .models import BatiPolicy
-from .operations import BatiChrome
+from .operations import BatiChrome, Refused
 from .relay import RelayCdpConnector, RelayTargetDirectory, WindowsPythonRelay
 
 
@@ -60,16 +60,17 @@ class Kit:
         self.policy, self.chrome, self.relay, self.audit, self.alerter = policy, chrome, relay, audit, alerter
 
 
-def build(policy: BatiPolicy | None = None) -> Kit:
+def build(policy: BatiPolicy | None = None, *, interop_budget: float | None = None) -> Kit:
     policy = policy or BatiPolicy()
     kind = BROWSERS["chrome"]
     if kind.port != policy.port:
         raise ValueError(f"policy port {policy.port} is not Browser Control's Chrome port {kind.port}")
-    link = WslInteropLink()
+    link = WslInteropLink(budget_seconds=interop_budget)
     ok, why = link.ensure()                                          # exports a working WSL_INTEROP for children
     if not ok:
-        raise RuntimeError(why)
-    relay = WindowsPythonRelay(policy.windows_python, policy.port, policy.relay_call_seconds, env=dict(os.environ))
+        raise Refused("wsl_interop", why)
+    relay = WindowsPythonRelay(policy.windows_python, policy.port, policy.relay_call_seconds, env=dict(os.environ),
+                              retry_hello=interop_budget is not None)
     directory = RelayTargetDirectory(relay)
     connector = RelayCdpConnector(relay, DebugEndpoint(port=policy.port), policy.relay_call_seconds)
     chrome = BatiChrome(policy, kind, relay, directory, connector, InteractiveTaskStarter(), WindowsSessionProbe(),

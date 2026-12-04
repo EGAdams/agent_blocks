@@ -13,6 +13,7 @@ from __future__ import annotations
 import glob
 import os
 import subprocess
+import time
 from collections.abc import Callable
 
 WINDOWS_CMD = "/mnt/c/Windows/System32/cmd.exe"
@@ -20,13 +21,13 @@ Probe = Callable[[dict[str, str]], bool]
 Run = Callable[[list[str]], str]
 
 
-def _can_run_windows(env: dict[str, str]) -> bool:
+def _can_run_windows(env: dict[str, str], timeout: float = 5) -> bool:
     try:
         # No pipes: after a timeout `run` kills cmd.exe and then reads its pipes to EOF, and a Windows-side
         # child can hold them open far past the timeout -- one ensure() took 75s on 2026-11-17, ahead of a
         # download with a 120s deadline. Only the exit status matters here.
         return subprocess.run([WINDOWS_CMD, "/c", "exit"], env=env, cwd="/mnt/c", stdin=subprocess.DEVNULL,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5).returncode == 0
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
 
@@ -39,9 +40,11 @@ def _output(argv: list[str]) -> str:
 
 
 class WslInteropLink:
-    def __init__(self, probe: Probe = _can_run_windows, sockets: Callable[[], list[str]] | None = None,
-                 environ: dict[str, str] | None = None, run: Run = _output) -> None:
+    def __init__(self, probe: Probe | None = None, sockets: Callable[[], list[str]] | None = None,
+                 environ: dict[str, str] | None = None, run: Run = _output,
+                 budget_seconds: float | None = None, clock: Callable[[], float] = time.monotonic) -> None:
         self._probe, self._run = probe, run
+        self._budget, self._clock = budget_seconds, clock
         self._environ = os.environ if environ is None else environ
         self._sockets = sockets or (lambda: sorted(glob.glob("/run/WSL/*_interop"), key=_age, reverse=True))
         self._checked: tuple[bool, str] | None = None
@@ -53,14 +56,22 @@ class WslInteropLink:
         return self._checked
 
     def _find(self) -> tuple[bool, str]:
-        if self._probe(dict(self._environ)):
-            return True, ""
-        for candidate in self._sockets():
-            if self._probe({**self._environ, "WSL_INTEROP": candidate}):
-                self._environ["WSL_INTEROP"] = candidate          # for this process and what it starts
+        start = self._clock()
+        inherited = self._environ.get("WSL_INTEROP")
+        for candidate in dict.fromkeys([inherited, *self._sockets()]):
+            remaining = 5 if self._budget is None else min(5, self._budget - (self._clock() - start))
+            if remaining <= 0:
+                return False, "WSL could not launch Windows programs within the interop probe budget."
+            env = dict(self._environ)
+            if candidate:
+                env["WSL_INTEROP"] = candidate
+            ready = self._probe(env) if self._probe is not None else _can_run_windows(env, remaining)
+            if ready:
+                if candidate:
+                    self._environ["WSL_INTEROP"] = candidate
                 return True, ""
-        return False, ("WSL cannot start Windows programs from here (every interop socket timed out, "
-                       "'accept4 failed 110'), so Chrome was not launched. Restarting WSL from Windows clears it.")
+        return False, ("WSL cannot start Windows programs from here (no interop socket could launch cmd.exe, "
+                       "including on 'accept4 failed 110'), so Chrome was not launched. Restarting WSL from Windows clears it.")
 
     def explain_unreachable(self, port: int) -> str:
         mode = self._run(["wslinfo", "--networking-mode"]).lower()

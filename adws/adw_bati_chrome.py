@@ -33,9 +33,11 @@ sys.path.insert(0, str(_HERE))
 from bati_desktop.kit import build, now                                  # noqa: E402
 from bati_desktop.models import BatiPolicy, Outcome                      # noqa: E402
 from bati_desktop.operations import Refused                              # noqa: E402
+from bati_desktop.relay import RelayInteropError                         # noqa: E402
 
 OPERATIONS = ("status", "open", "show_view", "read", "screenshot", "plan_for_today")
 DEFAULT_URL = "http://localhost:8765/"
+STATUS_SECONDS = 42
 
 
 class OperationTimeout(Exception):
@@ -51,9 +53,10 @@ def run(op: str, args: argparse.Namespace, adw_id: str) -> Outcome:
     started = now()
     kit = None
     signal.signal(signal.SIGALRM, _on_alarm)
-    signal.alarm(policy.operation_seconds)
+    deadline = STATUS_SECONDS if op == "status" else policy.operation_seconds
+    signal.alarm(deadline)
     try:
-        kit = build(policy)
+        kit = build(policy, interop_budget=12 if op == "status" else None)
         kit.audit.write({"adw_id": adw_id, "event": "start", "operation": op, "args": _args(args)})
         chrome, verified = kit.chrome, True
         if op == "status":
@@ -73,9 +76,10 @@ def run(op: str, args: argparse.Namespace, adw_id: str) -> Outcome:
                           cause="" if verified else "not_verified", data=data)
     except OperationTimeout:
         outcome = Outcome(adw_id=adw_id, operation=op, ok=False, cause="timeout",
-                          message=f"{op} did not finish within {policy.operation_seconds}s")
-    except Refused as stop:
-        outcome = Outcome(adw_id=adw_id, operation=op, ok=False, cause=stop.cause, message=str(stop))
+                          message=f"{op} did not finish within {deadline}s")
+    except (Refused, RelayInteropError) as stop:
+        cause = stop.cause if isinstance(stop, Refused) else "wsl_interop"
+        outcome = Outcome(adw_id=adw_id, operation=op, ok=False, cause=cause, message=str(stop))
     except Exception as exc:                                        # every failure is an outcome, never a traceback
         outcome = Outcome(adw_id=adw_id, operation=op, ok=False, cause=type(exc).__name__, message=str(exc)[:400])
     finally:
@@ -97,6 +101,10 @@ def _record(kit: object, outcome: Outcome) -> None:
     audit.write({"adw_id": outcome.adw_id, "event": "end", "operation": outcome.operation, "ok": outcome.ok,
                  "verified": outcome.verified, "cause": outcome.cause, "message": outcome.message})
     if not outcome.ok:
+        if outcome.cause == "wsl_interop" or (outcome.operation == "status" and outcome.cause == "timeout"):
+            # The supervisor checks interop independently. A toast here would
+            # make another Windows call after this status check timed out.
+            return
         alerter = getattr(kit, "alerter", None) or ToastAlerter()
         said = alerter.alert(f"BATI Chrome: {outcome.operation} failed",
                              f"{outcome.cause}: {outcome.message} (adw {outcome.adw_id})")
