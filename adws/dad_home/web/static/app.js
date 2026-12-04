@@ -490,9 +490,15 @@ function route() {
   const [id, label, open] = TABS.find((t) => `#${t[0]}` === location.hash) ?? TABS[0];
   close();
   say("");
+  const viewer = document.querySelector('meta[name="dad-home-picture-viewer"]');
   document.getElementById("tabs").replaceChildren(...TABS.map(([tab, name]) =>
     el("a", { href: `#${tab}`, textContent: name, ariaCurrent: tab === id ? "page" : "false" })),
-    el("a", { href: "/current-note", textContent: "Current Note" }));
+    el("a", { href: "/current-note", textContent: viewer ? "Currently Working On" : "Current Note" }),
+    ...(viewer ? [el("a", { href: viewer.content, textContent: "Picture Viewer" })] : []));
+  const images = document.querySelector('meta[name="dad-home-images"]');
+  if (images) {
+    document.getElementById("tabs").append(el("a", { href: images.content, textContent: "Images" }));
+  }
   const host = el("div");
   document.getElementById("page").replaceChildren(host);
   document.title = `${label} · Dad's Computer`;

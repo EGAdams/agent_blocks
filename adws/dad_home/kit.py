@@ -23,6 +23,12 @@ class Settings:
     port: int = 8800
     current_note_id: str = "20261201-000642-9ef2"
 
+    viewer_state_dir: Path | None = None
+
+    @property
+    def picture_viewer_state(self) -> Path:
+        return self.viewer_state_dir or self.home / "picture-viewer"
+
     @property
     def audio(self) -> Path:
         return self.home / "audio"
@@ -33,7 +39,11 @@ class Settings:
 
 
 def settings() -> Settings:
-    return Settings(home=Path(os.environ.get("DAD_HOME_DATA", Path.home() / ".local/share/dad_home")),
+    # The Dad Bridge reports changes inside its workspace. This private directory
+    # contains only the viewer command state, which also changes on repeat selections.
+    default_state = PACKAGE / "viewer_runtime"
+    return Settings(viewer_state_dir=Path(os.environ.get("DAD_HOME_VIEWER_STATE_DIR", default_state)),
+                    home=Path(os.environ.get("DAD_HOME_DATA", Path.home() / ".local/share/dad_home")),
                     model=os.environ.get("DAD_HOME_MODEL", "base.en"),
                     port=int(os.environ.get("DAD_HOME_PORT", "8800")),
                     current_note_id=os.environ.get("DAD_HOME_CURRENT_NOTE_ID", Settings.current_note_id))

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Picture Viewer · Dad's Computer</title>
+  <link rel="stylesheet" href="/picture_viewer.css">
+  <script type="module" src="/picture_viewer.js"></script>
+</head>
+<body>
+  <header>
+    <nav aria-label="Dad Home">
+      <a href="/">Dad Home</a>
+      <a href="/current-note">Currently Working On</a>
+      <a href="/picture_viewer.html" aria-current="page">Picture Viewer</a>
+    </nav>
+    <div class="toolbar">
+      <label for="folder">Equipment folder</label>
+      <select id="folder" disabled></select>
+      <button id="refresh" type="button">Refresh</button>
+    </div>
+  </header>
+  <main>
+    <div class="stage" id="stage" aria-label="Photo display">
+      <img id="photo" hidden alt="">
+      <button type="button" class="arrow previous" id="previous" aria-label="Previous image" disabled>❮</button>
+      <button type="button" class="arrow next" id="next" aria-label="Next image" disabled>❯</button>
+    </div>
+    <div class="caption" role="status">
+      <span id="position"></span>
+      <span id="filename"></span>
+      <span id="status">Loading equipment folders…</span>
+    </div>
+  </main>
+  <noscript>Enable JavaScript to use Picture Viewer.</noscript>
+</body>
+</html>

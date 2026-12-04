@@ -22,12 +22,20 @@ from threading import BoundedSemaphore
 from typing import Protocol
 from urllib.parse import parse_qs, urlsplit
 
+from pydantic import ValidationError
+
 from ..kit import REPO, Kit, build
 from ..models import Answer
+from ..viewer_control import SelectionStore, selectable_folders
 from .components import CurrentNoteSnapshot, component_events, current_note, wait_for_note_change, watch_notes
+from .images import GALLERY_ROUTE, IMAGE_PREFIX, IMAGE_ROOT, gallery, image_bytes
+from .picture_viewer import CATALOG_ROUTE, PICTURE_PREFIX, VIEWER_ROUTE, equipment_folders, picture_bytes
 
 STATIC = Path(__file__).resolve().parent / "static"
-FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+FILES = {VIEWER_ROUTE: ("picture_viewer.html", "text/html; charset=utf-8"),
+         "/picture_viewer.js": ("picture_viewer.js", "text/javascript"),
+         "/picture_viewer.css": ("picture_viewer.css", "text/css"),
+         "/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/app.css": ("app.css", "text/css"), "/current-note.js": ("current-note.js", "text/javascript")}
 COMPONENT_STREAM = "/dad/api/components"
 CURRENT_NOTE_DATA = "/dad/api/current-note"
@@ -78,8 +86,10 @@ def reply(body: object, status: int = 200) -> Reply:
 
 class App:
     def __init__(self, kit: Kit, adws: IOperationRunner, hosts: Container[str], inspector: str = "http://127.0.0.1:8790",
-                 feed: str = "http://127.0.0.1:8765") -> None:
+                 feed: str = "http://127.0.0.1:8765", *, image_root: Path = IMAGE_ROOT) -> None:
         self._kit, self._adws, self._hosts, self._inspector, self._feed = kit, adws, hosts, inspector, feed
+        self._image_root = image_root
+        self._viewer_state = SelectionStore(kit.settings.picture_viewer_state)
         self._streams = BoundedSemaphore(32)
 
     def allows_host(self, host: str) -> bool:
@@ -123,7 +133,13 @@ class App:
             return reply({"error": "unknown host"}, 421)
         if path in FILES:
             name, kind = FILES[path]
-            return Reply(200, kind, (STATIC / name).read_bytes())
+            body = (STATIC / name).read_bytes()
+            if path == "/":
+                # Static JS is read from disk even by the old process. Advertise the route only here.
+                marker = (f'<meta name="dad-home-images" content="{GALLERY_ROUTE}">'
+                          f'<meta name="dad-home-picture-viewer" content="{VIEWER_ROUTE}">').encode("ascii")
+                body = body.replace(b"</head>", marker + b"\n</head>", 1)
+            return Reply(200, kind, body)
         if path in SHARED_MODULES:
             try:
                 return Reply(200, "text/javascript", SHARED_MODULES[path].read_bytes())
@@ -133,6 +149,22 @@ class App:
             return reply(self._current_note_component().model_dump())
         if path == "/current-note":
             return self._current_note()
+        if path == CATALOG_ROUTE:
+            try:
+                folders = selectable_folders(equipment_folders(self._image_root))
+                selection = self._viewer_state.read()
+                return reply({"folders": [folder.model_dump(exclude_none=True) for folder in folders],
+                              "selection": selection.model_dump() if selection else None})
+            except (OSError, ValidationError):
+                return reply({"error": "Equipment folders are unavailable."}, 503)
+        if path.startswith(PICTURE_PREFIX):
+            image = picture_bytes(self._image_root, path.removeprefix(PICTURE_PREFIX))
+            return Reply(200, *image) if image else reply({"error": "not found"}, 404)
+        if path == GALLERY_ROUTE:
+            return Reply(200, "text/html; charset=utf-8", gallery(self._image_root, STATIC / "images.html"))
+        if path.startswith(IMAGE_PREFIX):
+            image = image_bytes(self._image_root, path.removeprefix(IMAGE_PREFIX))
+            return Reply(200, *image) if image else reply({"error": "not found"}, 404)
         if path == "/dad/api/notes":
             return reply([n.model_dump() for n in self._kit.notes.list()])
         if path == "/dad/api/plan":
@@ -234,7 +266,7 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
         def do_GET(self) -> None:               # noqa: N802
             url = urlsplit(self.path)
             host = self.headers.get("Host", "")
-            if url.path in (COMPONENT_STREAM, CURRENT_NOTE_DATA) and app.allows_host(host):
+            if url.path in (COMPONENT_STREAM, CURRENT_NOTE_DATA, CATALOG_ROUTE) and app.allows_host(host):
                 if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
                     return self._send(reply({"error": "refused"}, 403))
                 if url.path == COMPONENT_STREAM:
@@ -261,8 +293,18 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             self.send_header("Content-Type", result.content_type)
             self.send_header("Content-Length", str(len(result.body)))
             self.send_header("Cache-Control", "no-store")
-            if urlsplit(self.path).path == CURRENT_NOTE_DATA:
+            path = urlsplit(self.path).path
+            is_gallery = path == GALLERY_ROUTE or path.startswith(IMAGE_PREFIX)
+            is_viewer = path in (VIEWER_ROUTE, CATALOG_ROUTE) or path.startswith(PICTURE_PREFIX)
+            if path == CURRENT_NOTE_DATA or is_gallery or is_viewer:
                 self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            if path == VIEWER_ROUTE:
+                self.send_header("Content-Security-Policy",
+                                 "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; "
+                                 "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+            if is_gallery:
+                self.send_header("Content-Security-Policy",
+                                 "default-src 'none'; img-src 'self'; style-src 'self'; frame-ancestors 'none'")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(result.body)

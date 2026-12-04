@@ -45,3 +45,6 @@ tr[data-tone="bad"] .state { background: #b91c1c; color: #fff; }
 iframe { width: 100%; height: calc(100vh - 140px); border: 1px solid #d1d5db; background: #fff; }
 /* Terminal: the console of the clicked step sits below the sequence diagram instead of floating over it. */
 #sequence .adwseq-popup { position: static; margin-top: 10px; }
+.image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr)); gap: 12px; }
+.image-grid a { display: block; background: #fff; border-radius: 8px; padding: 8px; overflow-wrap: anywhere; }
+.image-grid img { display: block; width: 100%; height: 140px; object-fit: contain; background: #f4f5f7; }
