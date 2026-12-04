@@ -9,6 +9,7 @@ no route can write and no connection is shared between threads. Routes:
     GET /api/snapshot?kind=&state=&q=&run=&task=&limit=
                                         objects grouped by run, plus recent sssf ADW sessions
     GET /api/events?after_seq=&limit=   what changed since a cursor, and the objects it touched
+    GET /api/live?after_seq=            WebSocket: the same changes, replayed from a cursor and then pushed (see live/)
     GET /api/objects/<id>               one object's view, its last events and dependents
     GET /api/ask/<question>?subject=    latest_notes_update | where_stopped | object_state | saved_and_rendered
     GET /api/inventory                  ADW coverage: every ADW sssf.db has seen, and whether it is traced
@@ -31,6 +32,7 @@ import mimetypes
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from contextlib import closing
 from datetime import datetime, timezone
@@ -43,11 +45,15 @@ from agent_comms.live_output import ENV_SECRET
 
 from .coverage import adw_coverage
 from .adapters.dashboard_sequence_feed import DashboardSequenceFeed
+from .adapters.inotify_signal import InotifySignal
 from .adapters.sqlite_store import SqliteTraceStore
 from .adapters.sssf_reader import SssfReader
 from .factory import CHECKOUT, SSSF_DB, trace_db_path
 from .inspector import Inspector
 from .interfaces import IAdwSequenceFeed
+from .live.interfaces import IChangeSignal
+from .live.stream import LiveStream
+from .live.websocket import WebSocketConnection, accept_key, same_origin
 from .models import ObjectView
 from .redact import BoundedRedactor
 from .tracer import SystemClock
@@ -132,6 +138,11 @@ class InspectionApp:
             except Exception as exc:              # noqa: BLE001 -- a broken route reports, the service stays up
                 return self._json( 500, { "error": f"{ type( exc ).__name__ }: { str( exc )[ :200 ]}" })
         return self._static( path )
+
+    def live( self, signal: IChangeSignal ) -> tuple[ LiveStream, SqliteTraceStore ]:
+        """A stream over its own read-only connection; the caller closes the store when the client has gone."""
+        store = SqliteTraceStore( self.db, read_only=True )
+        return LiveStream( Inspector( store, self.clock, self.sssf ).changes, store.bounds, signal, self.build ), store
 
     def _sequence_page( self, run_id: str, after: int | None ) -> dict:
         page = self.sequence.run( run_id, after )
@@ -250,12 +261,20 @@ def _int( value: str | None, default: int ) -> int:
         raise ValueError( f"not a number: { value[ :20 ]!r}" ) from exc
 
 
-def make_handler( app: InspectionApp ) -> type[ BaseHTTPRequestHandler ]:
+MAX_LIVE = 32          # each live client holds a thread and a store connection
+
+
+def make_handler( app: InspectionApp, signal: IChangeSignal | None = None ) -> type[ BaseHTTPRequestHandler ]:
+    places = threading.BoundedSemaphore( MAX_LIVE )
+
     class Handler( BaseHTTPRequestHandler ):
         server_version = "object-inspector"
 
         def do_GET( self ) -> None:              # noqa: N802
             url = urlparse( self.path )
+            if url.path == "/api/live":
+                self._live( parse_qs( url.query ))
+                return
             status, ctype, body = app.handle( url.path, parse_qs( url.query ))
             self.send_response( status )
             self.send_header( "Content-Type", ctype + ( "; charset=utf-8" if ctype.startswith(( "text/", "application/j" )) else "" ))
@@ -265,10 +284,47 @@ def make_handler( app: InspectionApp ) -> type[ BaseHTTPRequestHandler ]:
             self.end_headers()
             self.wfile.write( body )
 
+        def _live( self, query: dict[ str, list[ str ]]) -> None:
+            key, upgrade = self.headers.get( "Sec-WebSocket-Key" ), self.headers.get( "Upgrade", "" ).lower()
+            if upgrade != "websocket" or not key or signal is None:
+                self.send_error( 426 if signal else 503, "this route is a WebSocket" if signal else "live events are off" )
+                return
+            if not same_origin( self.headers.get( "Origin" ), self.headers.get( "Host" )):
+                self.send_error( 403, "another site may not listen" )
+                return
+            try:
+                after = _int(( query.get( "after_seq" ) or [ "" ])[ 0 ], -1 )
+            except ValueError as exc:
+                self.send_error( 400, str( exc ))
+                return
+            if not places.acquire( blocking=False ):
+                self.send_error( 503, "too many live clients" )
+                return
+            self.close_connection = True
+            try:
+                stream, store = app.live( signal )
+                with closing( store ):
+                    self.connection.settimeout( 90 )             # three missed beats: the pong never came back
+                    self.wfile.write(( "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                                       f"Sec-WebSocket-Accept: { accept_key( key )}\r\n\r\n" ).encode( "ascii" ))
+                    stream.serve( WebSocketConnection( self.rfile, self.wfile ), None if after < 0 else after )
+            except ( ConnectionError, TimeoutError ):
+                pass                                             # it left; its cursor is its own
+            finally:
+                places.release()
+
         def log_message( self, fmt: str, *args: object ) -> None:
             if args and str( args[ 1 ] if len( args ) > 1 else "" ).startswith(( "4", "5" )):
                 sys.stderr.write( "object-inspector: " + ( fmt % args ) + "\n" )
     return Handler
+
+
+def live_signal( db: Path ) -> IChangeSignal | None:
+    try:
+        return InotifySignal( db )
+    except OSError as exc:                    # the pages still work without it
+        print( f"object-inspector: live events are off: { exc }", file=sys.stderr, flush=True )
+        return None
 
 
 def main( argv: list[ str ] | None = None ) -> int:
@@ -280,7 +336,8 @@ def main( argv: list[ str ] | None = None ) -> int:
     p.add_argument( "--ui", type=Path, default=Path.home() / "the-factory" / "public" )
     a = p.parse_args( argv )
     app = InspectionApp( a.db or trace_db_path(), a.sssf, a.ui if a.ui.is_dir() else None )
-    server = ThreadingHTTPServer(( a.host, a.port ), make_handler( app ))
+    server = ThreadingHTTPServer(( a.host, a.port ), make_handler( app, live_signal( app.db )))
+    server.daemon_threads = True
     print( f"object-inspector { app.build } on http://{ a.host }:{ a.port }/ (store { app.db })", flush=True )
     try:
         server.serve_forever()

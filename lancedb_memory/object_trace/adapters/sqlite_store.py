@@ -194,6 +194,12 @@ class SqliteTraceStore:
         events, max_seq, last = self._conn.execute( "SELECT COUNT(*), COALESCE( MAX( seq ), 0 ), MAX( at ) FROM trace_events" ).fetchone()
         return int( objects ), int( events ), int( max_seq ), last
 
+    def bounds( self ) -> tuple[ int, int ]:
+        """Oldest seq still held, and the last one ever given out. Pruning never lowers the second."""
+        oldest = self._conn.execute( "SELECT COALESCE( MIN( seq ), 0 ) FROM trace_events" ).fetchone()[ 0 ]
+        last   = self._conn.execute( "SELECT seq FROM sqlite_sequence WHERE name = 'trace_events'" ).fetchone()
+        return int( oldest ), int( last[ 0 ]) if last else 0
+
     def object( self, object_id: str ) -> TraceObject | None:
         rows = self._select( "o.object_id = ?", [ object_id ], 1 )
         return rows[ 0 ] if rows else None
