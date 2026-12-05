@@ -119,6 +119,11 @@ def _submit_autofilled( turn: "Turn", page: PageSnapshot ) -> bool:
         return True
     turn.event( "navigating", "Chrome had filled the sign-in form, so I pressed Log In" )
     if not _wait( turn, lambda: turn.read_page().signed_in, SIGN_IN_SECONDS ):
+        if turn.read_page().login_form:                     # the press never got past the form
+            turn.private = { "sign_in": "form_still_showing" }
+            turn.say( "I pressed Log In, but the sign-in form is still showing, so the sign-in did not go through. "
+                      "Please finish signing in yourself and tell me when you are logged in." )
+            return True
         turn.say( "Chrome had filled the sign-in form, so I pressed Log In, but the bank has not shown your accounts "
                   "yet -- it may be asking for a code or a phone check. Please finish signing in yourself and tell me "
                   "when you are logged in." )

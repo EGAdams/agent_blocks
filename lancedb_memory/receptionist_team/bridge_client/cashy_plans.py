@@ -26,6 +26,8 @@ _BANK_WORDS = {"fifth third": "fifth_third", "fifth_third": "fifth_third", "5/3"
                "fifth-third": "fifth_third", "fnbo": "fnbo", "first national": "fnbo",
                "first national bank of omaha": "fnbo"}
 DEFAULT_SESSION = "r46-bridge"
+ACCOUNT = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ™®.&/'#•x*-]{0,59}")     # the worker's own pattern too
+MAX_COUNT, MAX_PAGE = 25, 8
 
 
 class ICashyPlan(Protocol):
@@ -62,8 +64,19 @@ def _base(name: str, session: str) -> dict:
     return {"cashy": name, "machine": MACHINE, "session": session}
 
 
+def _account(form, problem, required: bool) -> dict:
+    raw = " ".join(str(form.account or "").split())
+    if not raw:
+        if required:
+            problem("Which account? Give me its name or its last four digits.")
+        return {}
+    if not ACCOUNT.fullmatch(raw):
+        problem("I need the account's name or its last four digits.")
+    return {"account": raw}
+
+
 class _Read:
-    """status / list_options / read_page: what Cashy sees on R46, nothing changed."""
+    """status / list_options / read_page / list_accounts: what Cashy sees on R46, nothing changed."""
 
     operation = "inspect"
 
@@ -94,6 +107,59 @@ class LoggedIn:
                      "reading the account pages. Only say yes if you've signed in there yourself.")
 
 
+class Foreground:
+    name, operation = "foreground", "implement"
+
+    def build(self, form, problem):
+        req = _base("foreground", _session(form, problem, _bank(form, problem, False)))
+        return req, "I'll bring the bank's window to the front on R46."
+
+
+class ClickLogin:
+    name, operation = "click_login", "implement"
+
+    def build(self, form, problem):
+        req = _base("click_login", _session(form, problem, _bank(form, problem, False)))
+        return req, ("I'll have Cashy press Log In on R46. If Chrome has already filled in the sign-in, that signs "
+                     "you in. She never types a password, and a code or phone check stays yours.")
+
+
+class AllowChrome:
+    """The spoken yes to this read-back is the person's approval; nothing else sends it."""
+
+    name, operation = "allow_chrome", "implement"
+
+    def build(self, form, problem):
+        req = {**_base("allow_chrome", _session(form, problem, _bank(form, problem, False))),
+               "said": "yes, to: press Allow in Chrome on R46"}
+        return req, ("Should I press Allow in Chrome on R46? That lets Cashy see and control the Chrome there "
+                     "until Chrome closes. Say yes only if you want that.")
+
+
+class SelectAccount:
+    name, operation = "select_account", "implement"
+
+    def build(self, form, problem):
+        account = _account(form, problem, True)
+        req = {**_base("select_account", _session(form, problem, _bank(form, problem, False))), **account}
+        return req, f"I'll have Cashy open the {account['account']} account on R46."
+
+
+class RecentTransactions:
+    name, operation = "recent_transactions", "inspect"
+
+    def build(self, form, problem):
+        req = {**_base(self.name, _session(form, problem, _bank(form, problem, False))),
+               **_account(form, problem, False)}
+        for field, top in ("count", MAX_COUNT), ("page", MAX_PAGE):
+            value = getattr(form, field)
+            if value is not None:
+                if not 1 <= value <= top:
+                    problem(f"I can ask for a {field} from 1 to {top}.")
+                req[field] = value
+        return req, ""
+
+
 class _Control:
     """pause / resume / stop: Cashy's own run on R46."""
 
@@ -109,7 +175,8 @@ class _Control:
 
 
 CASHY_PLANS: dict[str, ICashyPlan] = {p.name: p for p in (
-    _Read("status"), _Read("list_options"), _Read("read_page"), OpenBank(), LoggedIn(),
+    _Read("status"), _Read("list_options"), _Read("read_page"), _Read("list_accounts"), RecentTransactions(),
+    OpenBank(), LoggedIn(), Foreground(), ClickLogin(), AllowChrome(), SelectAccount(),
     _Control("pause"), _Control("resume"), _Control("stop"),
 )}
 #: Spoken words that are not operations and must never become one. Cashy navigates; she never moves money.

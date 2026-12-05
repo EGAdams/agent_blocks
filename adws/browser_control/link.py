@@ -16,6 +16,8 @@ import subprocess
 import time
 from collections.abc import Callable
 
+from .windows_exec import windows_argv
+
 WINDOWS_CMD = "/mnt/c/Windows/System32/cmd.exe"
 Probe = Callable[[dict[str, str]], bool]
 Run = Callable[[list[str]], str]
@@ -26,7 +28,7 @@ def _can_run_windows(env: dict[str, str], timeout: float = 5) -> bool:
         # No pipes: after a timeout `run` kills cmd.exe and then reads its pipes to EOF, and a Windows-side
         # child can hold them open far past the timeout -- one ensure() took 75s on 2026-11-17, ahead of a
         # download with a 120s deadline. Only the exit status matters here.
-        return subprocess.run([WINDOWS_CMD, "/c", "exit"], env=env, cwd="/mnt/c", stdin=subprocess.DEVNULL,
+        return subprocess.run(windows_argv(WINDOWS_CMD, "/c", "exit"), env=env, cwd="/mnt/c", stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False

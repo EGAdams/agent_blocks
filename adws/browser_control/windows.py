@@ -22,6 +22,7 @@ from collections.abc import Callable
 from pathlib import PurePosixPath
 
 from .models import BrowserKind, BrowserPlacement
+from .windows_exec import windows_argv
 
 POWERSHELL = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
 TASK_PATH, TASK_NAME = "\\ADW\\", "ADW_OpenChrome"
@@ -33,7 +34,7 @@ PowerShell = Callable[[str], tuple[int, str]]
 def run_powershell(script: str, timeout: float = 45.0) -> tuple[int, str]:
     encoded = base64.b64encode(script.encode("utf-16-le")).decode()
     try:
-        done = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+        done = subprocess.run(windows_argv(POWERSHELL, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded),
                               capture_output=True, text=True, timeout=timeout, cwd="/mnt/c")
     except (OSError, subprocess.TimeoutExpired) as exc:
         return -1, f"{type(exc).__name__}: {exc}"

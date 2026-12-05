@@ -1,0 +1,14 @@
+#!/bin/sh
+# Registers WSL's WSLInterop binfmt entry if it is missing. Takes no arguments.
+# Installed root-owned in /usr/local/sbin; the only thing its sudoers rule allows.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+dir=/proc/sys/fs/binfmt_misc
+for entry in "$dir"/WSLInterop*; do
+    if [ -e "$entry" ]; then
+        echo "WSLInterop already registered"
+        exit 0
+    fi
+done
+echo ':WSLInterop:M::MZ::/init:PF' > "$dir/register"
+echo "WSLInterop registered"

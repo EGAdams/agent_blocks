@@ -52,12 +52,12 @@ for name in sorted(READS):
     check(f"{name} needs no yes", not req.needs_confirmation)
     check(f"{name} goes to the cashy-r46 workspace", req.workspace == "cashy-r46", req.workspace)
 for name in sorted(WRITES):
-    req, said = build(operation=name, bank="fifth_third")
+    req, said = build(operation=name, bank="fifth_third", account="5938")
     check(f"{name} is a change", (req.operation, req.approval_mode) == ("implement", "workspace_write"))
     check(f"{name} is read back and waits for a yes", req.needs_confirmation and said.strip(), said)
 
 for name in CASHY_PLANS:
-    body = asked(build(operation=name, bank="fnbo")[0])
+    body = asked(build(operation=name, bank="fnbo", account="5938")[0])
     check(f"{name} sends only fields the worker knows", set(body) <= FIELDS, set(body) - FIELDS)
     check(f"{name} names machine R46 every time", body["machine"] == "R46", body)
     check(f"{name} names a session the worker accepts", SESSION.fullmatch(body["session"]), body)
@@ -77,6 +77,14 @@ req, said = build(operation="logged_in")
 check("logged_in is read back as signed in by EG himself", "signed in there yourself" in said, said)
 check("a named session is kept", asked(build(operation="pause", session="r46-bridge")[0])["session"] == "r46-bridge")
 check("cashy.status reaches status", asked(build(operation="cashy.status")[0])["cashy"] == "status")
+
+req, said = build(operation="allow_chrome")
+check("allow_chrome carries the yes it was read back for", asked(req)["said"].startswith("yes"), asked(req))
+check("allow_chrome says what Allow grants", "control the Chrome" in said and req.needs_confirmation, said)
+check("select_account needs an account", "Which account" in refused(operation="select_account"))
+check("recent_transactions carries account and count",
+      asked(build(operation="recent_transactions", account="5938", count=5)[0])["count"] == 5)
+check("too many transactions is refused", "from 1 to 25" in refused(operation="recent_transactions", count=99))
 
 for word in ("pay", "transfer", "approve", "password", "withdraw"):
     check(f"{word} is answered in words", "never moves money" in refused(operation=word))

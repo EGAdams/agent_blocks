@@ -273,6 +273,96 @@ def test_uv_argv_knows_the_new_adws():
     assert argv[ 3 ] == "/adws/adw_cashy_recent_transactions.py" and "--account=Essential Checking 5938" in argv
 
 
+class FakeDesk:
+    def __init__( self ):
+        self.shown = []
+
+    def show( self, bank, task_id ):
+        self.shown.append( bank )
+        return "login page in front."
+
+
+def _relay_open( message, ok=False ):
+    desk = FakeDesk()
+    commands = FakeCommands()
+    commands.start = lambda adw, flags: FakeRunning({ "ok": ok, "message": message, "data": {}})
+    machine = R46.model_copy( update={ "chrome_port": 9223, "launch_chrome": False })
+    outcome = run( CashyMachineAgent( commands, FakeClock(), machine, desktop=desk ), task(
+        { "cashy": "open_bank", "machine": "R46", "session": "r46-bridge", "bank": "fifth_third" }))
+    return desk, outcome
+
+
+def test_when_chrome_is_unreachable_the_login_page_is_still_put_on_screen():
+    desk, outcome = _relay_open( "no debug Chrome answered at 127.0.0.1:9223" )
+    assert desk.shown == [ "fifth_third" ] and outcome.kind == OutcomeKind.FAILED and "login page in front" in outcome.summary
+
+
+def test_other_failures_and_successes_open_nothing_extra():
+    assert _relay_open( "the tab did not reach the bank" )[ 0 ].shown == []
+    assert _relay_open( "ready", ok=True )[ 0 ].shown == []
+
+
+class FakeHands:
+    def __init__( self, titles=()):
+        self.titles, self.pressed, self.allowed = list( titles ), 0, []
+
+    def allow_chrome( self, approved_by, words, task_id ):
+        self.allowed.append(( approved_by, words ))
+        return "pressed Allow."
+
+    def press_login( self, bank, task_id ):
+        self.pressed += 1
+        return self.titles.pop( 0 )
+
+
+def _click_login( hands, sign_in="form_still_showing", logged_in_ok=True ):
+    commands = FakeCommands()
+    def start( adw, flags ):
+        commands.calls.append(( adw, flags ))
+        if adw == "logged_in":
+            return FakeRunning({ "ok": logged_in_ok, "message": "You're signed in.", "data": {}})
+        private = { "sign_in": sign_in } if sign_in else {}
+        return FakeRunning({ "ok": True, "message": "still showing", "data": { "private": private, "session": { "bank": "fifth_third" }}})
+    commands.start = start
+    a = CashyMachineAgent( commands, FakeClock(), R46, poll_seconds=0, hands=hands )
+    return commands, run( a, task({ "cashy": "click_login", "machine": "R46", "session": "r46-bridge" }))
+
+
+def test_an_unsubmitted_filled_form_is_pressed_for_real_then_checked():
+    hands = FakeHands([ "login - Fifth Third Bank", "Accounts - Fifth Third Bank" ])
+    commands, out = _click_login( hands )
+    assert hands.pressed == 2 and [ c[ 0 ] for c in commands.calls ] == [ "click_login", "logged_in" ]
+    assert out.kind == OutcomeKind.SUCCEEDED and "with the mouse" in out.summary
+
+
+def test_real_presses_stop_at_two():
+    hands = FakeHands([ "login - Fifth Third Bank" ] * 5 )
+    commands, out = _click_login( hands )
+    assert hands.pressed == 2 and len( commands.calls ) == 1 and "still showing" in out.summary
+
+
+def test_a_code_check_is_left_to_the_person():
+    _, out = _click_login( FakeHands([ "Register New Device - Fifth Third Bank" ]), logged_in_ok=False )
+    assert "code" in out.summary or "code" in out.body
+
+
+def test_no_real_press_unless_cashy_pressed_a_filled_form():
+    hands = FakeHands()
+    _click_login( hands, sign_in="" )
+    assert hands.pressed == 0
+
+
+def test_allow_chrome_needs_the_persons_words():
+    hands = FakeHands()
+    a = CashyMachineAgent( FakeCommands(), FakeClock(), R46, hands=hands )
+    base = { "cashy": "allow_chrome", "machine": "R46", "session": "r46-bridge" }
+    assert run( a, task( base )).kind == OutcomeKind.REFUSED
+    assert run( a, task({ **base, "said": "  " })).kind == OutcomeKind.REFUSED
+    assert run( a, task({ **base, "said": "yes" }, operation="inspect" )).kind == OutcomeKind.REFUSED
+    assert run( a, task({ **base, "said": "yes, allow it" })).kind == OutcomeKind.SUCCEEDED
+    assert hands.allowed == [( "the person, relayed by chatgpt-bridge", "yes, allow it" )]
+
+
 if __name__ == "__main__":
     import pytest
     sys.exit( pytest.main([ "-q", __file__ ]))

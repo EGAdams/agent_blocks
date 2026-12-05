@@ -19,6 +19,7 @@ sys.path.insert( 0, str( Path( __file__ ).resolve().parent ))
 
 from aiohttp import web
 
+from chrome_relay.attention import bring_chrome_forward
 from chrome_relay.locate import PortFileLocator
 from chrome_relay.server import Relay
 from chrome_relay.upstream import UpstreamBrowser
@@ -35,7 +36,7 @@ def main( argv: list[ str ]) -> int:
     logging.getLogger( "aiohttp.access" ).setLevel( logging.WARNING )   # access lines carry query strings (URLs)
 
     async def build() -> web.Application:
-        upstream = UpstreamBrowser( PortFileLocator( Path( args.port_file )))
+        upstream = UpstreamBrowser( PortFileLocator( Path( args.port_file )), waiting=bring_chrome_forward )
         app = Relay( upstream ).app()
 
         async def closing( _app: web.Application ) -> None:

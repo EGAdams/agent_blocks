@@ -7,12 +7,18 @@ The prompt is JSON written by code (ChatGPT's `submit_agent_task` to agent `cash
     {"cashy": "open_bank",    "machine": "R46", "session": "r46-bridge", "bank": "fifth_third"}
     {"cashy": "logged_in",    "machine": "R46", "session": "r46-bridge"}      # only after EG says he is signed in
     {"cashy": "list_options", "machine": "R46", "session": "r46-bridge"}
+    {"cashy": "allow_chrome", "machine": "R46", "session": "r46-bridge", "said": "yes, allow it"}   # the person's words
 
     {"cashy": "list_accounts",       "machine": "R46", "session": "r46-bridge"}
     {"cashy": "recent_transactions", "machine": "R46", "session": "r46-bridge", "account": "Essential Checking 5938", "count": 10}
 
     inspect    read_only        status | list_options | read_page | list_accounts | recent_transactions
     implement  workspace_write  open_bank | logged_in | pause | resume | stop | foreground | click_login | select_account
+                                | allow_chrome
+
+Two steps exist for people who can't use a mouse or keyboard (EG, 2026-12-05), on a machine with `desktop` set:
+`allow_chrome` presses Chrome's Allow box once, only with the words the person just said (`said`); and when
+`click_login` leaves a filled form unsubmitted, Log In is pressed with the real mouse, at most twice.
 
 `machine` and `session` are required, every time: a task that names another machine is refused here with both
 names, and never runs on this one. (The gateway already offers a `cashy-r46` task only to R46's own worker --
@@ -39,7 +45,7 @@ from .ports import IClock, Signal
 
 PERFORMER = "cashy"
 READS     = frozenset({ "status", "list_options", "read_page", "list_accounts", "recent_transactions" })
-WRITES    = frozenset({ "open_bank", "logged_in", "pause", "resume", "stop", "foreground", "click_login", "select_account" })
+WRITES    = frozenset({ "open_bank", "logged_in", "pause", "resume", "stop", "foreground", "click_login", "select_account", "allow_chrome" })
 #: the ADW each operation runs (read_page and list_options are the same step)
 ADWS      = { "status": "status", "list_options": "read_page", "read_page": "read_page", "open_bank": "open_bank",
               "logged_in": "logged_in", "pause": "pause", "resume": "resume", "stop": "stop",
@@ -47,12 +53,14 @@ ADWS      = { "status": "status", "list_options": "read_page", "read_page": "rea
               "select_account": "select_account", "recent_transactions": "recent_transactions" }
 SESSION   = re.compile( r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}" )
 BANK      = re.compile( r"[A-Za-z][A-Za-z0-9_ -]{0,40}" )
-FIELDS    = frozenset({ "cashy", "machine", "session", "bank", "account", "count", "page" })
+FIELDS    = frozenset({ "cashy", "machine", "session", "bank", "account", "count", "page", "said" })
 ACCOUNT   = re.compile( r"[A-Za-z0-9][A-Za-z0-9 ™®.&/'#•x*-]{0,59}" )
 #: which operations take which of the optional fields
 TAKES     = { "account": frozenset({ "select_account", "recent_transactions" }),
-              "count": frozenset({ "recent_transactions" }), "page": frozenset({ "recent_transactions" }) }
+              "count": frozenset({ "recent_transactions" }), "page": frozenset({ "recent_transactions" }),
+              "said": frozenset({ "allow_chrome" }) }
 MAX_COUNT, MAX_PAGE = 25, 8
+MAX_SAID, REAL_CLICKS = 200, 2
 
 
 class CashyCommandFailed( Exception ):
@@ -114,9 +122,23 @@ class ITabTitles( Protocol ):
     def title( self, target_id: str ) -> str: ...
 
 
+class IBankDesktop( Protocol ):
+    def show( self, bank: str, task_id: str ) -> str: ...       # one line saying what is on screen; raises CashyCommandFailed
+
+
+class IHandsFree( Protocol ):
+    """The two real presses a person asks for instead of making. Both raise CashyCommandFailed."""
+
+    def allow_chrome( self, approved_by: str, words: str, task_id: str ) -> str: ...      # one line saying what happened
+
+    def press_login( self, bank: str, task_id: str ) -> str: ...                            # the window's title afterwards
+
+
 class CashyMachineAgent:
     def __init__( self, commands: ICashyCommands, clock: IClock, machine: Machine, titles: ITabTitles | None = None,
-                  poll_seconds: float = 1.0, deadline_seconds: float = 180.0 ) -> None:
+                  poll_seconds: float = 1.0, deadline_seconds: float = 180.0,
+                  desktop: IBankDesktop | None = None, hands: IHandsFree | None = None ) -> None:
+        self._desktop, self._hands = desktop, hands
         self._commands, self._clock, self._machine, self._titles = commands, clock, machine, titles
         self._poll, self._deadline = poll_seconds, deadline_seconds
 
@@ -176,8 +198,16 @@ class CashyMachineAgent:
                 if isinstance( value, bool ) or not isinstance( value, int ) or not 1 <= value <= top:
                     return self._refused( f"{ field } is a whole number from 1 to { top }" )
                 flags[ field ] = str( value )
+        if what == "allow_chrome":
+            said = request.get( "said" )
+            if not isinstance( said, str ) or not 0 < len( said.strip()) <= MAX_SAID:
+                return self._refused( 'allow_chrome needs the words the person just said, e.g. "said": "yes, allow it"' )
+            if self._hands is None:
+                return self._refused( "this machine has no Chrome Allow box for Cashy" )
         if keep_alive() != "continue":
             return AgentOutcome( kind=OutcomeKind.CANCELLED, performer=PERFORMER, summary="cancelled before it started" )
+        if what == "allow_chrome":
+            return self._allow( request[ "said" ].strip(), task, session )
         try:
             answer, signal = self._wait( self._commands.start( ADWS[ what ], flags ), what, keep_alive )
         except CashyCommandFailed as exc:
@@ -186,7 +216,60 @@ class CashyMachineAgent:
             return AgentOutcome( kind=OutcomeKind.LEASE_LOST, performer=PERFORMER, summary="the gateway took the lease back" )
         if signal == "cancel" and what in READS:
             return AgentOutcome( kind=OutcomeKind.CANCELLED, performer=PERFORMER, summary="cancelled before it finished" )
+        if what == "open_bank" and signal == "continue":
+            answer = self._on_screen_anyway( answer, flags[ "bank" ], task.task_id )
+        if what == "click_login" and signal == "continue":
+            answer = self._press_for_real( answer, flags, task.task_id, keep_alive )
         return self._outcome( answer, what, session, task.sender )
+
+    def _on_screen_anyway( self, answer: dict, bank: str, task_id: str ) -> dict:
+        """Cashy could not reach Chrome (an Allow box, or Chrome closed): the person can still be given the bank's
+        login page, desktop only. The task stays failed, since Cashy cannot read that page yet."""
+        line = str( answer.get( "message" ) or answer.get( "line" ) or "" )
+        if self._desktop is None or answer.get( "ok" ) or f"127.0.0.1:{ self._machine.chrome_port }" not in line:
+            return answer
+        try:
+            shown = self._desktop.show( bank, task_id )
+        except CashyCommandFailed as exc:
+            shown = f"Opening the login page without DevTools also failed: { exc }"
+        return { **answer, "message": f"{ shown } Cashy herself is not connected: { line }" }
+
+    def _allow( self, said: str, task: ClaimedTask, session: str ) -> AgentOutcome:
+        try:
+            line = self._hands.allow_chrome( f"the person, relayed by { task.sender }", said, task.task_id )
+        except CashyCommandFailed as exc:
+            return self._failed( f"Chrome was not allowed on { self._machine.alias }: { exc }", "allow_chrome", session )
+        return self._outcome({ "ok": True, "message": line, "data": {}}, "allow_chrome", session, task.sender )
+
+    def _press_for_real( self, answer: dict, flags: dict[ str, str ], task_id: str,
+                         keep_alive: Callable[[], Signal ]) -> dict:
+        """Chrome can hold a filled sign-in back until a real mouse press. Only when Cashy herself pressed a filled
+        form and it stayed showing; the desktop step refuses any page but the bank's login page."""
+        data  = answer.get( "data" ) if isinstance( answer.get( "data" ), dict ) else {}
+        mine  = data.get( "private" ) if isinstance( data.get( "private" ), dict ) else {}
+        saved = data.get( "session" ) if isinstance( data.get( "session" ), dict ) else {}
+        if self._hands is None or mine.get( "sign_in" ) != "form_still_showing":
+            return answer
+        title, clicks = "", 0
+        try:
+            while clicks < REAL_CLICKS and keep_alive() == "continue":
+                title, clicks = self._hands.press_login( str( saved.get( "bank" ) or "" ), task_id ), clicks + 1
+                if not title.lower().startswith( "login" ):
+                    break
+            if not clicks:
+                return answer
+            if title.lower().startswith( "login" ):
+                return { **answer, "message": f"I pressed Log In with the mouse { clicks } times, but the login page "
+                                              "is still showing. Please finish signing in yourself." }
+            checked, _ = self._wait( self._commands.start( ADWS[ "logged_in" ], flags ), "logged_in", keep_alive )
+        except CashyCommandFailed as exc:
+            return { **answer, "message": f"The sign-in did not go through, and pressing Log In with the mouse did "
+                                          f"not finish ({ exc }). Please look at the bank's window." }
+        if checked.get( "ok" ):
+            line = str( checked.get( "message" ) or checked.get( "line" ) or "" )
+            return { **checked, "message": f"I pressed Log In with the mouse. { line }" }
+        return { **answer, "message": f"I pressed Log In with the mouse and the bank moved on to '{ mask( title )[ :120 ]}'. "
+                                      "It may want a code or a phone call; that part is yours." }
 
     def _wait( self, running: IRunningCashyCommand, what: str, keep_alive: Callable[[], Signal ]) -> tuple[ dict, Signal ]:
         """Heartbeat until the ADW answers. A read may be stopped; a step that has started runs to its end."""

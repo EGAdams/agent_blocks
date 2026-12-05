@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 
+from browser_control.windows_exec import windows_argv
+
 from ..models import Alert
 from .runtime import child_env, run
 
@@ -27,7 +29,7 @@ class PowerShellToast:
     def show(self, alert: Alert) -> str:
         share = ":".join(part for part in (os.environ.get("WSLENV", ""), "ALERT_TITLE", "ALERT_MSG") if part)
         env = child_env({"ALERT_TITLE": alert.title, "ALERT_MSG": alert.message, "WSLENV": share}, windows=True)
-        ran = run([self._powershell, "-NoProfile", "-Command", SCRIPT], self._timeout, env=env, cwd="/mnt/c")
+        ran = run(windows_argv(self._powershell, "-NoProfile", "-Command", SCRIPT), self._timeout, env=env, cwd="/mnt/c")
         if not ran.ok:
             raise RuntimeError(ran.said)
         return "toast shown"

@@ -135,6 +135,8 @@ class SpecialistForm(BaseModel):
     folder: str | None = None         # scala storage: an approved folder on that machine, from its folder list
     session: str | None = None        # cashy: r46-bridge (Fifth Third) or r46-fnbo (FNBO)
     bank: str | None = None           # cashy: fifth_third or fnbo (open_bank)
+    account: str | None = None        # cashy: an account's name and/or last four digits
+    count: int | None = None          # cashy: how many recent transactions
 
     @classmethod
     def parse(cls, raw: object) -> "SpecialistForm":
@@ -484,7 +486,8 @@ class ScalaStorageBuilder:
 
 class CashyBuilder:
     """cashy-r46: Cashy, the banking navigation agent, on R46 (Mom's computer) -- her status, what the page offers,
-    open a bank's sign-in page, carry on once EG has signed in, pause, resume, stop.
+    open a bank's sign-in page, press Log In, press Chrome's Allow box on a person's yes, carry on once EG has signed in,
+    read accounts and recent activity, pause, resume, stop.
 
     Each operation is a Plan in `cashy_plans.CASHY_PLANS` (Strategy + Registry); this class only finds it. The same
     Bridge agent, R46 worker and Cashy ADWs ChatGPT drives (agent_bridge/docs/CASHY_R46.md), so the receptionist
@@ -501,9 +504,9 @@ class CashyBuilder:
                               "anything or types a password. Whoever is at R46 does that by hand.")
         plan = CASHY_PLANS.get(what)
         if plan is None:
-            raise FormProblem("What should Cashy do on R46: tell you her status, read the page, list what it "
-                              "offers, open Fifth Third or FNBO, carry on after you've signed in, or pause, "
-                              "resume or stop?")
+            raise FormProblem("What should Cashy do on R46: tell you her status, read the page, open Fifth Third "
+                              "or FNBO, press Log In, allow Chrome, show your accounts, carry on after you've "
+                              "signed in, or pause, resume or stop?")
 
         def problem(spoken: str) -> None:
             raise FormProblem(spoken)

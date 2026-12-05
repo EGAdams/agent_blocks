@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import subprocess
 
+from browser_control.windows_exec import windows_argv
+
 PROFILE_FOLDER = "adw-chrome-debug"
 
 
@@ -14,7 +16,7 @@ class WindowsLocalAppDataProfile:
 
     def resolve( self ) -> str:
         try:
-            out = subprocess.run([ "cmd.exe", "/c", "echo %LOCALAPPDATA%" ], capture_output=True,
+            out = subprocess.run( windows_argv( "/mnt/c/Windows/System32/cmd.exe", "/c", "echo %LOCALAPPDATA%" ), capture_output=True,
                                  text=True, timeout=15, cwd="/mnt/c" ).stdout.strip()
         except Exception:
             out = ""

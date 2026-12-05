@@ -90,6 +90,29 @@ class UvCashyCommands:
         return RunningCashyCommand( process, Path( out ), Path( err ), Path( res ), self._limit, time.monotonic())
 
 
+class UvBankDesktop:
+    """IBankDesktop over `adws/adw_r46_bank_desktop.py`: the bank's login page on screen, no DevTools."""
+
+    def __init__( self, uv: Path, adws: Path, cwd: Path, timeout_seconds: float = 90.0 ) -> None:
+        self._argv = [ str( uv ), "run", "--quiet", str( adws / "adw_r46_bank_desktop.py" )]
+        self._cwd, self._timeout = cwd, timeout_seconds
+
+    def show( self, bank: str, task_id: str ) -> str:
+        fd, result = tempfile.mkstemp( prefix="bank_desk_" )
+        os.close( fd )
+        try:
+            subprocess.run( self._argv + [ f"--bank={ bank }", f"--task-id={ task_id }", f"--json-out={ result }" ],
+                            cwd=self._cwd, stdin=subprocess.DEVNULL, capture_output=True, timeout=self._timeout )
+            answer = json.loads( Path( result ).read_text( encoding="utf-8" ))
+        except ( OSError, ValueError, subprocess.TimeoutExpired ) as exc:
+            raise CashyCommandFailed( f"the desktop workflow gave no outcome ({ type( exc ).__name__ })" ) from None
+        finally:
+            Path( result ).unlink( missing_ok=True )
+        if not answer.get( "ok" ):
+            raise CashyCommandFailed( str( answer.get( "error", "unknown" ))[ :200 ])
+        return "The bank's login page is open and in front on this computer's screen; sign in there."
+
+
 class LoopbackTabTitles:
     """A tab's title from the debug Chrome's own target list, on 127.0.0.1 only."""
 
@@ -100,3 +123,34 @@ class LoopbackTabTitles:
         with urllib.request.urlopen( self._url, timeout=self._timeout ) as response:   # noqa: S310 -- fixed loopback URL
             targets = json.loads( response.read().decode( "utf-8" ))
         return next(( str( t.get( "title" ) or "" ) for t in targets if t.get( "id" ) == target_id ), "" )
+
+
+class UvHandsFree:
+    """IHandsFree over `adws/adw_r46_chrome_allow.py` and `adws/adw_r46_bank_press_login.py`."""
+
+    def __init__( self, uv: Path, adws: Path, cwd: Path, timeout_seconds: float = 90.0 ) -> None:
+        self._uv, self._adws, self._cwd, self._timeout = str( uv ), adws, cwd, timeout_seconds
+
+    def allow_chrome( self, approved_by: str, words: str, task_id: str ) -> str:
+        answer = self._run( "adw_r46_chrome_allow.py", [ f"--approved-by={ approved_by }", f"--words={ words }" ], task_id )
+        if answer.get( "pressed" ):
+            return "I pressed Allow in Chrome, because you said to. Cashy is connected."
+        return "Cashy was already connected to Chrome, so there was nothing to allow."
+
+    def press_login( self, bank: str, task_id: str ) -> str:
+        return str( self._run( "adw_r46_bank_press_login.py", [ f"--bank={ bank }" ], task_id ).get( "title_after", "" ))
+
+    def _run( self, script: str, flags: list[ str ], task_id: str ) -> dict:
+        fd, result = tempfile.mkstemp( prefix="hands_free_" )
+        os.close( fd )
+        argv = [ self._uv, "run", "--quiet", str( self._adws / script ), *flags, f"--task-id={ task_id }", f"--json-out={ result }" ]
+        try:
+            subprocess.run( argv, cwd=self._cwd, stdin=subprocess.DEVNULL, capture_output=True, timeout=self._timeout )
+            answer = json.loads( Path( result ).read_text( encoding="utf-8" ))
+        except ( OSError, ValueError, subprocess.TimeoutExpired ) as exc:
+            raise CashyCommandFailed( f"{ script } gave no outcome ({ type( exc ).__name__ })" ) from None
+        finally:
+            Path( result ).unlink( missing_ok=True )
+        if not answer.get( "ok" ):
+            raise CashyCommandFailed( str( answer.get( "error", "unknown" ))[ :200 ])
+        return answer

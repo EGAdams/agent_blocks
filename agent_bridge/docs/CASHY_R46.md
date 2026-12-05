@@ -35,8 +35,9 @@ its `DESIGN.md`), and she never starts the debug Chrome as a fallback.
 - The everyday Chrome must have **chrome://inspect/#remote-debugging** turned on (EG did, once).
 - Chrome shows an **Allow** box for each new DevTools connection. The relay holds one connection, so EG
   clicks Allow once per Chrome start, the first time somebody asks Cashy for something. Until he does, Cashy's
-  call fails quickly with "click Allow in Chrome on this computer, then ask again". Nothing clicks Allow for
-  him: it is Chrome's own consent prompt, outside any page, and pressing it by script would defeat it.
+  call fails quickly with "click Allow in Chrome on this computer, then ask again". Nothing clicks Allow on
+  its own: it is Chrome's consent prompt. It is pressed for a person only on their say-so (see "Hands-free
+  approval" below).
 - While connected, Chrome shows "controlled by automated test software"; Fifth Third did not object.
 - If Chrome isn't open, the relay answers 503 and Cashy says so.
 
@@ -153,6 +154,7 @@ Bridge agent `cashy-r46`, prompt always names `machine` and `session`:
 |---|---|---|
 | `foreground` | implement | none: raises the bank's Chrome window |
 | `click_login` | implement | none: presses a visible Log In button; nothing is typed |
+| `allow_chrome` | implement | `said`: the words the person just said (see "Hands-free approval") |
 | `list_accounts` | inspect | none: names and last four digits |
 | `select_account` | implement | `account`: name and/or last four (`"Essential Checking 5938"`; `5938` alone is ambiguous) |
 | `recent_transactions` | inspect | `account`, `count` (default 10, at most 25), `page` |
@@ -161,3 +163,43 @@ Rows come back in `details.result` only: never in the summary, ADW logs, run rec
 The tile click is the only click `select_account` makes, and only on a uniquely matched account tile.
 Fifth Third shows a day balance per date, not a running balance per row (`balance` is null).
 `BankProfile.accounts_url` is opened when no Accounts menu entry is on offer. Verified live 2026-12-01 through the Bridge.
+
+## When Windows or Chrome is out of reach (2026-12-05)
+
+**Interop.** Every WSL distro on R46 shares one binfmt_misc table. On 2026-12-05 the `WSLInterop` entry vanished,
+about when the second distro (`Ubuntu`) was last written (07:15; inferred cause, not reproduced). Running an `.exe`
+directly then fails, and the old message blamed `accept4 failed 110`, although the sockets were healthy.
+
+- `browser_control/windows_exec.py` names `/init` at each launch while the entry is missing, so Bridge desktop,
+  R46 Terminal and the ADWs below need no root and no WSL restart. Anything else running an `.exe` directly still
+  fails until the entry is back (needs root):
+  `sudo sh -c 'echo :WSLInterop:M::MZ::/init:PF > /proc/sys/fs/binfmt_misc/register'`
+- `uv run adws/adw_r46_interop.py` reports the state (read-only).
+- The machine watch on R46 now checks `wsl-interop` and the `everyday-chrome-relay` unit.
+
+**The Allow box.** When a DevTools connection is left waiting, the relay brings Chrome forward
+(`chrome_relay/attention.py`, once per attempt). The relay never clicks Allow. The relay gives up after 90 s; asking again
+shows the box again.
+
+**The login page without DevTools.** `uv run adws/adw_r46_bank_desktop.py --bank fifth_third` opens the profile's
+own login URL in the everyday Chrome (or focuses the window already titled with the bank) and verifies it is in
+front. When `open_bank` can't reach Chrome, the worker runs it; the task still reports **failed**, because Cashy
+can't read the page until Allow is clicked.
+
+**Real time.** Unchanged: the gateway's shared host can't hold WebSockets. Wakes come over Bridge Live's HTTPS
+stream (`LIVE_EVENTS.md`), and the workers' fallback check remains.
+
+Tests: `cd adws && uv run --with pytest --with pydantic --with aiohttp pytest -q r46_repair/tests browser_control/tests
+chrome_relay/tests`.
+
+**Hands-free approval (EG, 2026-12-05).** EG asked for an agent to press Allow, because the family is moving to a
+system without a keyboard. A Bridge caller sends `cashy-r46` `{"cashy": "allow_chrome", "said": "<the person's words>",
+...}` (implement) only after the person has just said yes; the worker runs `adw_r46_chrome_allow.py`, which cancels
+old boxes, raises a fresh one and presses Allow on that one only, recording the words and the sender. Nothing runs it
+automatically, and the relay still only brings the box forward. The Bridge cannot prove the words were spoken: the
+caller is trusted for that.
+
+**Log In that DevTools can't press.** On 2026-12-05 `click_login` left the autofilled form saying "Please enter a
+user ID": Chrome released the values only to a real mouse click. Now, when Cashy pressed a filled form and it is
+still showing, the worker runs `adw_r46_bank_press_login.py` (Fifth Third only) at most twice, then `logged_in`.
+A code or phone check stays the person's. Toyota's `bridge_cashy` route offers both (tested offline; not yet deployed to SQMC).

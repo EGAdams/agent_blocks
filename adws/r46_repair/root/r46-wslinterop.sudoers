@@ -1,0 +1,2 @@
+# R46: let adamsl restore the WSLInterop entry, and nothing else, without a password.
+adamsl ALL=(root) NOPASSWD: /usr/local/sbin/r46-register-wslinterop ""

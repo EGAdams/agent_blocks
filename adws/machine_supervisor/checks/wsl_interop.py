@@ -19,12 +19,17 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from browser_control.windows_exec import interop_registered, windows_argv
 
 CMD_EXE = "/mnt/c/Windows/System32/cmd.exe"
 RUN_DIR = "/run/WSL"
 CALL_TIMEOUT = 4        # a healthy call takes ~0.1 s; a dropped one hangs until killed
 CONFIRM = 3             # further calls that must all succeed through the socket found
 BUDGET = 45             # seconds; stays inside the check's own timeout
+HELPER = "/usr/local/sbin/r46-register-wslinterop"     # root-owned; installed by r46_repair/root/install.sh
 
 
 def sockets() -> list[str]:
@@ -46,11 +51,22 @@ def sockets() -> list[str]:
 
 def relays(sock: str) -> bool:
     try:
-        done = subprocess.run([CMD_EXE, "/c", "exit"], env={"PATH": "/usr/bin:/bin", "WSL_INTEROP": sock},
+        done = subprocess.run(windows_argv(CMD_EXE, "/c", "exit"), env={"PATH": "/usr/bin:/bin", "WSL_INTEROP": sock},
                               capture_output=True, timeout=CALL_TIMEOUT)
         return done.returncode == 0
     except Exception:                                   # a timeout or a missing cmd.exe is "no"
         return False
+
+
+def restore() -> bool:
+    """Put the binfmt entry back through the one sudo rule that allows it. False where it isn't installed."""
+    if not os.path.exists(HELPER):
+        return False
+    try:
+        done = subprocess.run(["sudo", "-n", HELPER], capture_output=True, timeout=10)
+    except Exception:
+        return False
+    return done.returncode == 0 and interop_registered()
 
 
 def main() -> int:
@@ -74,7 +90,15 @@ def main() -> int:
                 print(f"FAIL: {os.path.basename(sock)} relayed once, then call {n + 1} of {CONFIRM + 1} hung "
                       f"-- WSL's Windows side is dropping interop calls")
                 return 1
-        print(f"OK: {os.path.basename(sock)} relayed {CONFIRM + 1} of {CONFIRM + 1} calls "
+        restored = ""
+        if not interop_registered():
+            if not restore():
+                print(f"FAIL: {os.path.basename(sock)} relays through /init, but the WSLInterop binfmt entry is "
+                      "missing: ADWs that name /init still work, anything running an .exe directly does not. "
+                      "Restoring it needs root: sudo sh /home/adamsl/agent_blocks/adws/r46_repair/root/install.sh")
+                return 1
+            restored = "restored the missing WSLInterop entry; "
+        print(f"OK: {restored}{os.path.basename(sock)} relayed {CONFIRM + 1} of {CONFIRM + 1} calls "
               f"({tried} of {len(candidates)} sockets tried)")
         return 0
     print(f"FAIL: none of {tried} interop sockets (of {len(candidates)}) could launch cmd.exe")

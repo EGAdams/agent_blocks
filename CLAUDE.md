@@ -228,7 +228,8 @@ The top-level areas are:
   unit `everyday-chrome-relay`, holds the one DevTools connection Chrome's
   chrome://inspect/#remote-debugging switch allows per Allow click and serves
   Cashy's usual `/json` endpoints on 127.0.0.1:9223 (`machines.json`:
-  `chrome_port`, `launch_chrome: false`). Nothing ever clicks Chrome's Allow box.
+  `chrome_port`, `launch_chrome: false`). Nothing clicks Chrome's Allow box on its own; since 2026-12-05 (EG, hands-free)
+  `allow_chrome` presses it once with the words the person just said.
   Chrome's password manager may fill the password (EG, 2026-11-27).
   `adws/adw_r46_terminal.py` is R46 Terminal, protected Bridge agent `r46-terminal` (only `chatgpt-bridge`;
   read `agent_bridge/docs/R46_TERMINAL.md` first): EG's hands-free control of R46 through ChatGPT. It is a

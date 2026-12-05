@@ -23,7 +23,9 @@ Listener = Callable[[ dict[ str, Any ]], None ]
 
 
 class UpstreamBrowser:
-    def __init__( self, locate: Callable[[], str ], connect_seconds: float = 90.0, answer_seconds: float = 2.5 ) -> None:
+    def __init__( self, locate: Callable[[], str ], connect_seconds: float = 90.0, answer_seconds: float = 2.5,
+                  waiting: Callable[[], None ] | None = None ) -> None:
+        self._waiting, self._announced = waiting, None
         self._locate   = locate
         self._connect  = connect_seconds
         self._answer   = answer_seconds
@@ -94,8 +96,18 @@ class UpstreamBrowser:
         try:
             await asyncio.wait_for( asyncio.shield( self._connecting ), self._answer )
         except asyncio.TimeoutError:
+            self._announce_waiting()
             raise ChromeNotReachable( "Chrome is asking whether to allow remote debugging: click Allow in Chrome "
                                       "on this computer, then ask again" ) from None
+
+    def _announce_waiting( self ) -> None:
+        """Once per connection attempt, off the event loop: the listener may be slow, and may fail."""
+        if self._waiting is None or self._announced is self._connecting:
+            return
+        self._announced = self._connecting
+        done = asyncio.get_running_loop().run_in_executor( None, self._waiting )
+        done.add_done_callback( lambda f: f.exception() and log.info( "could not bring Chrome forward (%s)",
+                                                                       type( f.exception()).__name__ ))
 
     async def _connect_once( self ) -> None:
         url = self._locate()

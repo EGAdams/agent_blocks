@@ -451,10 +451,12 @@ def machine_agent( machine: Any, clock: Any ) -> Any:
         from agent_bridge_worker.computer_status_agent import ComputerStatusAgent
         return ComputerStatusAgent( MailboxStatusCommands( _HERE / "adw_machine_mailbox.py", _HERE.parent ), clock, machine )
     if machine.agent.startswith( "cashy-" ):
-        from agent_bridge_worker.adapters.cashy_process import LoopbackTabTitles, UvCashyCommands
+        from agent_bridge_worker.adapters.cashy_process import LoopbackTabTitles, UvBankDesktop, UvCashyCommands, UvHandsFree
         from agent_bridge_worker.cashy_agent import CashyMachineAgent
         return CashyMachineAgent( UvCashyCommands( UV, _HERE, _HERE.parent, port=machine.chrome_port ), clock, machine,
-                                  LoopbackTabTitles( port=machine.chrome_port ))
+                                  LoopbackTabTitles( port=machine.chrome_port ),
+                                  desktop=None if machine.launch_chrome else UvBankDesktop( UV, _HERE, _HERE.parent ),
+                                  hands=None if machine.launch_chrome else UvHandsFree( UV, _HERE, _HERE.parent ))
     if machine.agent == "bati-desktop":
         from agent_bridge_worker.adapters.bati_desktop_process import UvBatiCommands
         from agent_bridge_worker.bati_desktop_agent import BatiDesktopAgent

@@ -243,12 +243,13 @@ def view( job: str, request: dict ) -> dict:
 
 def powershell( source: str ) -> subprocess.CompletedProcess[ str ]:
     from browser_control.link import WslInteropLink
+    from browser_control.windows_exec import windows_argv
 
     ok, why = WslInteropLink().ensure()
     if not ok:
         raise RuntimeError( why )
     encoded = base64.b64encode( source.encode( "utf-16le" ) ).decode( "ascii" )
-    return subprocess.run( [ POWERSHELL, "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", encoded ],
+    return subprocess.run( windows_argv( POWERSHELL, "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", encoded ),
                            cwd="/mnt/c", text=True, capture_output=True, timeout=40 )
 
 

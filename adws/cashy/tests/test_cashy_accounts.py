@@ -290,6 +290,15 @@ def test_after_pressing_a_filled_form_a_code_check_is_handed_to_the_person( tmp_
     assert browser.taken == []
 
 
+def test_a_form_still_showing_after_the_press_is_not_called_a_code_check( tmp_path: Path, monkeypatch ) -> None:
+    import cashy.actions.account_actions as actions
+    monkeypatch.setattr( actions, "SIGN_IN_SECONDS", 0.6 )
+    turn, _ = _autofill_turn( tmp_path, LOGIN_FORM, LOGIN_FORM )
+    turn.run( Intent( kind="click_login" ))
+    said = " ".join( turn.lines )
+    assert "did not go through" in said and "code" not in said and turn.private == { "sign_in": "form_still_showing" }
+
+
 def test_the_first_log_in_shows_the_form_and_a_filled_form_is_then_submitted( tmp_path: Path ) -> None:
     landing = _page([ _tile( 1, "Log In", "button" ), _tile( 2, "Open an account" )], signed_in=False )
     turn, _ = _autofill_turn( tmp_path, landing, LOGIN_FORM, SIGNED_IN )

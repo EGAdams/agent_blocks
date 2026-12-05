@@ -124,6 +124,12 @@
       "checks": [
         {"name": "agent-bridge-worker-machine", "kind": "unit", "target": "agent-bridge-worker-machine.service",
          "about": "This machine's Bridge worker (lane machine), which runs Cashy here. Restart is safe when no task is running."},
+        {
+         "name": "everyday-chrome-relay",
+         "kind": "unit",
+         "target": "everyday-chrome-relay.service"
+        },
+        {"name": "wsl-interop", "kind": "command", "timeout": 60, "threshold": 3, "argv": ["/home/adamsl/agent_blocks/lancedb_memory/.venv/bin/python", "/home/adamsl/agent_blocks/adws/machine_supervisor/checks/wsl_interop.py"], "about": "Can WSL on R46 launch Windows programs? Cashy and R46 Terminal need it. If the WSLInterop binfmt entry is missing (another WSL distro on this computer can remove it; seen 2026-12-05), the fixed ADWs still work through /init, and this check restores the entry itself through the one sudo rule r46_repair/root/install.sh installs. If it still fails for this reason the rule is not installed or did not work: put the check's command in needs. Do not run wsl --shutdown: other people's work is on this desktop."},
         {"name": "master-db-tunnel", "kind": "unit", "target": "master-db-tunnel.service", "about": "The tunnel to the master database."},
         {"name": "tailscaled", "kind": "unit", "scope": "system", "target": "tailscaled.service", "about": "Tailscale. sudo needs a password here, so a system unit cannot be restarted: say so in needs."},
         {"name": "todos", "kind": "todos", "minutes": 30, "about": "A todo that may be worked has waited more than 30 minutes in inbox/new, or one has sat in inbox/in_process past the agent timeout plus 30 minutes. The watch already starts the todo worker every run, so look at why it does not take it: background.log (the latest 'todo --work' run), the locks folder, the interpreter named here. Run adw_machine_todo.py --work once to see. Never delete, move or resend a todo."},

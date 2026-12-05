@@ -9,8 +9,10 @@ banking path of her own -- only another caller, on her own gateway identity.
 
 ## The operations
 
-Reads (`inspect`, no yes needed): `status`, `read_page`, `list_options`.
-Changes (`implement`, read back, sent only after a yes): `open_bank`, `logged_in`, `pause`, `resume`, `stop`.
+Reads (`inspect`, no yes needed): `status`, `read_page`, `list_options`, `list_accounts`, `recent_transactions`
+(she speaks Cashy's one line; the transaction rows are not read aloud).
+Changes (`implement`, read back, sent only after a yes): `open_bank`, `click_login`, `allow_chrome`, `logged_in`,
+`foreground`, `select_account`, `pause`, `resume`, `stop`. For `allow_chrome` that yes is the person's approval.
 
 ## What code decides, never the model
 
