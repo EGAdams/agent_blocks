@@ -133,7 +133,14 @@ the writable workspace under `~/.cache/agent_bridge/`.
 To request future code changes, ChatGPT discovers agents, submits once to
 `codex-writer` or `claude-sonnet`, workspace `agent_blocks_dev`, operation
 `implement`, then polls the same task ID and retrieves its full result.
-No manual forwarding of a coding prompt is needed. Production activation
+No manual forwarding of a coding prompt is needed.
+
+A write task also fails if an agent listed in
+`lancedb_memory/agent_comms/agents.json` before it is gone afterwards, or the
+file no longer reads. The worker does this itself
+(`adapters/registry_guard.py`), as the `agent-registry-guard` entry in
+`checks_run`, which names the missing agents. A task meant to remove an agent
+is reported as failed too, and needs local review. Production activation
 still requires review and a safe service-specific maintenance window.
 
 The ADW Supervisor continues to disclose `coverage_complete: false` because

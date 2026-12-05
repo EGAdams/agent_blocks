@@ -102,6 +102,14 @@ class ICheckRunner( Protocol ):
     def run( self, workdir: Path, command: list[ str ]) -> CheckRun: ...
 
 
+class IWriteGuard( Protocol ):
+    """Something a write task must not break, compared before and after that one task."""
+
+    def record( self, workdir: Path ) -> list[ str ] | None: ...          # None: nothing here to protect
+
+    def check( self, workdir: Path, recorded: list[ str ]) -> CheckRun: ...
+
+
 class IWriteJournal( Protocol ):
     """Local, durable notes about write tasks: so a task never runs twice and partial edits are not lost."""
 

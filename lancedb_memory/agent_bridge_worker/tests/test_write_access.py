@@ -21,6 +21,7 @@ from agent_bridge_worker.adapters.http_gateway import HttpTaskGateway, clip
 from agent_bridge_worker.adapters.jailed_checks import JailedCheckRunner
 from agent_bridge_worker.adapters.json_journal import JsonWriteJournal
 from agent_bridge_worker.adapters.post_office_agent import PostOfficeAgent
+from agent_bridge_worker.adapters.registry_guard import REGISTRY, AgentRegistryGuard
 from agent_bridge_worker.adapters.workspace_lock import FlockWorkspaceLock
 from agent_bridge_worker.models import ClaimedTask, OutcomeKind, WorkspaceConfig
 from agent_bridge_worker.policy import ScopedPolicy, scoped_operations
@@ -119,11 +120,14 @@ class PassingChecks:
 
 class WriteHarness:
     def __init__( self, gateway: FakeGateway, writer: WritingExecutor, base: Path | None = None,
-                  checks: list | None = None ) -> None:
+                  checks: list | None = None, registry: str | None = None ) -> None:
         self.base    = base or Path( tempfile.mkdtemp( prefix="bridge_write_" ))
         self.root    = self.base / "bridge_workspaces" / "bridge_sandbox"
         if not self.root.exists():
             sandbox( self.base )
+        if registry is not None:
+            ( self.root / REGISTRY ).parent.mkdir( parents=True, exist_ok=True )
+            ( self.root / REGISTRY ).write_text( registry )
         self.clock   = FakeClock()
         self.gateway = gateway
         self.writer  = writer
@@ -145,7 +149,8 @@ class WriteHarness:
         self.journal = JsonWriteJournal( self.base / "journal" )
         self.session = ScopedWriteSession( FlockWorkspaceLock( self.base / "journal" / "locks" ), GitChangeTracker(),
                                            self.checks, self.journal, self.ws.checks, self._settled,
-                                           SecretScanner( known=[ "W" * 40 ]), write_problem=self.ws.write_problem )
+                                           SecretScanner( known=[ "W" * 40 ]), write_problem=self.ws.write_problem,
+                                           guard=AgentRegistryGuard())
         agents = { name: agent() for name in offered }
         self.run = BridgeTaskRun( gateway, ScopedPolicy( offered, self.ws.write_names()), self.ws, agents,
                                   agents[ "codex" ], self.clock, "worker-test", writes=self.session )
@@ -173,6 +178,53 @@ def task( **over ) -> ClaimedTask:
                  workspace="bridge_sandbox", operation="implement", approval_mode="workspace_write", prompt="x" )
     data.update( over )
     return ClaimedTask.model_validate( data )
+
+
+# -- the agent registry guard -----------------------------------------------------
+
+def _registry( *names: str ) -> str:
+    return json.dumps({ "agents": [{ "name": n } for n in names ]})
+
+
+def _guarded_write( written: dict[ str, str ], registry: str | None = None ) -> tuple[ str, list[ dict ]]:
+    g = write_gateway()
+    h = WriteHarness( g, WritingExecutor( written ), checks=[], registry=registry or _registry( "toyota", "sheila", "codex" ))
+    try:
+        h.run.run_one()
+        done = g.completed
+        return done[ "summary" ], [ c for c in done[ "details" ][ "checks_run" ] if c[ "command" ][ 0 ] == "agent-registry-guard" ]
+    finally:
+        h.close()
+
+
+def test_an_agent_that_disappears_fails_the_task_and_is_named() -> None:
+    summary, [ guard ] = _guarded_write({ REGISTRY: _registry( "toyota", "finance-manager" )})
+    assert summary.startswith( "FAILED CHECKS" ), summary
+    assert not guard[ "passed" ] and "2 agent(s) disappeared" in guard[ "output_tail" ]
+    assert "codex, sheila" in guard[ "output_tail" ]
+
+
+def test_adding_an_agent_passes() -> None:
+    summary, [ guard ] = _guarded_write({ REGISTRY: _registry( "toyota", "sheila", "codex", "finance-manager" )})
+    assert not summary.startswith( "FAILED" ) and guard[ "passed" ], ( summary, guard )
+
+
+def test_a_registry_that_no_longer_reads_fails() -> None:
+    summary, [ guard ] = _guarded_write({ REGISTRY: "{ not json" })
+    assert summary.startswith( "FAILED CHECKS" ) and "can no longer be read" in guard[ "output_tail" ]
+
+
+def test_a_registry_replaced_by_a_link_is_not_followed() -> None:
+    base = Path( tempfile.mkdtemp( prefix="registry_guard_" ))
+    try:
+        guard = AgentRegistryGuard()
+        ( base / "outside.json" ).write_text( _registry( "toyota" ))
+        ( base / "ws" / REGISTRY ).parent.mkdir( parents=True )
+        ( base / "ws" / REGISTRY ).symlink_to( base / "outside.json" )
+        assert guard.record( base / "ws" ) is None
+        assert not guard.check( base / "ws", [ "toyota" ]).passed
+    finally:
+        shutil.rmtree( base )
 
 
 # -- policy ---------------------------------------------------------------------

@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .models import (AgentOutcome, Artifact, ChangeSet, CheckRun, ClaimedTask, OutcomeKind, WriteReport,
                      WriteStart)
-from .ports import IChangeTracker, ICheckRunner, IWorkspaceLock, IWriteJournal, WriteBlocked
+from .ports import IChangeTracker, ICheckRunner, IWorkspaceLock, IWriteGuard, IWriteJournal, WriteBlocked
 from .redaction import SecretScanner
 
 MAX_DIFF_BYTES      = 48_000      # the diff sent back; the whole patch stays on this machine
@@ -40,7 +40,8 @@ class ScopedWriteSession:
     def __init__( self, lock: IWorkspaceLock, tracker: IChangeTracker, checks: ICheckRunner, journal: IWriteJournal,
                   checks_for: Callable[[ str ], list[ list[ str ]]], settled: Callable[[ str ], bool ],
                   scanner: SecretScanner, write_problem: Callable[[ str ], str | None ] = lambda name: None,
-                  refresh: Callable[[ str, Path ], None ] = lambda name, workdir: None ) -> None:
+                  refresh: Callable[[ str, Path ], None ] = lambda name, workdir: None,
+                  guard: IWriteGuard | None = None ) -> None:
         self._lock       = lock
         self._tracker    = tracker
         self._checks     = checks
@@ -50,6 +51,7 @@ class ScopedWriteSession:
         self._scan       = scanner
         self._problem    = write_problem          # re-checked per task: the directory may have changed since start-up
         self._refresh    = refresh                # bring the code up to date, before the baseline is taken
+        self._guard      = guard                  # what no write may break, whatever the configured checks say
         self._held: str | None = None
 
     # -- PrepareWorkspace ---------------------------------------------------------
@@ -69,12 +71,14 @@ class ScopedWriteSession:
             self._journal.clear_unsettled( task.workspace )
         record = self._journal.load( task.task_id )
         if record is not None:
-            return WriteStart( baseline=record[ "baseline" ], resumed=True )
+            return WriteStart( baseline=record[ "baseline" ], resumed=True, guarded=record.get( "guarded" ))
         self._refresh( task.workspace, workdir )      # a new task only: a resumed one keeps its own baseline
         baseline = self._tracker.snapshot( workdir )
+        guarded  = self._guard.record( workdir ) if self._guard else None
         self._journal.save( task.task_id, { "task_id": task.task_id, "workspace": task.workspace, "baseline": baseline,
-                                            "state": "started", "attempt": task.attempt, "at": time.time()})
-        return WriteStart( baseline=baseline )
+                                            "state": "started", "attempt": task.attempt, "at": time.time(),
+                                            "guarded": guarded })
+        return WriteStart( baseline=baseline, guarded=guarded )
 
     # -- VerifyChanges --------------------------------------------------------------
 
@@ -99,6 +103,8 @@ class ScopedWriteSession:
                 if self._scan.found( result.output_tail ):
                     result.output_tail = "[withheld: the output looked like it held a credential]"
                 run.append( result )
+        if self._guard and start.guarded is not None and changes.paths:    # read-only, so safe after any outcome
+            run.append( self._guard.check( workdir, start.guarded ))
         return Verification( changes, run, not_run )
 
     # -- CollectResult ----------------------------------------------------------------

@@ -107,6 +107,7 @@ class WriteStart( BaseModel ):
 
     baseline: str                   # git tree id of the workspace before the task
     resumed:  bool = False          # True: this task already started here once; it is not run again
+    guarded:  list[ str ] | None = None   # what the write guard saw before the task; None: nothing to protect
 
 
 class ChangedPath( BaseModel ):

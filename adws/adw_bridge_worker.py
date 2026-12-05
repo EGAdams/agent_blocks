@@ -225,6 +225,7 @@ def build_application( base_url: str, worker_id: str, hooks: Any = None, lane: W
     from agent_bridge_worker.adapters.git_changes import GitChangeTracker
     from agent_bridge_worker.adapters.http_gateway import HttpTaskGateway, load_worker_token
     from agent_bridge_worker.adapters.jailed_checks import JailedCheckRunner
+    from agent_bridge_worker.adapters.registry_guard import AgentRegistryGuard
     from agent_bridge_worker.adapters.json_journal import JsonWriteJournal
     from agent_bridge_worker.adapters.post_office_agent import PostOfficeAgent
     from agent_bridge_worker.repeat_answers import JsonAnswerStore, RepeatAnswers
@@ -330,7 +331,7 @@ def build_application( base_url: str, worker_id: str, hooks: Any = None, lane: W
         FlockWorkspaceLock( WRITE_DATA / "locks" ), GitChangeTracker(),
         JailedCheckRunner( wrap_check ),
         JsonWriteJournal( WRITE_DATA ), workspaces.checks, settled, SecretScanner( known=[ token ]),
-        write_problem=workspaces.write_problem, refresh=refresh_development )
+        write_problem=workspaces.write_problem, refresh=refresh_development, guard=AgentRegistryGuard())
     modes   = { "read_only", "workspace_write" }
     if SCAN_TOKEN_FILE.exists():                        # scanning is off until the façade token is provisioned
         SCAN_WORKDIR.mkdir( mode=0o700, parents=True, exist_ok=True )
