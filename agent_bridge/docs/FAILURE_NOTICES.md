@@ -125,3 +125,18 @@ Copy `src/PromptContracts.php`, `src/FailureFeed.php`, `src/AlertWatch.php`, `sr
 `php bin/migrate.php`, then the host test suite (see DEPLOY.md). On SQMC, pull the repo. The triage timer needs
 the monitor token at `~/.config/agent_bridge/monitor_token`; with none, the gateway source is off and the pass
 runs as before. Then restart the worker units.
+
+## Verified live, 2026-12-09
+
+These steps ran against the live gateway and SQMC (deploy ADW `b4c24dbc`, commit `0d6b9dc`). Each was sent over
+REST with Toyota's token (`toyota-bridge`). ChatGPT's MCP path has not yet carried one of these requests.
+
+| Step | Evidence |
+|---|---|
+| 1. Refused, with what to do | `"Please list my notes for me"` to `notes` was sent twice. Both times the gateway answered `422 prompt_contract` with the `{"notes": "list"}` example. Nothing was queued. |
+| 2. Recorded | `/monitor/failures` held one record for the two refusals. The triage pass opened cluster `4cc07f448b00` (agent `notes`, source `gateway`, count 1) and wrote one row for it in `operational_lessons`. |
+| 3. Retrieved | `{"triage": "lessons", "agent": "notes"}` to `failure-triage` succeeded as task `t_d2e18ed06a0b4882ccb22fea`. It returned the open lesson with its cause and fix. |
+| 4. Corrected | `{"notes": "list"}` reused the same idempotency key. It ran once as task `t_189864864518519741b18ec7` (201) and succeeded. Resending it returned 200 with the same task id. |
+| 5. Resolved | After the next pass, lessons task `t_757edd0c0d2668e864f62d2b` returned the lesson as `verified`, naming `t_189864864518519741b18ec7`. |
+| 6. No duplicates | `/alerts` showed no contract alert for `notes`. The cluster count stayed at 1, and the lesson table held one row. |
+| 7. Nothing broken | Host PHP suite: 247 passed, before and after. The deploy ADW's checks passed. `deploy.health` (`e643a4dc`) passed 23 of 23 checks. `agent_registry` was unchanged row for row. |
