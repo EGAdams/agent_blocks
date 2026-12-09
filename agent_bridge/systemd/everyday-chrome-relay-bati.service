@@ -1,0 +1,23 @@
+[Unit]
+Description=Everyday Chrome relay (BATI): one approved DevTools connection to EG's own Chrome (Windows user NewUser), offered to Cashy on 127.0.0.1:9223
+After=network-online.target
+
+# Installed on BATI as ~/.config/systemd/user/everyday-chrome-relay.service, the name the machine watch checks.
+# BATI runs Windows 10, so WSL is in NAT mode and cannot reach Windows' loopback, where Chrome listens; R46 uses
+# mirrored networking instead. --windows-python pipes the one connection through Windows Python
+# (adws/chrome_relay/windows_loopback.py): no Windows listener, no firewall or networking change.
+
+[Service]
+Type=simple
+WorkingDirectory=/home/adamsl/agent_blocks
+ExecStart=/home/adamsl/.local/bin/uv run --quiet adws/adw_everyday_chrome_relay.py --port 9223 \
+    --port-file "/mnt/c/Users/NewUser/AppData/Local/Google/Chrome/User Data/DevToolsActivePort" \
+    --windows-python /mnt/c/Python313/python.exe
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=10
+# Stopping the relay drops its connection only; Chrome itself is EG's window and is never touched.
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target
