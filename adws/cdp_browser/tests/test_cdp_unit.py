@@ -9,9 +9,11 @@ import pytest
 from browser_session.models import DebugEndpoint
 from browser_workflows.errors import BrowserWorkflowError
 from cdp_browser.browser import CdpWorkflowBrowser
+from cdp_browser.channel import CdpNoAnswer
 from cdp_browser.element import CdpElement
 from cdp_browser.choosers import FirstPageChooser, PreferredTargetChooser
 from cdp_browser.interfaces import CdpTarget
+from cdp_browser.provider import ANSWER_SECONDS, NO_TAB_ANSWERS, CdpBrowserSessionProvider
 from cdp_browser.targets import HttpTargetDirectory, LoopbackOnly, pinned
 from cdp_browser.websocket import StdlibWebSocket
 
@@ -318,3 +320,65 @@ def test_bringing_a_window_to_the_front_minimizes_it_and_puts_it_back_as_it_was(
 
 def test_a_window_that_cannot_be_raised_says_false_and_never_raises() -> None:
     assert _window_browser( WindowChannel( fail=True )).bring_to_front( pause_seconds=0 ) is False
+
+
+# -- a starting tab that does not answer --------------------------------------------------------------
+
+class _Tabs:
+    """An ITargetDirectory over fixed pages."""
+
+    def __init__( self, *ids: str ) -> None:
+        self.list = [ CdpTarget( id=i, url=f"https://{ i }.example/", webSocketDebuggerUrl=f"ws://127.0.0.1:1/devtools/page/{ i }" )
+                      for i in ids ]
+
+    def pages( self, endpoint ):
+        return self.list
+
+
+class _Connector:
+    """Tabs in `silent` never answer; the rest answer at once. `asked` and `closed` record what happened."""
+
+    def __init__( self, *silent: str ) -> None:
+        self.silent, self.asked, self.closed = set( silent ), [], []
+
+    def connect( self, url: str ):
+        tab, connector = url.rsplit( "/", 1 )[ 1 ], self
+
+        class Channel:
+            def call( self, method, params=None, timeout_seconds=30.0 ):
+                connector.asked.append(( tab, timeout_seconds ))
+                if tab in connector.silent:
+                    raise CdpNoAnswer( f"Chrome did not answer { method } within { round( timeout_seconds ) }s" )
+                return {}
+
+            def close( self ):
+                connector.closed.append( tab )
+        return Channel()
+
+
+def test_a_tab_that_does_not_answer_is_passed_over_for_the_next() -> None:
+    """BATI, 2026-12-08: the first-listed tab was frozen and Cashy failed after 30s on it."""
+    connector = _Connector( "frozen" )
+    browser = CdpBrowserSessionProvider( _Tabs( "frozen", "live" ), connector, FirstPageChooser()).attach( DebugEndpoint( port=1 ))
+    assert browser.target_id == "live"
+    assert connector.asked == [( "frozen", ANSWER_SECONDS ), ( "live", ANSWER_SECONDS )] and connector.closed == [ "frozen" ]
+
+
+def test_the_session_tab_still_wins_and_a_silent_one_falls_back_by_preference() -> None:
+    tabs = _Tabs( "a", "bank", "b" )
+    tabs.list[ 1 ].url = "https://secure.chase.com/"
+    chooser = PreferredTargetChooser( lambda: ( "b", [ "chase.com" ]))
+    assert CdpBrowserSessionProvider( tabs, _Connector(), chooser ).attach( DebugEndpoint( port=1 )).target_id == "b"
+    assert CdpBrowserSessionProvider( tabs, _Connector( "b" ), chooser ).attach( DebugEndpoint( port=1 )).target_id == "bank"
+
+
+def test_giving_up_on_silent_tabs_is_quick_and_says_so() -> None:
+    connector = _Connector( "a", "b", "c", "d" )
+    with pytest.raises( BrowserWorkflowError, match=NO_TAB_ANSWERS ):
+        CdpBrowserSessionProvider( _Tabs( "a", "b", "c", "d" ), connector, FirstPageChooser()).attach( DebugEndpoint( port=1 ))
+    assert [ tab for tab, _ in connector.asked ] == [ "a", "b", "c" ]                  # TRIES, then stop
+
+
+def test_no_pages_at_all_is_still_no_open_web_page() -> None:
+    with pytest.raises( BrowserWorkflowError, match="no open web page" ):
+        CdpBrowserSessionProvider( _Tabs(), _Connector(), FirstPageChooser()).attach( DebugEndpoint( port=1 ))

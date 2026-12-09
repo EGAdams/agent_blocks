@@ -21,6 +21,10 @@ class CdpCommandError( BrowserWorkflowError ):
     """Chrome answered a command with an error."""
 
 
+class CdpNoAnswer( BrowserWorkflowError ):
+    """Chrome sent no reply in time: a frozen or hung tab, or nobody at the other end."""
+
+
 class WebSocketCdpChannel:
     def __init__( self, socket_: StdlibWebSocket ) -> None:
         self._ws     = socket_
@@ -36,7 +40,7 @@ class WebSocketCdpChannel:
         while True:
             left = deadline - time.monotonic()
             if left <= 0:
-                raise BrowserWorkflowError( f"Chrome did not answer { method } within { round( timeout_seconds ) }s" )
+                raise CdpNoAnswer( f"Chrome did not answer { method } within { round( timeout_seconds ) }s" )
             self._ws.settimeout( left )
             try:
                 message = json.loads( self._ws.recv_text())

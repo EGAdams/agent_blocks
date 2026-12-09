@@ -120,13 +120,14 @@ _AT_LEAST = { "complete": ( "complete", ), "interactive": ( "interactive", "comp
 class CdpWorkflowBrowser:
     def __init__( self, endpoint: DebugEndpoint, target: CdpTarget,
                   directory: ITargetDirectory, connector: ICdpConnector,
-                  load_timeout_seconds: float = 30.0 ) -> None:
+                  load_timeout_seconds: float = 30.0, answer_seconds: float = 30.0 ) -> None:
+        """`answer_seconds`: how long the starting tab gets to answer. CdpNoAnswer if it doesn't."""
         self._endpoint  = endpoint
         self._directory = directory
         self._connector = connector
         self._timeout   = load_timeout_seconds
         self._target    = target
-        self._page      = self._open( target )
+        self._page      = self._open( target, answer_seconds )
         self._browser: ICdpChannel | None = None
 
     # -- extras -------------------------------------------------------------------
@@ -385,11 +386,15 @@ class CdpWorkflowBrowser:
 
     # -- plumbing -----------------------------------------------------------------
 
-    def _open( self, target: CdpTarget ) -> ICdpChannel:
+    def _open( self, target: CdpTarget, answer_seconds: float = 30.0 ) -> ICdpChannel:
         if not target.webSocketDebuggerUrl:
             raise BrowserWorkflowError( f"tab { target.id } is already being debugged by another client" )
         channel = self._connector.connect( pinned( target.webSocketDebuggerUrl, self._endpoint ))
-        channel.call( "Page.enable" )
+        try:
+            channel.call( "Page.enable", timeout_seconds=answer_seconds )
+        except BrowserWorkflowError:
+            channel.close()
+            raise
         return channel
 
     def _switch( self, target: CdpTarget ) -> None:

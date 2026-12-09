@@ -16,6 +16,8 @@ from .interfaces.browser import ICashyBrowser
 
 
 BLANK_PAGE = "about:blank"
+#: A provider's errors that a fresh blank tab cures: no web page at all, or none that answers (cdp_browser/provider.py).
+NO_PAGE_TO_USE = ( "no open web page", "has no tab that answers" )
 
 
 class IBlankTabOpener( Protocol ):
@@ -23,8 +25,9 @@ class IBlankTabOpener( Protocol ):
 
 
 class PinnedTabConnection:
-    """When Chrome has no web page at all (only a New Tab page or extension pages, as after a restart), a
-    blank tab is opened once so she has somewhere to go: nobody should have to open one for her."""
+    """When Chrome has no web page at all (only a New Tab page or extension pages, as after a restart), or none
+    that answers (frozen background tabs, 2026-12-08 on BATI), a blank tab is opened once so she has somewhere
+    to go: nobody should have to open one for her."""
 
     def __init__( self, endpoint: DebugEndpoint, opener: IBlankTabOpener | None = None ) -> None:
         self._endpoint = endpoint
@@ -43,7 +46,7 @@ class PinnedTabConnection:
         try:
             browser = self._provider.attach( self._endpoint )
         except BrowserWorkflowError as exc:
-            if self._opener is None or "no open web page" not in str( exc ):
+            if self._opener is None or not any( why in str( exc ) for why in NO_PAGE_TO_USE ):
                 raise
             self._opener.open_page( self._endpoint, BLANK_PAGE )
             browser = self._provider.attach( self._endpoint )

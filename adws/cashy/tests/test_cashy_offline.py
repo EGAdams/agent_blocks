@@ -334,3 +334,27 @@ def test_connection_opens_a_blank_tab_when_chrome_has_no_web_page():
     connection = PinnedTabConnection( DebugEndpoint( port=1 ), Opener())
     connection.use( Provider())
     assert connection.attach( "", [] ).target_id == "T1"
+
+
+def test_connection_opens_a_blank_tab_when_no_tab_answers():
+    """BATI, 2026-12-08: every tab tried was frozen; a fresh tab is somewhere she can work."""
+    from browser_session.models import DebugEndpoint
+    from browser_workflows.errors import BrowserWorkflowError
+    from cashy.connection import PinnedTabConnection
+    from cdp_browser.provider import NO_TAB_ANSWERS
+
+    opened = []
+
+    class Provider:
+        def attach( self, endpoint ):
+            if not opened:
+                raise BrowserWorkflowError( f"the debug Chrome at x { NO_TAB_ANSWERS } (3 tried)" )
+            return type( "B", (), { "target_id": "T2" })()
+
+    class Opener:
+        def open_page( self, endpoint, url ):
+            opened.append( url )
+
+    connection = PinnedTabConnection( DebugEndpoint( port=1 ), Opener())
+    connection.use( Provider())
+    assert connection.attach( "", [] ).target_id == "T2" and opened == [ "about:blank" ]
