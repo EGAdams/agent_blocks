@@ -62,7 +62,7 @@ required in every call.
 | status | `inspect` | `{"cashy":"status","machine":"R46","session":"r46-bridge"}` |
 | list_options | `inspect` | `{"cashy":"list_options","machine":"R46","session":"r46-bridge"}` |
 | read_page | `inspect` | `{"cashy":"read_page","machine":"R46","session":"r46-bridge"}` |
-| open_bank | `implement` | `{"cashy":"open_bank","machine":"R46","session":"r46-bridge","bank":"fifth_third"}` |
+| open_bank | `implement` | `{"cashy":"open_bank","machine":"R46","session":"r46-bridge","bank":"fifth_third"}`; presses Log In if Chrome filled the form |
 | open_bank (FNBO) | `implement` | `{"cashy":"open_bank","machine":"R46","session":"r46-fnbo","bank":"fnbo"}`; its own session, so the Fifth Third tab is left alone |
 | logged_in | `implement` | `{"cashy":"logged_in","machine":"R46","session":"r46-bridge"}`; only after EG says he is signed in |
 | pause / resume / stop | `implement` | `{"cashy":"pause","machine":"R46","session":"r46-bridge"}` |
@@ -202,4 +202,6 @@ caller is trusted for that.
 **Log In that DevTools can't press.** On 2026-12-05 `click_login` left the autofilled form saying "Please enter a
 user ID": Chrome released the values only to a real mouse click. Now, when Cashy pressed a filled form and it is
 still showing, the worker runs `adw_r46_bank_press_login.py` (Fifth Third only) at most twice, then `logged_in`.
+`open_bank` does the same (EG, 2026-12-05: nobody should have to ask for the press): a form Chrome has filled is
+submitted as soon as the login page is open, even when the request says the user signs in. Nothing is typed.
 A code or phone check stays the person's. Toyota's `bridge_cashy` route offers both (tested offline; not yet deployed to SQMC).

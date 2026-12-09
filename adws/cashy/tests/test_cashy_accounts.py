@@ -314,6 +314,35 @@ def test_a_filled_form_with_two_log_in_buttons_is_not_guessed( tmp_path: Path ) 
     assert not turn.ok and turn.services.clicker.pressed == []
 
 
+def _opening( tmp_path: Path, *pages: PageSnapshot, filled: bool = True ):
+    turn, browser = _signing_in( tmp_path, "idle" )
+    turn.services.reader = _Reader( *pages )
+    browser.filled = filled
+    browser.current_url = "about:blank"                            # not on the bank yet
+    def open_tab( url: str ) -> None:
+        browser.current_url = "https://secure.53.com/olb/login"    # where the bank's login link lands
+    browser.open_tab = open_tab
+    return turn, browser
+
+
+def test_open_bank_submits_a_form_chrome_filled_without_being_asked( tmp_path: Path ) -> None:
+    turn, _ = _opening( tmp_path, LOGIN_FORM, SIGNED_IN )
+    turn.run( Intent( kind="open_bank", bank="fifth_third" ))
+    said = " ".join( turn.lines )
+    assert turn.ok, turn.lines
+    assert turn.services.clicker.pressed == [ "Log In" ] and turn.session.state == "ready"
+    assert "Chrome had filled" in said and "Please sign in yourself" not in said and not turn.halted
+
+
+def test_open_bank_leaves_a_form_chrome_did_not_fill_to_the_person( tmp_path: Path, monkeypatch ) -> None:
+    import cashy.actions.account_actions as actions
+    monkeypatch.setattr( actions, "AUTOFILL_SECONDS", 0.2 )
+    turn, _ = _opening( tmp_path, LOGIN_FORM, filled=False )
+    turn.run( Intent( kind="open_bank", bank="fifth_third" ))
+    assert turn.services.clicker.pressed == [] and turn.session.state == "awaiting_user_login"
+    assert "Please sign in yourself" in " ".join( turn.lines ) and turn.halted
+
+
 # -- a notice box over the sign-in picture ----------------------------------------------------------
 
 class _Notices:

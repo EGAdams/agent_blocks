@@ -76,7 +76,7 @@ class ClickLoginAction:
         if after is None:
             turn.fail( "I pressed Log In, but the sign-in form did not appear." )
             return
-        if _wait( turn, lambda: turn.browser().sign_in_autofilled(), AUTOFILL_SECONDS ) and _submit_autofilled( turn, after ):
+        if submit_if_filled( turn, after ):
             return
         turn.move( "awaiting_user_login" )
         turn.say( "The sign-in form is showing. Please sign in yourself; I will not type anything. "
@@ -85,6 +85,11 @@ class ClickLoginAction:
 
 AUTOFILL_SECONDS = 3.0      # Chrome fills a form a moment after it is drawn
 SIGN_IN_SECONDS  = 30.0
+
+
+def submit_if_filled( turn: "Turn", page: PageSnapshot ) -> bool:
+    """Give Chrome a moment to fill the showing form, then press Log In on it. False: not filled, nothing pressed."""
+    return bool( _wait( turn, lambda: turn.browser().sign_in_autofilled(), AUTOFILL_SECONDS )) and _submit_autofilled( turn, page )
 
 
 def _with_form( page: PageSnapshot ) -> PageSnapshot | None:

@@ -352,6 +352,22 @@ def test_no_real_press_unless_cashy_pressed_a_filled_form():
     assert hands.pressed == 0
 
 
+def test_open_bank_gets_the_same_real_press_and_logged_in_takes_no_bank():
+    hands, commands = FakeHands([ "Accounts - Fifth Third Bank" ]), FakeCommands()
+    def start( adw, flags ):
+        commands.calls.append(( adw, flags ))
+        if adw == "logged_in":
+            return FakeRunning({ "ok": True, "message": "You're signed in.", "data": {}})
+        return FakeRunning({ "ok": True, "message": "still showing",
+                             "data": { "private": { "sign_in": "form_still_showing" }, "session": { "bank": "fifth_third" }}})
+    commands.start = start
+    a = CashyMachineAgent( commands, FakeClock(), R46, poll_seconds=0, hands=hands )
+    out = run( a, task({ "cashy": "open_bank", "machine": "R46", "session": "r46-bridge", "bank": "fifth_third" }))
+    assert hands.pressed == 1 and [ c[ 0 ] for c in commands.calls ] == [ "open_bank", "logged_in" ]
+    assert set( commands.calls[ 1 ][ 1 ]) == { "session", "actor" }
+    assert out.kind == OutcomeKind.SUCCEEDED and "with the mouse" in out.summary
+
+
 def test_allow_chrome_needs_the_persons_words():
     hands = FakeHands()
     a = CashyMachineAgent( FakeCommands(), FakeClock(), R46, hands=hands )

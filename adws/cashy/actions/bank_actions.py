@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from browser_workflows.errors import BrowserWorkflowError
 
 from ..models import CashyTask, Intent, Question
+from .account_actions import submit_if_filled
 from .session_actions import continuation
 
 if TYPE_CHECKING:
@@ -16,7 +17,8 @@ if TYPE_CHECKING:
 
 class OpenBankAction:
     """A login ADW if one is registered, else the profile's own login URL --
-    never a search result. Cashy then waits; the person signs in."""
+    never a search result. A sign-in form Chrome has already filled is submitted at once, so nobody needs a mouse
+    or keyboard (EG, 2026-12-05); otherwise Cashy waits and the person signs in."""
 
     def run( self, intent: Intent, turn: "Turn" ) -> None:
         bank = turn.services.banks.by_key( intent.bank or turn.session.bank )
@@ -52,6 +54,9 @@ class OpenBankAction:
             return
         s.task = waiting or CashyTask( goal="login", status="waiting" )
         turn.move( "awaiting_user_login" )
+        if page.login_form and submit_if_filled( turn, page ):
+            turn.halted = turn.session.state == "awaiting_user_login"     # still the person's turn: later steps wait
+            return
         turn.say( f"The { bank.title } login page is ready. Please sign in yourself -- I don't see or keep "
                   "anything you type. Tell me when you're logged in." )
         turn.halted = True

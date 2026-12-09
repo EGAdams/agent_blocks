@@ -18,7 +18,7 @@ The prompt is JSON written by code (ChatGPT's `submit_agent_task` to agent `cash
 
 Two steps exist for people who can't use a mouse or keyboard (EG, 2026-12-05), on a machine with `desktop` set:
 `allow_chrome` presses Chrome's Allow box once, only with the words the person just said (`said`); and when
-`click_login` leaves a filled form unsubmitted, Log In is pressed with the real mouse, at most twice.
+`open_bank` or `click_login` leaves a filled form unsubmitted, Log In is pressed with the real mouse, at most twice.
 
 `machine` and `session` are required, every time: a task that names another machine is refused here with both
 names, and never runs on this one. (The gateway already offers a `cashy-r46` task only to R46's own worker --
@@ -218,7 +218,7 @@ class CashyMachineAgent:
             return AgentOutcome( kind=OutcomeKind.CANCELLED, performer=PERFORMER, summary="cancelled before it finished" )
         if what == "open_bank" and signal == "continue":
             answer = self._on_screen_anyway( answer, flags[ "bank" ], task.task_id )
-        if what == "click_login" and signal == "continue":
+        if what in ( "open_bank", "click_login" ) and signal == "continue":
             answer = self._press_for_real( answer, flags, task.task_id, keep_alive )
         return self._outcome( answer, what, session, task.sender )
 
@@ -261,7 +261,8 @@ class CashyMachineAgent:
             if title.lower().startswith( "login" ):
                 return { **answer, "message": f"I pressed Log In with the mouse { clicks } times, but the login page "
                                               "is still showing. Please finish signing in yourself." }
-            checked, _ = self._wait( self._commands.start( ADWS[ "logged_in" ], flags ), "logged_in", keep_alive )
+            own        = { name: flags[ name ] for name in ( "session", "actor" )}     # logged_in takes no bank
+            checked, _ = self._wait( self._commands.start( ADWS[ "logged_in" ], own ), "logged_in", keep_alive )
         except CashyCommandFailed as exc:
             return { **answer, "message": f"The sign-in did not go through, and pressing Log In with the mouse did "
                                           f"not finish ({ exc }). Please look at the bank's window." }
