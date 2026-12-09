@@ -12,10 +12,13 @@ final class ClientTasks
     /** @var IAuditLogger */    private $audit;
 
     /** @var ClientScopes|null */ private $scopes;
+    /** @var IFailureDelivery|null */ private $delivery;
 
-    public function __construct(SubmitWorkflow $submit, ITaskRepository $tasks, IAgentRegistry $agents, IAuditLogger $audit, ?ClientScopes $scopes = null)
+    public function __construct(SubmitWorkflow $submit, ITaskRepository $tasks, IAgentRegistry $agents, IAuditLogger $audit, ?ClientScopes $scopes = null,
+                                ?IFailureDelivery $delivery = null)
     {
-        $this->submit = $submit;
+        $this->submit   = $submit;
+        $this->delivery = $delivery;
         $this->scopes = $scopes;
         $this->tasks  = $tasks;
         $this->agents = $agents;
@@ -55,6 +58,10 @@ final class ClientTasks
         $result = $this->tasks->result($id);
         $about  = ['operation' => $task['operation'], 'workspace' => $task['workspace'],
                    'approval_mode' => $task['approval_mode']];
+        if ($this->delivery !== null && $task['state'] === TaskState::FAILED) {
+            // the owner has now been told, in this reply: its failure alert is settled, never raised again
+            $this->delivery->delivered($who, $task, $result);
+        }
         if ($result === null) {
             return ['task_id' => $id, 'state' => $task['state'], 'ready' => false,
                     'last_error' => $task['last_error']] + $about;

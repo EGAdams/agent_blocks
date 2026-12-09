@@ -25,7 +25,9 @@ require_once __DIR__ . '/NotesTools.php';
 require_once __DIR__ . '/AndroidTools.php';
 require_once __DIR__ . '/BatiTools.php';
 require_once __DIR__ . '/UploadStore.php';
+require_once __DIR__ . '/PromptContracts.php';
 require_once __DIR__ . '/AlertWatch.php';
+require_once __DIR__ . '/FailureFeed.php';
 require_once __DIR__ . '/RequestWatch.php';
 require_once __DIR__ . '/QueueInventory.php';
 require_once __DIR__ . '/TaskStream.php';
@@ -113,6 +115,13 @@ final class Bootstrap
         $reqCfg   = (array) ($config['requests'] ?? []);
         $requests = new RequestWatch($requestStore, new RequestPolicy(array_intersect_key($reqCfg, RequestPolicy::defaults())),
                                      $clock, $ids, $audit, $pdo, $viewers);
+        // built before the submit workflow: it records prompt-contract refusals and settles delivered failures
+        $watchCfg = (array) ($config['watch'] ?? []) + ['refresh_seconds' => 30, 'escalate_after' => [900, 3600]];
+        $watchPolicy = new QueueWatchPolicy(array_intersect_key($watchCfg, QueueWatchPolicy::defaults()));
+        $watch    = new AlertWatch(new SqliteWatchSource($pdo), new SqliteWorkerContacts($pdo), new SqliteAlertStore($pdo, $ids),
+                                   $watchPolicy,
+                                   new AlertEscalation((array) $watchCfg['escalate_after']), $clock, $audit, $pdo,
+                                   (int) $watchCfg['refresh_seconds'], $requests);
         $signal = $config['database'] === ':memory:' ? new NoTaskSignal()
                 : new SocketTaskSignal(dirname((string) $config['database']) . '/wake', (int) ($config['max_streams'] ?? 2));
         $submit = new SubmitWorkflow([
@@ -121,6 +130,8 @@ final class Bootstrap
             new ValidateTaskPhase(new EnvelopeValidator()),
             new AuthorizeTaskPhase(new PolicyAuthorizer($registry, $config['allowed_operations'], $config['allowed_modes'],
                                                          $config['operation_modes'], $guard, $printGuard, $clientScopes)),
+            new CheckPromptContractPhase(new PromptContracts((array) ($config['prompt_contracts'] ?? PromptContracts::defaults())),
+                                         $watch),
             new ResolveRequestPhase($requests),
             new GuardRequestDuplicatesPhase($requests, $store),
             new QueueTaskPhase($store, $audit, (int) $config['max_attempts']),
@@ -128,7 +139,7 @@ final class Bootstrap
             new AnnounceTaskPhase($signal),
         ], $audit);
 
-        $client = new ClientTasks($submit, $store, $registry, $audit, $clientScopes);
+        $client = new ClientTasks($submit, $store, $registry, $audit, $clientScopes, $watch);
         $uploads = new SqliteUploadStore($pdo, $clock, $ids);
         $notes   = new NotesTools($client, $clientScopes, $audit, $grants, (int) ($config['notes_wait_seconds'] ?? 30), null,
                                   $uploads);
@@ -136,11 +147,6 @@ final class Bootstrap
                  ? $config['upload_fetcher'] : new CurlUrlFetcher((int) $config['upload_fetch_seconds']);
         $worker = new WorkerTasks($store, $store, $audit, (int) $config['lease_seconds'], (int) $config['max_details'], $clientScopes,
                                   new WorkerPins((array) ($config['worker_pins'] ?? [])));
-        $watchCfg = (array) ($config['watch'] ?? []) + ['refresh_seconds' => 30, 'escalate_after' => [900, 3600]];
-        $watch    = new AlertWatch(new SqliteWatchSource($pdo), new SqliteWorkerContacts($pdo), new SqliteAlertStore($pdo, $ids),
-                                   new QueueWatchPolicy(array_intersect_key($watchCfg, QueueWatchPolicy::defaults())),
-                                   new AlertEscalation((array) $watchCfg['escalate_after']), $clock, $audit, $pdo,
-                                   (int) $watchCfg['refresh_seconds'], $requests);
         $mcp    = new McpEndpoint($auth, $client, (string) $config['memory_agent'], (string) $config['memory_workspace'],
                                   $settings->challenge(), $grants,
                                   new ScannerTools($client, $store, $scanStore, $blobs, $scopes, $audit,
@@ -170,7 +176,8 @@ final class Bootstrap
                                                 new QueueInventory(new SqliteWatchSource($pdo),
                                                                    new WorkerPins((array) ($config['worker_pins'] ?? []))), $watch,
                                                 new TaskStream(new TaskFeed($pdo, new WorkerPins((array) ($config['worker_pins'] ?? []))),
-                                                               $signal)), $signal);
+                                                               $signal),
+                                                new FailureFeed($pdo, $watchPolicy, $clock)), $signal);
     }
 
     /** Applies each migrations/*.sql once, then seeds the agent registry. Returns applied file names. */

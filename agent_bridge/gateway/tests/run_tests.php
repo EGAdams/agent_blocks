@@ -862,6 +862,7 @@ require __DIR__ . '/stream_tests.php';
 require __DIR__ . '/android_tests.php';
 require __DIR__ . '/bati_tests.php';
 require __DIR__ . '/r46_terminal_tests.php';
+require __DIR__ . '/failure_notice_tests.php';
 
 require __DIR__ . '/account_isolation_tests.php';
 

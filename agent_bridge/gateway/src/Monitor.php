@@ -49,9 +49,12 @@ final class MonitorRoutes
     /** @var QueueInventory */     private $queue;
     /** @var AlertWatch */         private $watch;
     /** @var TaskStream|null */    private $stream;
+    /** @var FailureFeed|null */   private $failures;
 
-    public function __construct(ITaskAuthenticator $auth, QueueInventory $queue, AlertWatch $watch, ?TaskStream $stream = null)
+    public function __construct(ITaskAuthenticator $auth, QueueInventory $queue, AlertWatch $watch, ?TaskStream $stream = null,
+                                ?FailureFeed $failures = null)
     {
+        $this->failures = $failures;
         $this->auth  = $auth;
         $this->queue = $queue;
         $this->watch = $watch;
@@ -69,6 +72,11 @@ final class MonitorRoutes
         switch ($path) {
             case '/monitor/queue': return new Response(200, $this->queue->read());
             case '/monitor/watch': return new Response(200, $this->watch->outline());
+        }
+        if ($path === '/monitor/failures' && $this->failures !== null) {
+            return new Response(200, $this->failures->read(
+                isset($request->query['since']) ? (int) $request->query['since'] : null,
+                isset($request->query['limit']) ? (int) $request->query['limit'] : FailureFeed::LIMIT));
         }
         if ($path === '/monitor/stream' && $this->stream !== null) {
             return $this->stream->open(isset($request->query['after']) ? max(0, (int) $request->query['after']) : null);

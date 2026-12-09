@@ -74,7 +74,7 @@ test('dad email: only Dad discovers and submits the matching route, only Dad wor
     $req = ['agent' => 'dad-email', 'workspace' => 'dad-email', 'operation' => 'inspect', 'prompt' => '{"email":"list"}'];
     eq(['notes'], array_column($w->call('GET', '/agents', $w->client2)->json['agents'], 'name'));
     eq('dad-email', $w->call('GET', '/agents', $w->client)->json['agents'][0]['name']);
-    $ownerNotes = ['agent' => 'notes', 'workspace' => 'notes', 'operation' => 'inspect'];
+    $ownerNotes = ['agent' => 'notes', 'workspace' => 'notes', 'operation' => 'inspect', 'prompt' => '{"notes": "list"}'];
     eq(403, $w->submit($ownerNotes)->status);
     eq(201, $w->submit($ownerNotes, $w->client2)->status);
     eq(403, $w->submit($req, $w->client2)->status);

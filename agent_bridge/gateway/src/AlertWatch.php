@@ -45,6 +45,8 @@ interface IWatchSource
     public function failedSince(int $since): array;
     /** @return array[] print tasks finished since $since, with result details and the latest job=<id> check */
     public function printsSince(int $since): array;
+    /** One task as failedSince reads it (worker label, claim detail, request link), or null. */
+    public function failedTask(string $id): ?array;
 }
 
 interface IAlertStore
@@ -62,6 +64,19 @@ interface IAlertStore
     /** Sticky alerts are resolved by an acknowledgement; the rest are muted until their condition clears. */
     public function acknowledge(string $id, string $by, string $note, int $now): ?array;
     public function markShown(array $ids, string $to, int $now): void;
+    /**
+     * Records that the party a condition concerns has been told about it some other way (it read the failed
+     * task's result, or the refusal was its submit reply): an open alert under $key is resolved with
+     * $resolution, and a condition never raised is written already resolved, so it is never raised later.
+     * The row is still the failure's record. Returns true when it changed anything.
+     */
+    public function settle(string $key, array $candidate, string $resolution, string $by, int $now): bool;
+}
+
+/** Told when the owner of a failed task has read its outcome, so the alert about it is not shown again. */
+interface IFailureDelivery
+{
+    public function delivered(Principal $who, array $task, ?array $result): void;
 }
 
 /** How long an unacknowledged alert waits before each next level. Pure. */
@@ -118,7 +133,7 @@ final class QueueWatchPolicy
     }
 
     /** @return array<string,array> candidates keyed by dedupe key */
-    public function evaluate(array $active, array $failed, array $prints, array $contacts, int $now): array
+    public function evaluate(array $active, array $failed, array $prints, array $contacts, int $now, int $ordinarySince = 0): array
     {
         $out = [];
         foreach ($contacts as $c) {
@@ -128,7 +143,7 @@ final class QueueWatchPolicy
             $this->stalled($task, $contacts, $now, $out);
         }
         foreach ($failed as $task) {
-            $this->failed($task, $out);
+            $this->failed($task, $ordinarySince, $out);
         }
         foreach ($prints as $task) {
             $this->unconfirmedPrint($task, $now, $out);
@@ -195,24 +210,79 @@ final class QueueWatchPolicy
         }
     }
 
-    private function failed(array $task, array &$out): void
+    /**
+     * Every failed task is an exception its submitter must hear about, not only crashes and device jobs:
+     * a refused (malformed) request or an ordinary failure is raised too, for the client that submitted it
+     * (AlertViewers), and settled the moment that client reads the result (deliver()). Two are left out:
+     * an ordinary failure from before $ordinarySince (installing this must not replay a day of history),
+     * and a task inside a supervised request, which RequestWatch already reports as request_blocked.
+     */
+    private function failed(array $task, int $ordinarySince, array &$out): void
     {
+        $c = $this->failure($task);
+        if ($c === null) {
+            return;
+        }
+        if (in_array($c['kind'], self::ORDINARY_FAILURES, true)
+            && ((int) $task['updated_at'] < $ordinarySince || !empty($task['in_request']))) {
+            return;
+        }
+        $out[self::failureKey((string) $task['id'])] = $c;
+    }
+
+    const ORDINARY_FAILURES = ['task_failed', 'task_rejected'];
+    const REFUSED           = 'refused by the worker';
+
+    public static function failureKey(string $taskId): string
+    {
+        return 'failed:' . $taskId;
+    }
+
+    /**
+     * The alert one failed task warrants: its job id, agent, operation, machine (the worker that claimed it),
+     * error and times, and what to do about it. Null when the task did not fail. Shared by the watch and the
+     * result read, so the alert a result read settles is the alert the watch would have raised.
+     */
+    public function failure(array $task): ?array
+    {
+        if (($task['state'] ?? '') !== TaskState::FAILED) {
+            return null;
+        }
         $crashed = stripos((string) $task['last_error'], 'lease expired') !== false;
         $device  = in_array($task['agent'], self::DEVICE_AGENTS, true);
-        if (!$crashed && !$device) {
-            return;    // an ordinary failed task is answered by its own result; the caller polls it
+        $why     = trim((string) ($task['result_summary'] ?? '')) ?: trim((string) $task['last_error']) ?: 'no reason recorded';
+        $refused = stripos($why, self::REFUSED) === 0;
+        $what    = self::describe($task);
+        $claim   = self::json($task['claim_detail'] ?? null);
+        $machine = trim((string) ($task['worker_label'] ?? '')) ?: 'an unrecorded worker';
+        $details = ['agent' => $task['agent'], 'operation' => $task['operation'], 'workspace' => $task['workspace'] ?? null,
+                    'attempts' => (int) $task['attempts'], 'machine' => $machine,
+                    'worker_id' => isset($claim['worker_id']) ? (string) $claim['worker_id'] : null,
+                    'error' => self::clip($why, 400), 'created_at' => (int) ($task['created_at'] ?? 0),
+                    'failed_at' => (int) ($task['completed_at'] ?? $task['updated_at'])];
+        if ($crashed || $device) {
+            return self::candidate($crashed ? 'task_crashed' : 'device_task_failed', true, $task['id'],
+                "$what failed: " . self::clip($why, 240) . ($crashed ? ' (its worker stopped reporting on every attempt)' : ''),
+                $task['agent'] === 'printer'
+                    ? 'Nothing was printed by this job. Tell EG why; fix the cause first (e.g. name a printer_id or set a '
+                      . 'Windows default printer). Never resend a print without asking EG.'
+                    : ($task['agent'] === 'scanner' ? 'Tell EG the scan did not complete and why; start another only if EG asks.'
+                                                    : 'Check agent-bridge-worker\'s journal for the crash; resubmit only if wanted.'),
+                (int) $task['updated_at'], $details);
         }
-        $why  = trim((string) ($task['result_summary'] ?? '')) ?: trim((string) $task['last_error']) ?: 'no reason recorded';
-        $what = self::describe($task);
-        $out['failed:' . $task['id']] = self::candidate($crashed ? 'task_crashed' : 'device_task_failed', true, $task['id'],
-            "$what failed: " . self::clip($why, 240) . ($crashed ? ' (its worker stopped reporting on every attempt)' : ''),
-            $task['agent'] === 'printer'
-                ? 'Nothing was printed by this job. Tell EG why; fix the cause first (e.g. name a printer_id or set a '
-                  . 'Windows default printer). Never resend a print without asking EG.'
-                : ($task['agent'] === 'scanner' ? 'Tell EG the scan did not complete and why; start another only if EG asks.'
-                                                : 'Check agent-bridge-worker\'s journal for the crash; resubmit only if wanted.'),
-            (int) $task['updated_at'], ['agent' => $task['agent'], 'operation' => $task['operation'],
-                                        'attempts' => (int) $task['attempts']]);
+        if ($refused) {
+            return self::candidate('task_rejected', true, $task['id'],
+                "$what was refused by its worker ($machine) before anything ran: " . self::clip($why, 300),
+                'Nothing ran, so this is a malformed request, not a fault: correct the prompt to the shape the refusal names '
+                . 'and submit it once as a new task with a new idempotency_key. Never resend it unchanged. Tell EG only if '
+                . 'the corrected task is refused too.',
+                (int) $task['updated_at'], $details);
+        }
+        return self::candidate('task_failed', true, $task['id'],
+            "$what failed on $machine: " . self::clip($why, 300),
+            'Read its result with get_agent_task_result (' . $task['id'] . ') for the full report -- reading it clears this '
+            . 'alert -- and tell EG what failed and why. Resubmit only after the cause is fixed, never unchanged.',
+            (int) $task['updated_at'], $details);
     }
 
     private function unconfirmedPrint(array $task, int $now, array &$out): void
@@ -283,7 +353,11 @@ final class QueueWatchPolicy
 
     private static function clip(string $text, int $max): string
     {
-        return strlen($text) <= $max ? $text : substr($text, 0, $max - 3) . '...';
+        if (strlen($text) <= $max) {
+            return $text;
+        }
+        // never cut a UTF-8 character in half: json_encode refuses the whole reply over one broken byte
+        return (function_exists('mb_strcut') ? mb_strcut($text, 0, $max - 3, 'UTF-8') : substr($text, 0, $max - 3)) . '...';
     }
 
     private static function candidate(string $kind, bool $sticky, ?string $taskId, string $problem, string $action,
@@ -321,6 +395,26 @@ final class SqliteWatchSource implements IWatchSource
 {
     const WITH_RESULT = 'SELECT t.*, r.ok AS result_ok, r.summary AS result_summary, r.details AS result_details,
                                 r.completed_at AS completed_at FROM tasks t LEFT JOIN task_results r ON r.task_id = t.id';
+    /** A failed task with the worker that last claimed it (its token's label: the machine) and its request link. */
+    const FAILED = 'SELECT t.*, r.ok AS result_ok, r.summary AS result_summary, r.details AS result_details,
+                           r.completed_at AS completed_at,
+                           (SELECT k.label FROM audit_events a JOIN api_tokens k ON k.id = a.actor
+                             WHERE a.task_id = t.id AND a.action = \'claim\' AND a.outcome = \'claimed\' ORDER BY a.id DESC LIMIT 1)
+                             AS worker_label,
+                           (SELECT a.detail FROM audit_events a
+                             WHERE a.task_id = t.id AND a.action = \'claim\' AND a.outcome = \'claimed\' ORDER BY a.id DESC LIMIT 1)
+                             AS claim_detail,
+                           EXISTS (SELECT 1 FROM request_tasks q WHERE q.task_id = t.id) AS in_request
+                      FROM tasks t LEFT JOIN task_results r ON r.task_id = t.id';
+
+    /** One task, read the way failedSince reads it, for the result read's delivery record. */
+    public function failedTask(string $id): ?array
+    {
+        $stmt = $this->pdo->prepare(self::FAILED . ' WHERE t.id = ?');
+        $stmt->execute([$id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
 
     /** @var PDO */ private $pdo;
 
@@ -340,7 +434,7 @@ final class SqliteWatchSource implements IWatchSource
 
     public function failedSince(int $since): array
     {
-        $stmt = $this->pdo->prepare(self::WITH_RESULT . ' WHERE t.state = ? AND t.updated_at >= ? ORDER BY t.updated_at LIMIT 200');
+        $stmt = $this->pdo->prepare(self::FAILED . ' WHERE t.state = ? AND t.updated_at >= ? ORDER BY t.updated_at LIMIT 200');
         $stmt->execute([TaskState::FAILED, $since]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
@@ -467,10 +561,35 @@ final class SqliteAlertStore implements IAlertStore
             $stmt->execute([$now, $to, $id]);
         }
     }
+
+    public function settle(string $key, array $candidate, string $resolution, string $by, int $now): bool
+    {
+        return Database::immediate($this->pdo, function () use ($key, $candidate, $resolution, $by, $now) {
+            $stmt = $this->pdo->prepare('SELECT id FROM alerts WHERE dedupe_key = ? AND resolved_at IS NULL LIMIT 1');
+            $stmt->execute([$key]);
+            $open = $stmt->fetchColumn();
+            if ($open !== false) {
+                $this->pdo->prepare('UPDATE alerts SET acknowledged_at = COALESCE(acknowledged_at, ?), acknowledged_by = ?,
+                                     resolved_at = ?, resolution = ? WHERE id = ?')
+                          ->execute([$now, $by, $now, $resolution, $open]);
+                return true;
+            }
+            if ($this->everRaised($key)) {
+                return false;     // already told, already settled: nothing to record twice
+            }
+            $this->pdo->prepare('INSERT INTO alerts (id, dedupe_key, kind, sticky, task_id, problem, recommended_action, since,
+                                 raised_at, last_seen, level, acknowledged_at, acknowledged_by, resolved_at, resolution, details)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)')
+                      ->execute([$this->ids->newId('al_'), $key, $candidate['kind'], $candidate['sticky'] ? 1 : 0,
+                                 $candidate['task_id'], $candidate['problem'], $candidate['recommended_action'],
+                                 $candidate['since'], $now, $now, $now, $by, $now, $resolution, json_encode($candidate['details'])]);
+            return true;
+        });
+    }
 }
 
 /** Runs the policy against the tables at most once every refresh_seconds, whatever request comes in. */
-final class AlertWatch
+final class AlertWatch implements IFailureDelivery, IContractRecorder
 {
     /** @var IWatchSource */ private $source;
     /** @var IWorkerContacts */ private $contacts;
@@ -531,8 +650,13 @@ final class AlertWatch
         }
         // Failures from before the watch existed are history, not news: look back no further than install minus a day.
         $since      = max($lookback, $installed - 86400);
+        // Ordinary failures and refusals are reported from the first refresh that knows how, never retroactively.
+        if ($this->meta('task_failures_since') === null) {
+            $this->setMeta('task_failures_since', (string) $now);
+        }
         $candidates = $this->policy->evaluate($this->source->active(), $this->source->failedSince($since),
-                                              $this->source->printsSince($since), $this->contacts->all(), $now);
+                                              $this->source->printsSince($since), $this->contacts->all(), $now,
+                                              (int) $this->meta('task_failures_since'));
         if ($this->requests !== null) {
             try {
                 $candidates += $this->requests->evaluate($now);    // the user's requests, above their tasks
@@ -627,6 +751,52 @@ final class AlertWatch
                 'stays_until' => (int) $a['sticky'] === 1 ? 'acknowledged' : 'the condition clears',
                 'shown_to_client' => (int) $a['shown_count'], 'last_shown_at' => $a['last_shown_at'] === null ? null : (int) $a['last_shown_at'],
                 'details' => is_array($details) ? $details : new \stdClass()];
+    }
+
+    /**
+     * The task's owner read a failed task's outcome: that is the notice delivered, so the alert about it is settled
+     * (resolved now, or written resolved if the watch had not raised it yet) and never shown or raised again. Only
+     * the submitting client's read counts. Never throws: a record must not break the read it rides on.
+     */
+    public function delivered(Principal $who, array $task, ?array $result): void
+    {
+        try {
+            if (($task['state'] ?? '') !== TaskState::FAILED || $task['client_id'] !== $who->id) {
+                return;
+            }
+            $row = $this->source->failedTask((string) $task['id']);
+            $c   = $row === null ? null : $this->policy->failure($row);
+            // a crash or a device job stays until acknowledged: EG is told about those, whoever read the result
+            if ($c !== null && in_array($c['kind'], QueueWatchPolicy::ORDINARY_FAILURES, true) && $this->store->settle(QueueWatchPolicy::failureKey((string) $task['id']), $c,
+                                                     'delivered in the task result', $who->label, $this->clock->now())) {
+                $this->audit->record($who->id, 'alert.delivered', (string) $task['id'], 'ok', ['kind' => $c['kind']]);
+            }
+        } catch (\Throwable $e) {
+            error_log('agent-bridge failure delivery: ' . get_class($e) . ': ' . $e->getMessage());
+        }
+    }
+
+    /** A submit refused by its agent's prompt contract: the refusal was the reply, so the record is written settled. */
+    public function contractRefused(Principal $who, array $body, string $problem): void
+    {
+        try {
+            $agent = (string) ($body['agent'] ?? '');
+            $now   = $this->clock->now();
+            $c     = ['kind' => 'prompt_contract', 'sticky' => true, 'task_id' => null,
+                      'problem' => 'A ' . $agent . ' ' . (string) ($body['operation'] ?? '') . ' task from ' . $who->label
+                                 . ' was refused at the gateway before it was queued: ' . $problem,
+                      'recommended_action' => 'Nothing was queued and nothing ran. Correct the prompt to the shape named and '
+                                            . 'submit it once.',
+                      'since' => $now,
+                      'details' => ['agent' => $agent, 'operation' => (string) ($body['operation'] ?? ''),
+                                    'workspace' => (string) ($body['workspace'] ?? ''), 'machine' => 'gateway',
+                                    'client_id' => $who->id, 'client' => $who->label, 'error' => $problem, 'failed_at' => $now]];
+            // one record per distinct malformed prompt from one client, so a resent mistake is not a second lesson
+            $key = 'contract:' . $who->id . ':' . $agent . ':' . substr(hash('sha256', (string) ($body['prompt'] ?? '')), 0, 16);
+            $this->store->settle($key, $c, 'delivered in the submit reply', $who->label, $now);
+        } catch (\Throwable $e) {
+            error_log('agent-bridge contract record: ' . get_class($e) . ': ' . $e->getMessage());
+        }
     }
 
     public function acknowledge(Principal $who, string $id, string $note): array
