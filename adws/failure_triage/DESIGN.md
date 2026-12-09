@@ -180,3 +180,48 @@ post-office `create_message` + `send_message` operations, and `INotifier.digest(
   5–400 characters of one collapsed line.
 - Tests: `cd adws && uv run --quiet --with pydantic --with pytest pytest -q failure_triage/tests`, and
   `cd lancedb_memory && .venv/bin/python -m agent_bridge_worker.tests.test_triage_agent`.
+
+## The Bridge source and operational lessons (2026-12-09)
+
+See also `agent_bridge/docs/FAILURE_NOTICES.md`, which covers the gateway half: refusing a malformed prompt
+before it is queued, a notice for every failed task, and `GET /monitor/failures`.
+
+- **A second source.** `GatewayFailureSource` (`sources.py`) reads the gateway's `GET /monitor/failures` through
+  `HttpMonitorFeed`. That is HTTPS only, sends the monitor token as a Bearer header, and never shows the token in
+  its repr.
+  - It covers every failed Bridge task, including those to agents that are not in the post office (notes,
+    browser, cashy-r46, ...), and every submit a prompt contract refused.
+  - The window is the last 7 days, and never earlier than `adw_data/failure_triage/gateway_since`. The first
+    pass that is not a dry run writes that file, so a week of history is not routed or mailed.
+  - If a page comes back incomplete, the next page is read, up to 5.
+  - With no token (`FAILURE_TRIAGE_MONITOR_TOKEN`, default `~/.config/agent_bridge/monitor_token`) the source
+    is off.
+- **Counted once.** `collect` keys each failure by `bridge_task_id or task_id`, and the first source wins. A Bridge
+  task to a post-office agent therefore keeps its envelope (which carries the request), not the gateway record.
+- **Owners know the source.** `OwnerRule.source` is a regex on `Failure.source`. Two new rules:
+  - "caller: prompt shape" covers a contract refusal or a worker's "refused by the worker". It goes back to the
+    sender's alert board, never to a coding agent.
+  - "bridge: unmatched" covers every other gateway failure. It goes to `sonnet` as a `plan`, because the
+    mechanic diagnoses by post-office task id and cannot read a Bridge id.
+  - The router's text for a gateway cluster says where to read it: `/monitor/failures`, the dashboard, and
+    the worker code.
+- **Operational lessons.** A `learn` phase sits between route and notify. It writes one `OperationalLesson` per
+  cluster (`lessons.py`, pure) into a shared LanceDB table (`lessons_store.py`, the only lancedb import). The
+  table lives in `adw_data/failure_triage/lessons/`, or `FAILURE_LESSONS_DB`, as table `operational_lessons`.
+  Vectors come from agent_memory's HashingEmbedder (256 dims, lexical, offline). The record is JSON beside the
+  vector, so LanceDB is the only read path.
+  - A lesson is rewritten only when it changed.
+  - A dry run writes nothing.
+  - A store that cannot be opened is reported in `unreadable`, and the ledger, routes and mail go on.
+  - When a cluster's failures age out of every window, what was learned is kept and only the outcome moves.
+  - States: `open` (failures seen), then `corrected` (a fix was recorded with `adw_failure_triage_fix.py`), then
+    `verified`. Verified needs evidence: either the gateway's `later_success` (the same agent and operation then
+    succeeded for the same caller), or a quiet close after the fix.
+  - Every text field passes the worker's `SecretScanner`. One that looks like a credential is withheld.
+  - A record never holds a prompt or a result body.
+- **Reading lessons.** `adw_failure_lessons.py lessons` takes `--agent`, `--query`, `--cluster` and `--limit`
+  (at most 20). Over the Bridge it is `{"triage": "lessons", ...}`, an `inspect` on `failure-triage`. The worker
+  checks each value before it becomes a flag: the agent is a slug, the query is at most 200 characters with no
+  NUL, the cluster is hex, and the limit is 1–20.
+- Tests: `cd adws && uv run --quiet --with pydantic --with pytest --with lancedb --with pyarrow pytest -q
+  failure_triage/tests` (the LanceDB round trip is skipped without lancedb).

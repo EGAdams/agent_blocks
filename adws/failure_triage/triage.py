@@ -6,7 +6,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime, timezone
 
-from .interfaces import IClusterLedger, IFailureSource, IFingerprinter, INotifier, IOwnerTable, ITriageRouter, RouteRefused
+from .interfaces import ( IClusterLedger, IFailureSource, IFingerprinter, ILessonKeeper, INotifier, IOwnerTable, ITriageRouter,
+                          RouteRefused )
 from .models import Cluster, Failure, PassReport
 from .reconcile import counts, mark_routed, reconcile
 
@@ -21,9 +22,10 @@ class TriagePass:
 
     def __init__( self, sources: list[ IFailureSource ], fingerprinter: IFingerprinter, ledger: IClusterLedger,
                   owners: IOwnerTable, router: ITriageRouter, notifier: INotifier, quiet_days: float = 3,
-                  repeat_at: int = 2, dry_run: bool = False, clock: Callable[ [], datetime ] = utcnow ) -> None:
+                  repeat_at: int = 2, dry_run: bool = False, clock: Callable[ [], datetime ] = utcnow,
+                  lessons: ILessonKeeper | None = None ) -> None:
         self._sources, self._fp, self._ledger, self._owners = sources, fingerprinter, ledger, owners
-        self._router, self._notifier = router, notifier
+        self._router, self._notifier, self._lessons = router, notifier, lessons
         self._quiet, self._repeat, self._dry, self._clock = quiet_days, repeat_at, dry_run, clock
         self.failures: list[ Failure ] = []
         self.clusters: dict[ str, Cluster ] = {}
@@ -36,13 +38,23 @@ class TriagePass:
     # -- phases ------------------------------------------------------------------------------------
 
     def collect( self ) -> int:
+        """Every source, in order. A Bridge task the post office also recorded is counted once: the first source
+        that names it wins, so the envelope (which carries the request) is kept over the gateway's record."""
         self.clusters = self._ledger.load()
+        seen: set[ str ] = set()
         for source in self._sources:
             try:
-                self.failures.extend( source.read())
+                found = source.read()
             except OSError as exc:
                 self.result.unreadable.append( f"{ source.name }: { exc }" )
+                found = []
             self.result.unreadable.extend( getattr( source, "unreadable", []))
+            for failure in found:
+                key = failure.bridge_task_id or failure.task_id
+                if key in seen:
+                    continue
+                seen.add( key )
+                self.failures.append( failure )
         self.result.read = len( self.failures )
         return self.result.read
 
@@ -56,7 +68,7 @@ class TriagePass:
             if not cluster.needs_owner() or cluster.owner in ( "eg", "sender" ):
                 continue
             rule = self._owners.rule( cluster.rule )
-            rule = rule or self._owners.match( cluster.agent, self._fp.normalise( cluster.sample_error ))
+            rule = rule or self._owners.match( cluster.agent, self._fp.normalise( cluster.sample_error ), cluster.source )
             if self._dry:
                 self.result.routed[ cluster.id ] = f"(dry run) { rule.task_type } -> { rule.owner }"
                 continue
@@ -68,6 +80,21 @@ class TriagePass:
                 cluster.mail_reason = cluster.mail_reason or "could not be routed"
                 self.result.route_errors[ cluster.id ] = cluster.route_error
         return len( self.result.routed )
+
+    def learn( self ) -> int:
+        """Bring each cluster's operational lesson up to date in the shared lesson store. A store that cannot be
+        reached is reported, never fatal: the ledger, routes and mail do not depend on it."""
+        if self._lessons is None:
+            return 0
+        grouped: dict[ str, list[ Failure ]] = {}
+        for failure in self.failures:
+            grouped.setdefault( self._fp.fingerprint( failure.agent, failure.error ), []).append( failure )
+        rules = { cid: self._owners.rule( c.rule ) for cid, c in self.clusters.items()}
+        try:
+            self.result.learned = self._lessons.learn( self.clusters, grouped, rules, self._clock(), self._dry )
+        except Exception as exc:                 # noqa: BLE001 -- lancedb raises its own kinds
+            self.result.unreadable.append( f"lessons: { type( exc ).__name__ }: { str( exc )[ :200 ]}" )
+        return len( self.result.learned )
 
     def notify( self ) -> str:
         owed = sorted(( c for c in self.clusters.values() if c.mail_reason ), key=lambda c: -c.count )
@@ -94,10 +121,12 @@ class TriagePass:
         self.result.counts = c
         changed = { k: sum( 1 for x in self.result.changes if x.kind == k ) for k in ( "new", "grown", "regressed", "reopened", "closed" )}
         bits = [ f"{ n } { k }" for k, n in changed.items() if n ]
+        learned = "to write" if self._dry else "written"
         self.result.line = ( f"{ 'DRY RUN: ' if self._dry else 'DONE: ' }{ c[ 'live' ] } live cluster(s) "
                              f"({ c[ 'open' ] } open, { c[ 'routed' ] } routed, { c[ 'fixed' ] } fixed), { c[ 'closed' ] } closed"
                              f"{ '; this pass: ' + ', '.join( bits ) if bits else '' }"
                              f"{ f'; routed { len( self.result.routed )}' if self.result.routed else '' }"
+                             f"{ f'; { len( self.result.learned )} lesson(s) { learned }' if self.result.learned else '' }"
                              f"{ '; mailed EG' if self.result.mailed else '' }"
                              f"{ f'; { len( self.result.route_errors )} refused' if self.result.route_errors else '' }." )
         self.result.ok = not self.result.route_errors

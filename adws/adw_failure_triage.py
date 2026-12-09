@@ -1,15 +1,17 @@
 #!/usr/bin/env -S uv run
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pydantic", "python-dotenv", "pyyaml", "rich"]
+# dependencies = ["pydantic", "python-dotenv", "pyyaml", "rich", "lancedb>=0.40", "pyarrow"]
 # ///
-"""ADW Failure Triage -- one pass over every failed post-office request: group, route, mail, report.
+"""ADW Failure Triage -- one pass over every failed post-office request and every failed Bridge task: group,
+route, learn, mail, report.
 
     cd /home/adamsl/agent_blocks && lancedb_memory/.venv/bin/python adws/adw_failure_triage.py
     ... adws/adw_failure_triage.py --dry-run            reads and reports; writes nothing, sends nothing
 
-Five phases, each one `TriagePass` method (adws/failure_triage/triage.py): collect, reconcile, route,
-notify, report. It never resends a task and never fixes one; it sends a plan or a diagnosis to the owner
+Six phases, each one `TriagePass` method (adws/failure_triage/triage.py): collect, reconcile, route,
+learn, notify, report. `learn` writes each cluster's operational lesson into the shared LanceDB lesson store,
+which adw_failure_lessons.py and the `failure-triage` Bridge agent read. It never resends a task and never fixes one; it sends a plan or a diagnosis to the owner
 named in failure_triage/owners.json and one digest to EG through Yolanda. Read failure_triage/DESIGN.md.
 """
 from __future__ import annotations
@@ -35,6 +37,7 @@ PHASES = {
     "collect":   "read the ledger and every failed request envelope (read-only)",
     "reconcile": "fold the failures into clusters: new, grown, regressed, reopened, closed",
     "route":     "send each cluster that has no owner yet a plan or diagnose task",
+    "learn":     "write each changed cluster's operational lesson into the shared LanceDB lesson store",
     "notify":    "mail EG one digest of the clusters that owe mail",
     "report":    "save the ledger and write the one line",
 }
@@ -76,7 +79,7 @@ def main( argv: list[ str ] | None = None ) -> int:
 
     triage = build_pass( dry_run=parsed.dry_run, quiet_days=parsed.quiet_days, repeat_at=parsed.repeat_at )
     steps = { "collect": triage.collect, "reconcile": triage.reconcile, "route": triage.route,
-              "notify": triage.notify, "report": triage.report }
+              "learn": triage.learn, "notify": triage.notify, "report": triage.report }
     for name, step in steps.items():
         executor.execute( run, TriagePhase( name, step, log ))
     report = triage.result
@@ -85,6 +88,7 @@ def main( argv: list[ str ] | None = None ) -> int:
                "adw_id": getattr( run, "adw_id", parsed.adw_id or "" ),
                "data": { "counts": report.counts, "routed": report.routed, "route_errors": report.route_errors,
                          "mailed": report.mailed, "read": report.read, "unreadable": report.unreadable,
+                         "learned": report.learned,
                          "changes": [{ "kind": c.kind, "cluster": c.cluster, "added": c.added } for c in report.changes ]}}
     if parsed.message_out:
         Path( parsed.message_out ).write_text( report.line + "\n" )

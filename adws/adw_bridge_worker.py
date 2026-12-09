@@ -103,6 +103,7 @@ TRIAGE_ENABLED    = Path.home() / ".config" / "failure_triage" / "bridge_enabled
 TRIAGE_WORKDIR    = _HERE / "adw_data" / "failure_triage" / "workspace"            # the `failure-triage` workspace: empty, nothing runs in it
 TRIAGE_STATUS_ADW = _HERE / "adw_failure_triage_status.py"
 TRIAGE_FIX_ADW    = _HERE / "adw_failure_triage_fix.py"
+TRIAGE_LESSONS_ADW = _HERE / "adw_failure_lessons.py"
 ANDROID_ENABLED = Path.home() / ".config" / "android_photos" / "enabled"    # the phone's photos are off until this exists
 ANDROID_WORKDIR = _HERE / "adw_data" / "android_photos" / "workspace"       # the `android-photos` workspace: empty, nothing runs in it
 ANDROID_ADW     = _HERE / "adw_android_photos.py"
@@ -402,9 +403,10 @@ def build_application( base_url: str, worker_id: str, hooks: Any = None, lane: W
         self_contained.add( "machine-supervisor" )
     if TRIAGE_ENABLED.exists():                         # failure triage is off until EG creates the flag file
         TRIAGE_WORKDIR.mkdir( mode=0o700, parents=True, exist_ok=True )
-        agents[ "failure-triage" ]  = TriageAgent( UvTriageCommands( UV, TRIAGE_STATUS_ADW, TRIAGE_FIX_ADW, _HERE.parent ), clock )
+        agents[ "failure-triage" ]  = TriageAgent( UvTriageCommands( UV, TRIAGE_STATUS_ADW, TRIAGE_FIX_ADW, _HERE.parent,
+                                                                       lessons_adw=TRIAGE_LESSONS_ADW ), clock )
         offered[ "failure-triage" ] = { "inspect": False, "implement": True }
-        # Agent and workspace share one name (see the chatgpt-relay note above). Reading the ledger is `inspect`;
+        # Agent and workspace share one name (see the chatgpt-relay note above). Reading the ledger or the lessons is `inspect`;
         # recording a fix or a re-route is `implement`, and it changes only the triage ledger, never a git workspace.
         self_contained.add( "failure-triage" )
     if ANDROID_ENABLED.exists():                        # the phone's photos are off until EG creates the flag file

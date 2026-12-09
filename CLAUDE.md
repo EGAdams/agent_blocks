@@ -303,7 +303,12 @@ The top-level areas are:
   when a cluster repeats or regresses. "Zero" means zero live (open, routed or fixed) clusters; `failed/` files are
   history and are never moved. A recorded fix (`adw_failure_triage_fix.py`) also becomes a correction the
   mechanic's `similar()` names first. ChatGPT reads it as protected Bridge agent `failure-triage` (worker flag
-  `~/.config/failure_triage/bridge_enabled`).
+  `~/.config/failure_triage/bridge_enabled`). Since 2026-12-09 it also reads every failed Bridge task and every
+  gateway prompt-contract refusal from `GET /monitor/failures`, and writes one operational lesson per cluster
+  (what failed, where, why, the fix, the proof) into a shared LanceDB table that any authorized agent reads before
+  a similar task: `{"triage": "lessons", "agent": "notes"}`, or `adw_failure_lessons.py`. The gateway half is a
+  422 for a malformed prompt to a JSON agent before it is queued, and a notice for every failed task, settled
+  when its submitter reads the result; read `agent_bridge/docs/FAILURE_NOTICES.md` first.
 - `mazda/` — planning-stage package for the Mazda document-verification agent;
   every subpackage is currently a stub naming the `typing.Protocol` it will
   eventually satisfy, mirroring `spa_documentation/mazda/`'s skeleton. See

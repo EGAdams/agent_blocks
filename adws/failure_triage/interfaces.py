@@ -1,9 +1,10 @@
 """The roles Failure Triage is written against. `kit.py` is the only module that names their concretes."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol
 
-from .models import Cluster, Failure, OwnerRule
+from .models import Cluster, Failure, LessonHit, OperationalLesson, OwnerRule
 
 
 class IFailureSource(Protocol):
@@ -26,7 +27,7 @@ class IClusterLedger(Protocol):
 
 
 class IOwnerTable(Protocol):
-    def match(self, agent: str, normalised_error: str) -> OwnerRule: ...
+    def match(self, agent: str, normalised_error: str, source: str = "post-office") -> OwnerRule: ...
 
     def rule(self, name: str) -> OwnerRule | None: ...
 
@@ -53,6 +54,29 @@ class ISecretCheck(Protocol):
     """The Bridge worker's SecretScanner: the kinds of secret a text seems to hold, or []."""
 
     def found(self, text: str) -> list[str]: ...
+
+
+class IMonitorFeed(Protocol):
+    """The gateway's read-only /monitor routes, with the monitor token. Raises OSError when unreachable."""
+
+    def get(self, path: str, query: dict[str, str]) -> dict: ...
+
+
+class ILessonStore(Protocol):
+    """Shared operational memory: one lesson per cluster, found again by meaning."""
+
+    def get(self, lesson_id: str) -> OperationalLesson | None: ...
+
+    def put(self, lesson: OperationalLesson) -> None: ...          # replaces the lesson with the same id
+
+    def search(self, query: str, agent: str = "", limit: int = 5) -> list[LessonHit]: ...
+
+
+class ILessonKeeper(Protocol):
+    """Brings the lesson of every cluster with failures in this pass up to date. Returns the cluster ids written."""
+
+    def learn(self, clusters: dict[str, Cluster], grouped: dict[str, list[Failure]],
+              rule_for: dict[str, OwnerRule | None], now: datetime, dry_run: bool = False) -> list[str]: ...
 
 
 class RouteRefused(Exception):

@@ -8,11 +8,14 @@ The prompt is JSON written by code (`submit_agent_task` to agent and workspace `
     {"triage": "cluster", "cluster": "3f2a9c"}
     {"triage": "fix", "cluster": "3f2a9c", "fix": "7fa5717 Machine Ops: unit no longer required"}
     {"triage": "reroute", "cluster": "3f2a9c"}
+    {"triage": "lessons", "agent": "notes", "query": "list prompt rejected", "limit": "5"}
+    {"triage": "lessons", "cluster": "3f2a9c"}
 
-    inspect    read_only        status | clusters | cluster
+    inspect    read_only        status | clusters | cluster | lessons
     implement  workspace_write  fix | reroute              (the ledger only; no failed envelope is touched)
 
-Each task is one run of `adws/adw_failure_triage_status.py` or `adws/adw_failure_triage_fix.py`. A request
+Each task is one run of `adws/adw_failure_triage_status.py`, `adws/adw_failure_triage_fix.py` or, for `lessons`
+(the shared operational lessons in LanceDB, read before a similar task), `adws/adw_failure_lessons.py`. A request
 names a state and a cluster id -- never a path -- and each value is checked here before it becomes a
 `--flag=value`. A fix is short prose that lands in the ledger and the mechanic's case history; it is one argv
 item and is never run.
@@ -30,14 +33,19 @@ from .models import AgentOutcome, ClaimedTask, OutcomeKind
 from .ports import IClock, Signal
 
 PERFORMER = "failure_triage_adw"
-READS     = frozenset({ "status", "clusters", "cluster" })
+READS     = frozenset({ "status", "clusters", "cluster", "lessons" })
+LESSONS   = frozenset({ "lessons" })
+QUERY_MAX = 200
 WRITES    = frozenset({ "fix", "reroute" })
 FIX_MAX   = 400
 FLAGS     = { "state":   r"(open|routed|fixed|closed)",
-              "cluster": r"[0-9a-f]{4,12}" }
-NEEDS     = { "status": (), "clusters": (), "cluster": ( "cluster", ), "fix": ( "cluster", "fix" ), "reroute": ( "cluster", )}
+              "cluster": r"[0-9a-f]{4,12}",
+              "agent":   r"[a-z0-9][a-z0-9_-]{0,47}",
+              "limit":   r"([1-9]|1[0-9]|20)" }
+NEEDS     = { "status": (), "clusters": (), "cluster": ( "cluster", ), "fix": ( "cluster", "fix" ), "reroute": ( "cluster", ),
+              "lessons": ()}
 ALLOWS    = { "status": (), "clusters": ( "state", ), "cluster": ( "cluster", ), "fix": ( "cluster", "fix" ),
-              "reroute": ( "cluster", )}
+              "reroute": ( "cluster", ), "lessons": ( "agent", "query", "cluster", "limit" )}
 
 
 class ITriageCommands( Protocol ):
@@ -66,6 +74,8 @@ class TriageAgent:
         unknown = set( request ) - set( ALLOWS[ what ]) - { "triage" }
         if unknown:
             return self._refused( f"{ what } does not take: " + ", ".join( sorted( str( k )[ :20 ] for k in unknown )))
+        if type( request.get( "limit" )) is int:        # a count may come as a number
+            request[ "limit" ] = str( request[ "limit" ])
         flags: dict[ str, str ] = {}
         for key, pattern in FLAGS.items():
             value = request.get( key )
@@ -79,6 +89,12 @@ class TriageAgent:
             if not isinstance( fix, str ) or len( fix.strip()) < 5 or len( fix ) > FIX_MAX or "\x00" in fix:
                 return self._refused( f"a fix is 5 to { FIX_MAX } characters: the commit and what it changed" )
             flags[ "fix" ] = " ".join( fix.split())
+        if "query" in request:
+            query = request[ "query" ]
+            if not isinstance( query, str ) or len( query ) > QUERY_MAX or "\x00" in query:
+                return self._refused( f"a query is words, at most { QUERY_MAX } characters" )
+            if query.strip():
+                flags[ "query" ] = " ".join( query.split())
         missing = [ k for k in NEEDS[ what ] if k not in flags ]
         if missing:
             return self._refused( f"{ what } needs " + ", ".join( missing ))

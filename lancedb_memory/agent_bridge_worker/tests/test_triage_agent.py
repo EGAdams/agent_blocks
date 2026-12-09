@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert( 0, str( Path( __file__ ).resolve().parents[ 2 ]))
 
 from agent_bridge_worker.adapters.triage_process import UvTriageCommands
+from agent_bridge_worker.deploy_agent import DeployCommandFailed
 from agent_bridge_worker.models import OutcomeKind
 from agent_bridge_worker.tests.test_bridge_worker import TASK_ID
 from agent_bridge_worker.tests.test_deploy_agent import FakeCommands, run, task
@@ -79,6 +80,33 @@ def test_bad_values_never_reach_the_adw():
     assert c.calls == []
 
 
+def test_lessons_is_inspect_and_takes_an_agent_a_query_and_a_limit():
+    c = Commands( ans( line="2 lesson(s)" ))
+    agent = TriageAgent( c, FakeClock())
+    out = run( agent, task({ "triage": "lessons", "agent": "notes", "query": "  list\n rejected ", "limit": 5 }, "inspect" ))
+    assert out.kind == OutcomeKind.SUCCEEDED
+    op, flags, _ = c.calls[ 0 ]
+    assert op == "lessons" and flags[ "agent" ] == "notes" and flags[ "query" ] == "list rejected" and flags[ "limit" ] == "5"
+    assert run( agent, task({ "triage": "lessons" }, "inspect" )).kind == OutcomeKind.SUCCEEDED
+    assert c.calls[ 1 ][ 1 ] == { "task-id": TASK_ID, "client": "eg-chatgpt" }
+
+
+def test_bad_lesson_values_never_reach_the_adw():
+    c = Commands( ans())
+    agent = TriageAgent( c, FakeClock())
+    for bad, op in (({ "triage": "lessons", "agent": "../notes" }, "inspect" ),
+                    ({ "triage": "lessons", "agent": "--json-out=/x" }, "inspect" ),
+                    ({ "triage": "lessons", "limit": "50" }, "inspect" ),
+                    ({ "triage": "lessons", "limit": 0 }, "inspect" ),
+                    ({ "triage": "lessons", "query": "x" * 201 }, "inspect" ),
+                    ({ "triage": "lessons", "query": [ "x" ]}, "inspect" ),
+                    ({ "triage": "lessons", "query": "a\x00b" }, "inspect" ),
+                    ({ "triage": "lessons", "state": "open" }, "inspect" ),
+                    ({ "triage": "lessons" }, "implement" )):
+        assert run( agent, task( bad, op )).kind == OutcomeKind.REFUSED, bad
+    assert c.calls == []
+
+
 def test_a_refused_adw_answer_is_failed_with_its_line():
     c = Commands( ans( ok=False, verified=False, line="REFUSED: no single cluster matches '3f2a'" ))
     out = run( TriageAgent( c, FakeClock()), task({ "triage": "cluster", "cluster": "3f2a" }, "inspect" ))
@@ -91,6 +119,15 @@ def test_argv_picks_the_adw_and_is_flag_equals_value():
         "/uv", "run", "--quiet", "/status.py", "clusters", "--state=open", "--json-out=/r" ]
     assert commands.argv( "fix", { "cluster": "3f2a", "fix": "--x y" }, "/r" ) == [
         "/uv", "run", "--quiet", "/fix.py", "fix", "--cluster=3f2a", "--fix=--x y", "--json-out=/r" ]
+    try:
+        commands.argv( "lessons", {}, "/r" )
+        raise AssertionError( "a worker without the lessons ADW must refuse" )
+    except DeployCommandFailed:
+        pass
+    with_lessons = UvTriageCommands( Path( "/uv" ), Path( "/status.py" ), Path( "/fix.py" ), Path( "/" ),
+                                     lessons_adw=Path( "/lessons.py" ))
+    assert with_lessons.argv( "lessons", { "query": "--x", "agent": "notes" }, "/r" ) == [
+        "/uv", "run", "--quiet", "/lessons.py", "lessons", "--agent=notes", "--query=--x", "--json-out=/r" ]
 
 
 if __name__ == "__main__":

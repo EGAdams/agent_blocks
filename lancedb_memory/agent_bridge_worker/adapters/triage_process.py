@@ -1,4 +1,5 @@
-"""ITriageCommands over `adws/adw_failure_triage_status.py` and `adws/adw_failure_triage_fix.py`, run with
+"""ITriageCommands over `adws/adw_failure_triage_status.py`, `adws/adw_failure_triage_fix.py` and
+`adws/adw_failure_lessons.py`, run with
 `uv run` as a child process -- the same process handling as the machine supervisor adapter: private temp
 files, a new session, and `--flag=value` arguments so a value is never read as an option.
 """
@@ -11,16 +12,22 @@ import time
 from pathlib import Path
 
 from ..deploy_agent import DeployCommandFailed
-from ..triage_agent import READS, WRITES
+from ..triage_agent import LESSONS, READS, WRITES
 from .deploy_process import RunningDeployCommand
 
 
 class UvTriageCommands:
-    def __init__( self, uv: Path, status_adw: Path, fix_adw: Path, cwd: Path, hard_limit: float = 150.0 ) -> None:
+    def __init__( self, uv: Path, status_adw: Path, fix_adw: Path, cwd: Path, hard_limit: float = 150.0,
+                  lessons_adw: Path | None = None ) -> None:
         self._uv, self._status, self._fix, self._cwd, self._limit = uv, status_adw, fix_adw, cwd, hard_limit
+        self._lessons = lessons_adw
 
     def argv( self, operation: str, flags: dict[ str, str ], result: str ) -> list[ str ]:
-        if operation in READS:
+        if operation in LESSONS:
+            if self._lessons is None:
+                raise DeployCommandFailed( "this worker has no lessons ADW" )
+            adw = self._lessons
+        elif operation in READS:
             adw = self._status
         elif operation in WRITES:
             adw = self._fix

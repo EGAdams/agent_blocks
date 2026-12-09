@@ -35,8 +35,8 @@ def reconcile( clusters: dict[ str, Cluster ], failures: list[ Failure ], finger
         newest = group[ -1 ]
         cluster = clusters.get( fp )
         if cluster is None:
-            rule = owners.match( newest.agent, fingerprinter.normalise( newest.error ))
-            cluster = Cluster( id=fp, agent=newest.agent, sample_error=newest.error, first_seen=group[ 0 ].failed_at,
+            rule = owners.match( newest.agent, fingerprinter.normalise( newest.error ), newest.source )
+            cluster = Cluster( id=fp, agent=newest.agent, source=newest.source, sample_error=newest.error, first_seen=group[ 0 ].failed_at,
                                last_seen=newest.failed_at, klass=rule.klass, rule=rule.name, owner=rule.owner )
             clusters[ fp ] = cluster
             changes.append( ClusterChange( cluster=fp, kind="new", added=len( group )))

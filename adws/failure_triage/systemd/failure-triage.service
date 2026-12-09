@@ -1,5 +1,5 @@
 [Unit]
-Description=Failure triage (clusters failed post-office tasks, routes each to its owner for a plan, mails EG on repeats)
+Description=Failure triage (clusters failed post-office and Bridge tasks, routes each to its owner for a plan, keeps the shared failure lessons, mails EG on repeats)
 
 [Service]
 Type=oneshot

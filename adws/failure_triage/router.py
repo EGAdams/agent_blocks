@@ -71,6 +71,13 @@ class YolandaNotifier( _Sender ):
 
 def routed_text( cluster: Cluster, rule: OwnerRule ) -> str:
     ids = ", ".join( cluster.task_ids[ -3: ])
+    where = ( f"Each one is a Star Trek Bridge task: read it with GET /monitor/failures on the gateway (the monitor token "
+              f"on SQMC), or the dashboard's Bridge view; the worker's code is lancedb_memory/agent_bridge_worker/."
+              if cluster.source == "gateway" else
+              f"Each one's envelope is under adws/adw_data/post_office/mailboxes/{ cluster.agent }/inbox/failed/ "
+              f"on SQMC, and the mechanic's diagnosis is in mechanic_cases.jsonl." )
+    if cluster.source == "gateway":
+        where += " The agent's card is not in the post office: find it in adws/adw_bridge_worker.py."
     if rule.task_type == "diagnose":
         return ( f"Triage note: a new kind of failure, not yet matched by owners.json. Task { cluster.task_ids[ -1 ] } "
                  f"failed on { cluster.agent }: { cluster.sample_error[ :400 ] } "
@@ -80,8 +87,7 @@ def routed_text( cluster: Cluster, rule: OwnerRule ) -> str:
         f"Agent { cluster.agent } has failed { cluster.count } time(s) between { cluster.first_seen:%Y-%m-%d } and "
         f"{ cluster.last_seen:%Y-%m-%d %H:%M } UTC with:\n  { cluster.sample_error[ :500 ] }\n"
         f"Most recent request (first 200 characters): { cluster.sample_request or '(none)' }\n"
-        f"Task ids: { ids }. Each one's envelope is under adws/adw_data/post_office/mailboxes/{ cluster.agent }/inbox/failed/ "
-        f"on SQMC, and the mechanic's diagnosis is in mechanic_cases.jsonl.\n\n"
+        f"Task ids: { ids }. { where }\n\n"
         f"Find the cause in this repository (the agent's card is in lancedb_memory/agent_comms/agents.json and its "
         f"executor under lancedb_memory/agent_comms/executors/). Answer with: the cause, the smallest change that "
         f"fixes it, the test that proves it, and whether the fix is in code, config or how callers ask. "
