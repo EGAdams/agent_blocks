@@ -288,3 +288,18 @@ Deployed by hand, under EG's Bridge repair mission. The host's own PHP ran the g
   `stream_20261204T193740Z` (before a new stream could replace an old one).
 - **Rollback**: copy the backup's `src` back. Bridge Live then keeps retrying, and workers fall back to their own checks.
 - See `LIVE_EVENTS.md`.
+
+## 2026-12-09 — prompt contracts, failure notices, and the failure feed
+
+- **Changed** (`877271e`): `src/AlertWatch.php`, `Bootstrap.php`, `GatewayApp.php`, `Monitor.php`; new
+  `src/PromptContracts.php`, `src/FailureFeed.php`, migration `013_failure_lookups.sql` (two indexes, additive);
+  tests. See `FAILURE_NOTICES.md`.
+- **Checked first**: the host's seven changed files matched `3e3dca8` byte for byte, so nothing host-only was
+  overwritten; afterwards only those files and the three new ones differ from the backup.
+- **Tests**: 247 gateway tests passed on the host in a scratch copy before the copy, and 247 again in place after.
+- **Backup**, with the database (VACUUM INTO): `~/agent_bridge_backups/failure_notices_20261209T202910Z`.
+- **Migrate**: `php bin/migrate.php ~/agent_bridge_data/bridge.php` applied 013 and re-seeded 26 agents from the
+  live config; `agent_registry` (27 rows) is identical row for row before and after.
+- **Smoke**: `GET /monitor/failures` without a token answers 401.
+- **Rollback**: copy the backup's `src` and `tests` back and delete `src/PromptContracts.php`,
+  `src/FailureFeed.php`. The two indexes can stay.
