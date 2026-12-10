@@ -73,6 +73,35 @@ def test_held_mail_fails_only_when_the_oldest_is_older_than_allowed(tmp_path):
     assert HeldMailProbe(FileOutbox(tmp_path / "none"), Clock()).look(check("held-mail")).ok
 
 
+def test_held_mail_with_a_notification_id_has_a_readable_age_and_sorts_by_when_it_was_held(tmp_path):
+    """Found live on R46, 2026-12-10: the watchdog's first held mail, `n_<id>.json`, read as "an unreadable name"
+    and failed the check, and it sorted after every timestamped mail whatever its age."""
+    outbox = FileOutbox(tmp_path / "outbox")
+    key = outbox.hold(Mail(subject="[R46 watchdog] x: recovered", body="b", notification_id="wd-r46-abc-20261210"))
+    assert outbox.hold(Mail(subject="again", body="b", notification_id="wd-r46-abc-20261210")) == key
+    held = datetime.strptime(key[:16], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    said = HeldMailProbe(outbox, Clock(held + timedelta(minutes=5))).look(check("held-mail", minutes=60))
+    assert said.ok and said.detail == "1 held, oldest 5 min: [R46 watchdog] x: recovered"
+    (tmp_path / "outbox" / "20200101T000000Z_aaaaaaaa.json").write_text(Mail(subject="older", body="b").model_dump_json())
+    assert [k for k, _ in outbox.pending()][0] == "20200101T000000Z_aaaaaaaa.json"
+    outbox.drop(key)
+    assert (tmp_path / "outbox" / "sent_ids" / "wd-r46-abc-20261210").exists()
+    outbox.hold(Mail(subject="after sent", body="b", notification_id="wd-r46-abc-20261210"))
+    assert [m.subject for _, m in outbox.pending()] == ["older"]
+
+
+def test_a_mail_held_under_the_old_name_keeps_its_identity_and_gains_its_time(tmp_path):
+    folder = tmp_path / "outbox"
+    folder.mkdir()
+    (folder / "n_esc-1.json").write_text(Mail(subject="old", body="b", notification_id="esc-1").model_dump_json())
+    outbox = FileOutbox(folder)
+    key = outbox.hold(Mail(subject="old", body="b", notification_id="esc-1"))
+    assert key.endswith("_n_esc-1.json") and [k for k, _ in outbox.pending()] == [key]
+    assert HeldMailProbe(outbox, Clock(datetime.now(timezone.utc))).look(check("held-mail", minutes=60)).ok
+    outbox.drop(key)
+    assert (folder / "sent_ids" / "esc-1").exists() and outbox.pending() == []
+
+
 LOG = """adw_id: 11111111
 [11111111] mail --flush on SQMC
 Traceback (most recent call last):

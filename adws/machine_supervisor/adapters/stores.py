@@ -100,18 +100,24 @@ class FileOutbox:
         self._folder = folder
 
     def hold(self, mail: Mail) -> str:
-        """A mail with a notification id is held once, under that id, and never again after it was sent."""
+        """A mail with a notification id is held once, under that id, and never again after it was sent. Every key
+        starts with the time it was held, so keys sort oldest first and a key says how long its mail has waited."""
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         if mail.notification_id:
-            key = f"n_{mail.notification_id}.json"
-            if not (self._folder / key).exists() and not (self._folder / SENT / mail.notification_id).exists():
+            self._stamp_legacy()
+            held = self._holding(mail.notification_id)
+            if held:
+                return held.name
+            key = f"{stamp}_n_{mail.notification_id}.json"
+            if not (self._folder / SENT / mail.notification_id).exists():
                 write_atomic(self._folder / key, mail.model_dump_json(indent=2))
             return key
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         key = f"{stamp}_{uuid.uuid4().hex[:8]}.json"
         write_atomic(self._folder / key, mail.model_dump_json(indent=2))
         return key
 
     def pending(self) -> list[tuple[str, Mail]]:
+        self._stamp_legacy()
         found = []
         for path in sorted(self._folder.glob("*.json")) if self._folder.exists() else []:
             with contextlib.suppress(ValueError, FileNotFoundError):
@@ -120,10 +126,32 @@ class FileOutbox:
 
     def drop(self, key: str) -> None:
         """Called once a held mail was sent. A notification id is remembered as sent before the copy goes."""
-        if key.startswith("n_") and key.endswith(".json"):
+        notification = _notification_id(key)
+        if notification:
             (self._folder / SENT).mkdir(parents=True, exist_ok=True)
-            (self._folder / SENT / key[2:-5]).touch()
+            (self._folder / SENT / notification).touch()
         (self._folder / key).unlink(missing_ok=True)
+
+    def _holding(self, notification: str) -> Path | None:
+        if not self._folder.exists():
+            return None
+        legacy = self._folder / f"n_{notification}.json"
+        return next(iter(sorted(self._folder.glob(f"*_n_{notification}.json"))), legacy if legacy.exists() else None)
+
+    def _stamp_legacy(self) -> None:
+        """A mail held as `n_<id>.json` (before keys carried the time) gets the time it was written put in front."""
+        for path in self._folder.glob("n_*.json") if self._folder.exists() else []:
+            with contextlib.suppress(FileNotFoundError):
+                stamp = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+                path.rename(path.with_name(f"{stamp}_{path.name}"))
+
+
+def _notification_id(key: str) -> str:
+    if not key.endswith(".json"):
+        return ""
+    if key.startswith("n_"):
+        return key[2:-5]
+    return key.split("_n_", 1)[1][:-5] if "_n_" in key else ""
 
 
 class FlockLock:
