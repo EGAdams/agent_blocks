@@ -13,7 +13,7 @@ from typing import ContextManager, Protocol
 from agent_comms.models import Envelope
 
 from .models import (AgentReport, Alert, Check, CheckResult, EscalationLedger, FollowUpLedger, Incident, Machine, Mail, MailReceipt,
-                     Policy, Ran, WatchState)
+                     LockHolder, Policy, Ran, UnitStatus, WatchdogState, WatchState)
 
 
 class IMachineCatalog(Protocol):
@@ -159,7 +159,7 @@ class IMailer(Protocol):
 
 
 class IOutbox(Protocol):
-    def hold(self, mail: Mail) -> None: ...
+    def hold(self, mail: Mail) -> str: ...                 # the key it is held under (for `drop`)
     def pending(self) -> list[tuple[str, Mail]]: ...
     def drop(self, key: str) -> None: ...
 
@@ -243,3 +243,31 @@ class ICliFactory(Protocol):
 
 class IContinuationAgent(Protocol):
     def work(self, view: dict, quiet_hours: float, folder: Path) -> AgentReport: ...
+
+
+class IUnitControl(Protocol):
+    """This machine's user units. Never raises: a systemctl that cannot run is an unknown state."""
+    def look(self, unit: str) -> UnitStatus: ...
+    def restart(self, unit: str) -> Ran: ...            # reset-failed, then restart
+
+
+class ILockHolders(Protocol):
+    """The supervisor locks held right now, with who holds each. A lock nobody holds is not listed."""
+    def held(self) -> list[LockHolder]: ...
+
+
+class IProcesses(Protocol):
+    def alive(self, pid: int) -> bool: ...
+    def stop(self, pid: int, force: bool) -> bool: ...  # SIGTERM, or SIGKILL when force; False when it was gone
+
+
+class IWatchdogState(Protocol):
+    def load(self) -> WatchdogState: ...
+    def save(self, state: WatchdogState) -> None: ...
+
+
+class IWatchFreshness(Protocol):
+    """How long ago this machine's cron watch last finished, and whether cron still names it."""
+    def age(self) -> float | None: ...                  # seconds; None when it never saved its state
+    def scheduled(self) -> bool: ...
+    def run_once(self) -> Ran: ...

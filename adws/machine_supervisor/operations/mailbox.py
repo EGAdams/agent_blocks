@@ -8,8 +8,11 @@ from __future__ import annotations
 import json
 
 from ..envelopes import BOXES, ID_PATTERN, last_json_line
-from ..interfaces import IClock, IHandoffBoxes, ILock, IMachineCatalog, IOutbox, IProbe, IRemoteAdw, IWatchState
+from ..health import colour
+from ..interfaces import (IClock, IHandoffBoxes, ILock, IMachineCatalog, IOutbox, IProbe, IRemoteAdw, IWatchdogState,
+                          IWatchState)
 from ..models import Machine
+from ..outcomes import NOT_FOUND, UNREACHABLE
 from .todo import queued_todos
 
 SCRIPT = "adw_machine_mailbox.py"
@@ -19,9 +22,11 @@ Answer = tuple[bool, str, dict]
 
 class Mailboxes:
     def __init__(self, catalog: IMachineCatalog, boxes: IHandoffBoxes, remote: IRemoteAdw, probe: IProbe,
-                 state: IWatchState, lock: ILock, outbox: IOutbox, clock: IClock) -> None:
+                 state: IWatchState, lock: ILock, outbox: IOutbox, clock: IClock,
+                 watchdog: IWatchdogState | None = None) -> None:
         self._catalog, self._boxes, self._remote, self._probe = catalog, boxes, remote, probe
         self._state, self._lock, self._outbox, self._clock = state, lock, outbox, clock
+        self._watchdog = watchdog
 
     def machines(self) -> Answer:
         """The table as written. No network: whether a machine is up is `status`."""
@@ -54,7 +59,8 @@ class Mailboxes:
             return self._relay(there, ["read", "--machine", there.name, "--id", envelope_id])
         found = self._boxes.find(envelope_id)
         if found is None:
-            return False, f"{self._catalog.me().agent} holds no message {envelope_id}", {}
+            return False, f"{self._catalog.me().agent} holds no message {envelope_id}", {
+                "machine": self._catalog.me().name, "state": NOT_FOUND}
         box, envelope = found
         return True, f"{envelope_id} is in {box}", {"machine": self._catalog.me().name, "box": box,
                                                      "message": json.loads(envelope.model_dump_json())}
@@ -71,7 +77,12 @@ class Mailboxes:
                 "left_alone": {name: {"incident": held.incident, "until": held.until.isoformat()}
                                for name, held in state.unresolved.items() if held.until > now},
                 "wakes_last_24h": len([at for at in state.wakes if (now - at).total_seconds() < 86400]),
-                "held_mail": len(self._outbox.pending())}
+                "held_mail": len(self._outbox.pending()), "outbox": len(self._boxes.box("outbox"))}
+        if self._watchdog is not None:
+            kept = self._watchdog.load()
+            data["watchdog"] = {"last_run": kept.last_run.isoformat() if kept.last_run else None,
+                                "findings": [f.model_dump() for f in kept.findings]}
+        data["health"] = colour(data, me.always_on)
         said = f"{len(results) - len(failing)}/{len(results)} checks passing"
         if failing:
             said += f"; failing: {', '.join(failing)}"
@@ -93,5 +104,13 @@ class Mailboxes:
             said = None
         if not isinstance(said, dict) or "ok" not in said:
             off = "" if there.always_on else " (it may be switched off, which is normal for this machine)"
-            return False, f"{there.name} could not be reached{off}: {ran.said}", {"machine": there.name}
-        return bool(said["ok"]), str(said.get("line", "")), said.get("data") or {}
+            data = {"machine": there.name, "state": UNREACHABLE}
+            if args and args[0] == "status":
+                data["health"] = colour(data, there.always_on)
+            return False, f"{there.name} could not be reached{off}: {ran.said}", data
+        data = dict(said.get("data") or {})
+        if "state" not in data and said.get("state"):      # the far side's answer keeps its own state
+            data["state"] = said["state"]
+        if args and args[0] == "status" and "health" not in data:     # a machine not yet on this code
+            data["health"] = colour(data, there.always_on)
+        return bool(said["ok"]), str(said.get("line", "")), data

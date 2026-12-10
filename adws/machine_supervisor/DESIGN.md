@@ -211,3 +211,40 @@ that is not a sandbox. Test interpreter in the box: `~/supervisor_venv` (pytest,
 **Pause it** (EG, 2026-11-28: its "blocked" reports each raised a spoken alert):
 `touch ~/.config/machine_supervisor/continuation_paused` on SQMC; remove the file to resume. Do not stop the timer:
 the `request-continue` check sees that as a failure and a supervisor starts it again.
+
+## Reliability and the Level-3 watchdog (2026-12-10)
+
+The full record, with the defects, the tests and the live evidence, is
+`agent_bridge/docs/SUPERVISOR_RELIABILITY_REPAIR_2026-12-10.md`.
+
+**Outcome states** (`outcomes.py`). Every ADW answer carries one of completed, running, queued, busy, waiting,
+no_work, not_found, unreachable, retryable_failure or permanent_failure, passed to `adw.finish(..., state=)`.
+`retryable` is derived from it (busy, unreachable, retryable_failure) and is never written by hand. A run that found
+the lock held answers `busy`, not "nothing to do"; a machine that did not answer is `unreachable`, not `not_found`.
+
+**Delivery.** The courier carries the same envelope again after a lost reply, and the receiving end recognises the
+handoff id, so a todo is queued once (`queued`, not refused). The escalation ledger is written only after the mail is
+sent or held in the outbox, and the outbox dedupes on a persistent `notification_id`.
+
+**Locks** (`operations/locks.py`). Request locks have safe file names; the follow-up passes over a request the
+continuation holds. `FlockLock` writes "pid epoch" into the file it holds, which the watchdog reads.
+
+**Health** (`health.py`). Each status read carries `health`: green, yellow, yellow_blink (a handoff waiting on
+another supervisor) or red, the worst one winning, with every reason kept. The dashboard shows it per machine.
+
+**Level 3** (`operations/watchdog.py`, `adw_machine_watchdog.py`, `machine-watchdog.timer` every 5 minutes, a
+systemd user timer so it does not share cron's fate). Code, no model, its own lock, state in
+`~/.local/share/machine_supervisor/watchdog_state.json`. Per machine, `machines.json` `watchdog` names the units it
+may restart, lock limits and the restart budget. It:
+
+- stops a supervisor ADW holding a lock past its limit (SIGTERM, then SIGKILL next run), and nothing else;
+- resets and restarts a listed unit systemd reports *failed*, then checks it came up; exit 78 and a clean stop are
+  left alone and reported;
+- runs a stale cron watch once; reports a missing crontab line with the line, and never edits a crontab;
+- spends one budget per target (`max_restarts` per `window_minutes`), then leaves it for a person;
+- mails EG only for exceptions: a failure or recovery at most once per target per state per day, something left alone once until that target is healthy again.
+
+The Chrome relays are never in a unit list. The supervisor agent still may not restart units (its Bash guard): the
+watchdog is the only thing that does, and only the units listed. The `watchdog` self-probe fails when the timer
+has not finished a run in 20 minutes, so Level 1 watches Level 3. Install with `adw_machine_watchdog.py --install`;
+read with `--status`.

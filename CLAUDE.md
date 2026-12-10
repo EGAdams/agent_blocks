@@ -277,6 +277,12 @@ The top-level areas are:
   verified: a todo given over the Bridge, and mail through SQMC's connector.
   A supervisor is a Claude CLI run, so a usage limit or no internet leaves
   her unable to act -- the ladder then moves on and the mail is held.
+  Since 2026-12-10 every answer carries a state (`outcomes.py`) from which
+  `retryable` follows, and a Level-3 watchdog (`adw_machine_watchdog.py`,
+  systemd user timer `machine-watchdog`, no model) restarts a failed listed
+  unit, stops a hung supervisor ADW and reruns a stale watch, within a budget;
+  it never touches the Chrome relays. Read
+  `agent_bridge/docs/SUPERVISOR_RELIABILITY_REPAIR_2026-12-10.md`.
   `adws/agent_improvement/` is agent improvement in ADWs (read its `DESIGN.md` first): one bounded,
   ten-phase self-improvement cycle of one target agent (`adw_improvement_cycle.py`) and the operations on
   it (`adw_improvement_ops.py`), over the existing RSI framework through `rsi.py`. `profiles.py` is the only

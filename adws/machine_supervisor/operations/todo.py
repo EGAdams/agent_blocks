@@ -24,6 +24,7 @@ from ..envelopes import ID_PATTERN
 from ..errors import Undelivered
 from ..interfaces import (IClock, IHandoffBoxes, ILock, IMachineCatalog, IMessenger, IResultSink, IRunLog, ITodoAgent,
                           IUsageLimit)
+from ..outcomes import BUSY, COMPLETED, NO_WORK, NOT_FOUND, PERMANENT_FAILURE, QUEUED, RUNNING, UNREACHABLE
 
 TASK = "todo"
 LOCK = "supervisor"
@@ -39,24 +40,35 @@ class TodoPoster:
         self._catalog, self._messenger = catalog, messenger
 
     def post(self, machine: str, text: str, client: str, bridge_task: str = "") -> tuple[bool, str, dict]:
-        """(queued, one line, data). `queued` is true only when the receiving machine said it filed it."""
+        """(filed, one line, data). `filed` is true only when the receiving machine said it holds the todo: queued
+        now, or -- when a lost reply made the courier carry the same envelope again -- already running or done
+        there. Either way it is one todo, so nobody should submit it again. `data["state"]` says which."""
         try:
             to = self._catalog.get(machine)
         except KeyError as error:
-            return False, str(error.args[0]), {}
+            return False, str(error.args[0]), {"state": NOT_FOUND}
         try:
             reply = self._messenger.send(to, TASK, text, {"bridge_task": bridge_task} if bridge_task else {},
                                          timeout=60, priority=50, sender=client)
         except Undelivered as error:
-            return False, f"{to.name} could not be reached: {error}", {"machine": to.name}
+            return False, f"{to.name} could not be reached: {error}", {"machine": to.name, "state": UNREACHABLE}
         filed = str(reply.context.get("filed_as") or reply.correlation_id)   # the first one, if it was already filed
         data = {"machine": to.name, "id": filed, "outcome": reply.outcome.value if reply.outcome else ""}
+        held = "filed_as" in reply.context                  # the receiver already held this envelope or Bridge task
+        if held and reply.outcome in HELD_STATES:
+            data.update(already_filed=True, state=HELD_STATES[reply.outcome])
+            return True, (f"todo already filed for {to.agent} as {filed} and {HELD_WORDS[reply.outcome]}; "
+                          "not filed again"), data
         if reply.outcome is not TaskStatus.QUEUED:
+            data["state"] = PERMANENT_FAILURE
             return False, f"{to.name} refused the todo: {reply.error or reply.result or 'no reason given'}", data
-        if filed != reply.correlation_id:
-            data["already_filed"] = True
-            return True, f"todo already filed for {to.agent} as {filed} (same Bridge task); not filed again", data
+        data["state"] = QUEUED
         return True, f"todo queued for {to.agent} as {filed}", data
+
+
+HELD_STATES = {TaskStatus.QUEUED: QUEUED, TaskStatus.RUNNING: RUNNING, TaskStatus.SUCCEEDED: COMPLETED}
+HELD_WORDS = {TaskStatus.QUEUED: "still queued", TaskStatus.RUNNING: "already running",
+              TaskStatus.SUCCEEDED: "already done"}
 
 
 class TodoWorker:
@@ -66,6 +78,7 @@ class TodoWorker:
         self._catalog, self._boxes, self._agent, self._lock, self._log = catalog, boxes, agent, lock, log
         self._limit, self._clock = limit, clock
         self._results = results
+        self.state = NO_WORK                     # what the last `work` call ended in (outcomes.STATES)
 
     def work(self, only_id: str | None = None) -> list[str]:
         """One line per todo touched. An empty list means there was nothing to do or the supervisor is busy."""
@@ -74,6 +87,7 @@ class TodoWorker:
         with self._lock.hold(LOCK) as mine:
             if not mine:
                 self._log.line("todo worker: the supervisor is busy; todos stay queued")
+                self.state = BUSY
                 return []
             lines = [self._orphan(left) for left in self._boxes.box("in_process") if left.task_type == TASK]
             if only_id is not None:
@@ -90,6 +104,7 @@ class TodoWorker:
                         break                            # the rest would hit the same limit
             for line in lines:
                 self._log.line(line)
+            self.state = COMPLETED if lines else NO_WORK
             return lines
 
     def _requeue(self, envelope_id: str) -> list[str]:

@@ -760,3 +760,106 @@ test('request: a listing is read page by page, every request once, and a foreign
     eq(true, tool($w, 'request_list', ['limit' => 51])['isError']);
     eq(true, tool($w, 'request_list', ['cursor' => 'rq_' . str_repeat('0', 24)])['isError']);
 });
+
+// 2026-12-10, supervisor reliability repair. Defect A: a Machine Supervisor status or mailbox read was counted as
+// progress, so a request whose only activity was reading kept looking alive. Defect H: a request whose worker was busy
+// on a long task, heartbeating its lease, warned and escalated by age alone; and one whose todo was waiting in
+// another machine's inbox read as stalled on its requester.
+function relyRequest(array $deliverables = []): array
+{
+    return ['id' => 'rq_rely', 'title' => 'Reliability', 'client_label' => 'EG', 'state' => 'open', 'blocked_on' => null,
+            'blocked_owner' => null, 'progress_note' => null, 'created_at' => 0, 'last_progress_at' => 0,
+            'deliverables' => json_encode($deliverables)];
+}
+
+function relyTask(string $id, array $fields): array
+{
+    return $fields + ['id' => $id, 'agent' => 'machine-supervisor', 'operation' => 'inspect', 'state' => 'succeeded',
+                      'attempts' => 1, 'max_attempts' => 2, 'prompt' => '', 'created_at' => 0, 'last_event_at' => null,
+                      'last_error' => null, 'result_summary' => '', 'result_details' => null];
+}
+
+test('request reliability A: Machine Supervisor status, mailbox, machines and read tasks are checks, not progress', function () {
+    $p = new RequestPolicy();
+    foreach (['status', 'mailbox', 'machines', 'read'] as $op) {
+        $read = relyTask('t_' . $op, ['prompt' => '{"supervisor": "' . $op . '", "machine": "SQMC"}',
+                                      'created_at' => 900, 'last_event_at' => 900]);
+        ok($p->isCheckTask($read), $op . ' is a check');
+        $a = $p->assess(relyRequest(), [$read], null, 1000);
+        eq(0, $a['progress_at'], $op . ' moved progress');
+        eq('escalated', $a['timer'], $op);
+        ok(isset($a['candidates']['request_stalled:rq_rely']), $op . ' must not hide the stall');
+    }
+    $todo = relyTask('t_todo', ['prompt' => '{"supervisor":"todo","machine":"SQMC","text":"x"}', 'created_at' => 900]);
+    ok(!$p->isCheckTask($todo), 'a todo is work');
+    eq(900, $p->assess(relyRequest(), [$todo], null, 1000)['progress_at'], 'a todo is progress');
+    ok(!$p->isCheckTask(relyTask('t_c', ['agent' => 'codex', 'prompt' => '{"supervisor":"status"}'])),
+       'the rule names the machine-supervisor agent only');
+    // A request that asked for exactly that read still counts it as its work.
+    $wanted = relyRequest([['key' => 's', 'label' => 'SQMC status', 'agent' => 'machine-supervisor', 'operation' => 'inspect',
+                            'match' => 'SQMC']]);
+    $running = relyTask('t_s', ['prompt' => '{"supervisor":"status","machine":"SQMC"}', 'state' => 'running',
+                                'created_at' => 990, 'last_event_at' => 995]);
+    $a = $p->assess($wanted, [$running], null, 1000);
+    eq('running', $a['phase']);
+    eq(995, $a['progress_at']);
+});
+
+test('request reliability H: a live lease is busy, not stalled; a lapsed lease or the busy cap escalates again', function () {
+    $p    = new RequestPolicy(['busy_max_seconds' => 3600]);
+    $long = relyTask('t_long', ['agent' => 'codex', 'operation' => 'implement', 'prompt' => 'build it', 'state' => 'running',
+                                'created_at' => 0, 'last_event_at' => 0, 'lease_expires_at' => 1060]);
+    $a = $p->assess(relyRequest(), [$long], null, 1000);
+    eq('busy', $a['timer']);
+    eq([], $a['candidates']);
+    eq([], array_values(array_filter($a['events'], function ($e) {
+        return in_array($e[0], ['no_progress', 'warning', 'timed_out', 'escalated'], true);
+    })), 'no escalation event while busy');
+    eq(3600, $a['deadline_at']);
+    eq('escalated', $p->assess(relyRequest(), [$long], null, 1061)['timer'], 'a lapsed lease is a stall again');
+    $kept = ['lease_expires_at' => 3700] + $long;
+    eq('escalated', $p->assess(relyRequest(), [$kept], null, 3600)['timer'], 'busy is capped');
+    // the gateway's own clock decides: a worker whose clock runs ahead cannot keep a lease alive
+    $queued = ['state' => 'queued', 'lease_expires_at' => null] + $long;
+    eq('escalated', $p->assess(relyRequest(), [$queued], null, 1000)['timer'], 'queued with no lease is not busy');
+});
+
+test('request reliability H: handed-over work last seen in new or in_process waits on that agent, up to its cap', function () {
+    $id   = '20261210T120000Z_0a1b2c3d_from_supervisor-bati';
+    $read = ['supervisor' => 'read', 'machine' => 'BATI', 'id' => $id];
+    $todo = relyTask('t_todo', ['prompt' => '{"supervisor":"todo","machine":"BATI","text":"repair"}', 'created_at' => 0,
+                                'result_details' => json_encode(['handoff' => ['agent' => 'machine-supervisor',
+                                    'operation' => 'inspect', 'prompt' => $read, 'what' => "todo $id on BATI"]])]);
+    $req  = relyRequest([['key' => 'r', 'label' => 'Repair', 'agent' => 'machine-supervisor', 'operation' => 'inspect',
+                          'match' => 'repair']]);
+    $p    = new RequestPolicy(['waiting_agent_max_seconds' => 7200]);
+    foreach (['new', 'in_process'] as $box) {
+        $seen = ['handoff_details' => json_encode(['handoff_state' => ['id' => $id, 'box' => $box]]),
+                 'handoff_task' => 't_read'] + $todo;
+        $a = $p->assess($req, [$seen], null, 1000);
+        eq('idle', $a['phase']);
+        eq('waiting_agent', $a['timer'], $box);
+        eq([], $a['candidates'], $box);
+        ok(strpos($a['responsible'], 'machine-supervisor') !== false && strpos($a['responsible'], $box) !== false, $a['responsible']);
+        eq('escalated', $p->assess($req, [$seen], null, 7200)['timer'], 'waiting is capped');
+    }
+    eq('escalated', $p->assess($req, [$todo], null, 1000)['timer'], 'never read back: not known to be waiting');
+});
+
+test('request reliability H: the store reports a running task\'s lease on the gateway clock, and the request reads busy', function () {
+    $w   = alertWorld();
+    $req = reqTool($w, 'request_open', ['title' => 'Reconcile the statement', 'agents' => ['codex']]);
+    $id  = $req['request_id'];
+    list($task, $lease) = $w->running();
+    $rows = (new \AgentBridge\SqliteRequestStore($w->pdo))->tasks($id);
+    eq($task, $rows[0]['id']);
+    ok((int) $rows[0]['lease_expires_at'] > $w->clock->t, 'the lease is read with the task');
+    for ($i = 0; $i < 5; $i++) {                         // ten minutes of work, heartbeating inside each lease
+        $w->clock->t += 50;
+        eq(200, $w->call('POST', "/worker/tasks/$task/heartbeat", $w->worker, ['lease_token' => $lease])->status);
+    }
+    alertsNow($w);
+    $st = reqTool($w, 'request_status', ['request_id' => $id]);
+    eq('busy', $st['timer']);
+    eq(null, requestAlert($w, 'request_stalled', $id), 'busy is not a stall');
+});

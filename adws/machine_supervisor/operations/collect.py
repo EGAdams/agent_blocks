@@ -13,6 +13,7 @@ from .. import envelopes
 from ..errors import Refused, Undelivered
 from ..interfaces import ICollectionPoint, IHandoffBoxes, ILock, IMachineCatalog, IRunLog
 from ..models import Machine
+from ..outcomes import BUSY, COMPLETED, NO_WORK
 
 ACCEPTED = ("echo",)
 LOCK = "collect"
@@ -39,11 +40,13 @@ class Collector:
                  lock: ILock, log: IRunLog) -> None:
         self._catalog, self._point, self._boxes, self._receiver = catalog, point, boxes, receiver
         self._lock, self._log = lock, log
+        self.state = NO_WORK                     # what the last `run` ended in (outcomes.STATES)
 
     def run(self, adw_id: str = "") -> list[str]:
         """One line per envelope handled, or per machine that did not answer."""
         with self._lock.hold(LOCK) as mine:
             if not mine:
+                self.state = BUSY
                 return []
             lines = []
             for machine in self._catalog.collected():
@@ -57,6 +60,7 @@ class Collector:
                     lines.append(f"collect {machine.name}: not reached ({error})")
             for line in lines:
                 self._log.line(line)
+            self.state = COMPLETED if lines else NO_WORK
             return lines
 
     def _one(self, machine: Machine, raw: str, adw_id: str) -> str:

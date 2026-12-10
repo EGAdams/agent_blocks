@@ -46,7 +46,8 @@ def main() -> int:
     adw_id, kit = start("continue")
     outcome = kit.continuation.run()
     line = f"{outcome.idle} idle; {outcome.request_id or '-'} {outcome.note}"
-    return finish(None, True, line, outcome.model_dump(), adw_id)
+    state = outcome.state or ("completed" if outcome.request_id else "no_work")
+    return finish(None, True, line, outcome.model_dump(), adw_id, state=state)
 
 
 def dispatch_sheila(key: str, title: str, prompt: str, json_out: str | None, retry_refused: bool = False) -> int:

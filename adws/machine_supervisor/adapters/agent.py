@@ -162,6 +162,11 @@ class PeerRepairAgent:
                                          self._policy.agent_timeout + 120, priority=20)
         except Undelivered as error:
             return AgentReport(machine=self._machine.name, role=role, reached=False, error=str(error))
+        if reply.outcome in (TaskStatus.RUNNING, TaskStatus.QUEUED):     # a second carry found it still at work
+            return AgentReport(machine=self._machine.name, role=role,
+                               diagnosis=f"still working on it after {self._policy.agent_timeout + 120}s (handoff "
+                                         f"{reply.context.get('filed_as', reply.correlation_id)}); its own report "
+                                         "lands in its log, so the ladder goes on without it", believes_fixed=False)
         if reply.outcome is not TaskStatus.SUCCEEDED:
             return AgentReport(machine=self._machine.name, role=role, error=reply.error or "the helper failed")
         try:

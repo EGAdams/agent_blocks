@@ -12,6 +12,7 @@ from supervisor_audit.classify import classify
 
 from ..interfaces import (IClock, IFollowUpLedger, ILock, IMailer, IOpenRequests, IRequestChecker, IRunLog)
 from ..models import FollowUp, FollowUpLedger, FollowUpOutcome, Mail
+from .locks import request_lock
 
 IDLE = ("abandoned", "never_started", "awaiting_read", "step_failed")
 MIN_QUIET_HOURS = 0.5
@@ -32,7 +33,7 @@ class IdleFollowUp:
     def run(self) -> FollowUpOutcome:
         with self._lock.hold("followup") as mine:
             if not mine:
-                return FollowUpOutcome(open=0, idle=0, mailed="another pass is running")
+                return FollowUpOutcome(open=0, idle=0, mailed="another pass is running", state="busy")
             views = self._source.open_requests()
             idle = []
             for view in views:
@@ -57,20 +58,28 @@ class IdleFollowUp:
             earlier = ledger.records.get(key)
             if self._settled(earlier):
                 continue
-            ledger.runs.append(now)
-            record = FollowUp(request_id=finding.request_id, title=finding.title, checked_at=now,
-                              attempts=earlier.attempts + 1 if earlier else 1)
-            ledger.records[key] = record
-            self._ledger.save(ledger)                                # counted before the run: a crash is an attempt
-            report = self._checker.check(view, finding.quiet_hours)
-            record.done = report.reached and not report.error
-            record.found, record.next_step, record.error = report.diagnosis, report.needs, report.error
-            self._ledger.save(ledger)
-            outcome.checked.append(finding.request_id)
-            self._log.line(f"followup {finding.request_id}: " + (record.found[:200] if record.done else
-                                                                  f"no answer: {record.error[:200]}"))
-            if not record.done:
-                return                                               # a usage limit or outage: stop this pass
+            with self._lock.hold(request_lock(finding.request_id)) as free:
+                if not free:                         # the continuation is working this one right now
+                    continue
+                if not self._check_one(key, view, finding, earlier, ledger, now, outcome):
+                    return                           # a usage limit or outage: stop this pass
+
+    def _check_one(self, key: str, view: dict, finding, earlier: FollowUp | None, ledger: FollowUpLedger,
+                   now: datetime, outcome: FollowUpOutcome) -> bool:
+        """One check of one idle request. False when the agent did not answer."""
+        ledger.runs.append(now)
+        record = FollowUp(request_id=finding.request_id, title=finding.title, checked_at=now,
+                          attempts=earlier.attempts + 1 if earlier else 1)
+        ledger.records[key] = record
+        self._ledger.save(ledger)                                # counted before the run: a crash is an attempt
+        report = self._checker.check(view, finding.quiet_hours)
+        record.done = report.reached and not report.error
+        record.found, record.next_step, record.error = report.diagnosis, report.needs, report.error
+        self._ledger.save(ledger)
+        outcome.checked.append(finding.request_id)
+        self._log.line(f"followup {finding.request_id}: " + (record.found[:200] if record.done else
+                                                              f"no answer: {record.error[:200]}"))
+        return record.done
 
     @staticmethod
     def _settled(record: FollowUp | None) -> bool:

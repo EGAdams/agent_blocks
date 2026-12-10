@@ -26,7 +26,9 @@ from .adapters.live import PostOfficeSteps
 from .adapters.mailer import ChainMailer, GmailConnectorMailer, NoConnectorMailer, peer_mailers
 from .adapters.probes import CommandProbe, HttpProbe, ProbeRegistry, TcpProbe, UnitProbe
 from .adapters.runtime import child_env
-from .adapters.self_probes import AdwLogProbe, DiskProbe, StalledAdwProbe, HeartbeatProbe, HeldMailProbe, TodoAgeProbe
+from .adapters.self_probes import (AdwLogProbe, DiskProbe, StalledAdwProbe, HeartbeatProbe, HeldMailProbe, TodoAgeProbe,
+                                  WatchdogProbe)
+from .adapters.watchdog import CronWatch, FileWatchdogState, LockFileHolders, PosixProcesses, SystemdUserUnits
 from .adapters.stores import (DetachedNudge, DetachedWaker, FileEscalationLedger, FileFollowUpLedger, FileIncidentStore, FileOutbox,
                               FileRunLog, FileWatchState, FlockLock, SystemClock)
 from .adapters.toast import PowerShellToast
@@ -44,6 +46,7 @@ from .operations.receive import Receiver
 from .operations.relay import Relay
 from .operations.todo import TodoPoster, TodoWorker
 from .operations.watch import Watch
+from .operations.watchdog import Watchdog
 
 _PACKAGE = Path(__file__).resolve().parent
 _ADWS = _PACKAGE.parent
@@ -73,7 +76,8 @@ class Kit:
                       .register("held-mail", HeldMailProbe(self.outbox, self.clock))
                       .register("adw-log", AdwLogProbe(root))
                       .register("stalled-adw", StalledAdwProbe(Path(machine.repo) / "adws/adw_data/sssf.db", self.clock)).register("disk", DiskProbe())
-                      .register("heartbeat", HeartbeatProbe(self.catalog)))
+                      .register("heartbeat", HeartbeatProbe(self.catalog))
+                      .register("watchdog", WatchdogProbe(root / "watchdog_state.json", self.clock)))
 
         self.remote = SshRemoteAdw(machine)
         self.outgoing = FileOutgoingBox(root / "handoffs")
@@ -123,7 +127,7 @@ class Kit:
                      or Path.home() / ".config/agent_bridge/toyota_client_token")
         requests = GatewayRequestSource("https://bridge.americansjewelry.com/api/agent-bridge/v1", token)
         self.escalation_mail = EscalationMail(requests, FileEscalationLedger(root / "escalations.json"), self.mailer,
-                                              self.lock, self.clock, self.log)
+                                              self.lock, self.clock, self.log, self.outbox)
         self.followup = IdleFollowUp(
             requests,
             LocalRequestChecker(cli, briefs, machine, policy), FileFollowUpLedger(root / "followup.json"),
@@ -145,5 +149,12 @@ class Kit:
             BoxedContinuationAgent(boxed, briefs, machine, policy.continue_timeout),
             FileFollowUpLedger(root / "continuation.json"), self.lock, self.clock, self.log, policy.continue_timeout,
             paused=(home / ".config/machine_supervisor/continuation_paused").exists)
+        # Level 3: code only, on a systemd timer, watching the cron watch, the locks and the worker units.
+        watch_argv = [machine.python, script("adw_machine_watch.py"), "--json"]
+        self.cron_line = f"*/2 * * * * {machine.python} {script('adw_machine_watch.py')} >> {root / 'cron.log'} 2>&1"
+        self.watchdog = Watchdog(machine, SystemdUserUnits(), LockFileHolders(root / "locks"), PosixProcesses(),
+                                 FileWatchdogState(root / "watchdog_state.json"),
+                                 CronWatch(root / "watch_state.json", watch_argv), self.outbox, flush_mail,
+                                 self.lock, self.clock, self.log, self.cron_line)
         self.mailboxes = Mailboxes(self.catalog, self.boxes, self.remote, self.probe, self.state, self.lock,
-                                   self.outbox, self.clock)
+                                   self.outbox, self.clock, FileWatchdogState(root / "watchdog_state.json"))

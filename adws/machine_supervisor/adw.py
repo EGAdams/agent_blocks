@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 
 from .kit import Kit
+from .outcomes import resolve
 
 
 def start(name: str, quiet: bool = False) -> tuple[str, Kit]:
@@ -26,11 +27,16 @@ def start(name: str, quiet: bool = False) -> tuple[str, Kit]:
 
 
 def finish(json_out: str | None, ok: bool, line: str, data: dict | None = None, adw_id: str = "",
-           verified: bool | None = None, as_json: bool = False) -> int:
+           verified: bool | None = None, as_json: bool = False, state: str | None = None) -> int:
     """Print the one line (or, with `as_json`, the whole answer as the last line), write --json-out, and
-    return the exit status: 0 done, 1 not done."""
-    answer = {"ok": ok, "verified": ok if verified is None else verified, "line": line, "data": data or {},
-              "adw_id": adw_id, "retryable": False}
+    return the exit status: 0 done, 1 not done.
+
+    `state` (or `data["state"]`) is one of `outcomes.STATES`; `retryable` follows from it, so an unreachable
+    machine or a busy lock is retryable and a missing message is not."""
+    data = data or {}
+    state, retryable = resolve(ok, state or data.get("state"))
+    answer = {"ok": ok, "verified": ok if verified is None else verified, "line": line, "data": data,
+              "adw_id": adw_id, "state": state, "retryable": retryable}
     if json_out:
         path = Path(json_out)
         path.parent.mkdir(parents=True, exist_ok=True)

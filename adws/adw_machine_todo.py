@@ -42,7 +42,9 @@ def main() -> int:
     adw_id, kit = start("todo --work" if args.work else f"todo for {args.machine}")
     if args.work:
         lines = kit.todo_worker.work(args.id)
-        return finish(args.json_out, True, f"{len(lines)} todo(s) touched", {"lines": lines}, adw_id)
+        state = kit.todo_worker.state
+        said = "the supervisor is busy; todos stay queued" if state == "busy" else f"{len(lines)} todo(s) touched"
+        return finish(args.json_out, True, said, {"lines": lines}, adw_id, state=state)
     ok, line, data = kit.todo_poster.post(args.machine, args.text.strip(), args.client, args.task_id)
     kit.log.line(f"todo: {line}")
     return finish(args.json_out, ok, line, data, adw_id)

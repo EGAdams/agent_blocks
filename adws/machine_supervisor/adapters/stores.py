@@ -91,14 +91,25 @@ class FileIncidentStore:
             raise KeyError(f"no incident {incident_id}") from None
 
 
+SENT = "sent_ids"           # one empty file per notification id already sent
+
+
 class FileOutbox:
     """Mail that could not be sent. The next watch run tries again; nothing is dropped unsent."""
     def __init__(self, folder: Path) -> None:
         self._folder = folder
 
-    def hold(self, mail: Mail) -> None:
+    def hold(self, mail: Mail) -> str:
+        """A mail with a notification id is held once, under that id, and never again after it was sent."""
+        if mail.notification_id:
+            key = f"n_{mail.notification_id}.json"
+            if not (self._folder / key).exists() and not (self._folder / SENT / mail.notification_id).exists():
+                write_atomic(self._folder / key, mail.model_dump_json(indent=2))
+            return key
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        write_atomic(self._folder / f"{stamp}_{uuid.uuid4().hex[:8]}.json", mail.model_dump_json(indent=2))
+        key = f"{stamp}_{uuid.uuid4().hex[:8]}.json"
+        write_atomic(self._folder / key, mail.model_dump_json(indent=2))
+        return key
 
     def pending(self) -> list[tuple[str, Mail]]:
         found = []
@@ -108,6 +119,10 @@ class FileOutbox:
         return found
 
     def drop(self, key: str) -> None:
+        """Called once a held mail was sent. A notification id is remembered as sent before the copy goes."""
+        if key.startswith("n_") and key.endswith(".json"):
+            (self._folder / SENT).mkdir(parents=True, exist_ok=True)
+            (self._folder / SENT / key[2:-5]).touch()
         (self._folder / key).unlink(missing_ok=True)
 
 
@@ -117,16 +132,25 @@ class FlockLock:
 
     @contextlib.contextmanager
     def hold(self, name: str):
+        """The holder writes "pid epoch" into the lock file, so the watchdog can tell a hung holder from a busy one.
+        Opened for append: a process that only tests the lock must not wipe the holder's record."""
         self._folder.mkdir(parents=True, exist_ok=True)
-        with open(self._folder / f"{name}.lock", "w") as stream:
+        with open(self._folder / f"{name}.lock", "a+") as stream:
             try:
                 fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 yield False
                 return
             try:
+                stream.seek(0)
+                stream.truncate()
+                stream.write(f"{os.getpid()} {int(time.time())}\n")
+                stream.flush()
                 yield True
             finally:
+                stream.seek(0)
+                stream.truncate()
+                stream.flush()
                 fcntl.flock(stream, fcntl.LOCK_UN)
 
     def busy(self, name: str) -> bool:

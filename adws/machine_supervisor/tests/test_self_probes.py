@@ -137,11 +137,13 @@ def test_every_check_in_the_real_table_has_a_probe_and_dad_holds_no_mail_check()
     from machine_supervisor import kit
     from pathlib import Path
     table = json.loads((Path(kit.__file__).parent / "machines.json").read_text())
-    kinds = {"http", "unit", "tcp", "command", "todos", "held-mail", "adw-log", "stalled-adw", "disk", "heartbeat"}
+    kinds = {"http", "unit", "tcp", "command", "todos", "held-mail", "adw-log", "stalled-adw", "disk", "heartbeat",
+             "watchdog"}
     names = {m["name"]: [c for c in m["checks"]] for m in table["machines"]}
     assert all(c["kind"] in kinds for checks in names.values() for c in checks)
     for machine in names:
-        assert {"todos", "adw-log", "stalled-adw", "disk"} <= {c["name"] for c in names[machine]}
+        assert {"todos", "adw-log", "stalled-adw", "disk", "watchdog"} <= {c["name"] for c in names[machine]}
+    assert all(m["watchdog"]["units"] for m in table["machines"])         # each watchdog restarts its Bridge worker
     assert "held-mail" not in {c["name"] for c in names["DAD"]}         # no route out: it would never pass
     watched = {c["target"] for checks in names.values() for c in checks if c["kind"] == "heartbeat"}
     assert watched == {"BATI", "SQMC", "R46", "DAD"}                     # every watch is watched by another machine

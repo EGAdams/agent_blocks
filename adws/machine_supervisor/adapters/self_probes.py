@@ -7,6 +7,8 @@
     disk        less free space than the check allows
     heartbeat   another machine's watch has not finished a run lately (its cron or Python is broken); a machine
                 that is not always on and does not answer is switched off, not failing
+    watchdog    this machine's Level-3 watchdog (a systemd timer) has not finished a run lately: cron and the
+                timer watch each other, so neither scheduler can stop unnoticed
 
 Each one passes again by itself once the thing is put right, so the watch's usual rule holds: count, wake the
 supervisor after `threshold` failing runs, recheck after she acts. Registered in kit.py like the other probes.
@@ -20,7 +22,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from ..interfaces import IClock, IHandoffBoxes, IMachineCatalog, IOutbox
-from ..models import Check, CheckResult
+from ..models import Check, CheckResult, WatchdogState
 from ..operations.todo import NOT_BEFORE, TASK
 from .carrier import ssh_argv
 from .runtime import run
@@ -190,3 +192,23 @@ class HeartbeatProbe:
         age = timedelta(seconds=max(0, int(numbers[0]) - int(numbers[1])))
         return CheckResult(check=check.name, ok=age <= timedelta(minutes=check.minutes),
                            detail=f"{machine.name}'s watch last finished {_ago(age)} ago")
+
+
+class WatchdogProbe:
+    """The watchdog's own record says when it last ran; its timer runs it every 5 minutes."""
+    def __init__(self, state_file: Path, clock: IClock) -> None:
+        self._state_file, self._clock = state_file, clock
+
+    def look(self, check: Check) -> CheckResult:
+        try:
+            state = WatchdogState.model_validate_json(self._state_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return CheckResult(check=check.name, ok=False,
+                               detail="the watchdog has never saved its state: is machine-watchdog.timer enabled?")
+        if state.last_run is None:
+            return CheckResult(check=check.name, ok=False, detail="the watchdog has never finished a run")
+        age = max(timedelta(0), self._clock.now() - state.last_run)
+        failed = [f.target for f in state.findings if f.state == "failed"]
+        return CheckResult(check=check.name, ok=age <= timedelta(minutes=check.minutes),
+                           detail=f"the watchdog last finished {_ago(age)} ago"
+                                  + (f"; it could not fix: {', '.join(failed)}" if failed else ""))

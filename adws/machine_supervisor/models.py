@@ -18,7 +18,8 @@ class Check(BaseModel):
     """One thing the cron watch looks at. `kind` picks the probe; nothing here runs a model."""
     model_config = ConfigDict(extra="forbid")
     name: str = Field(pattern=r"^[a-z0-9][a-z0-9-]*$")
-    kind: Literal["http", "unit", "tcp", "command", "todos", "held-mail", "adw-log", "stalled-adw", "disk", "heartbeat"]
+    kind: Literal["http", "unit", "tcp", "command", "todos", "held-mail", "adw-log", "stalled-adw", "disk", "heartbeat",
+                  "watchdog"]
     target: str = ""                    # http: url | unit: unit name | tcp: host:port | disk: path | heartbeat: machine
                                         # | adw-log: log file in the supervisor's folder (default background.log)
     argv: list[str] = Field(default_factory=list)   # command: exit 0 is healthy
@@ -29,6 +30,55 @@ class Check(BaseModel):
     free_gb: float = Field(default=10.0, ge=0)      # disk only
     threshold: int = Field(default=2, ge=1)         # consecutive failures before the agent is woken
     about: str = ""                     # what it is and what usually fixes it, for the agent
+
+
+class WatchdogSpec(BaseModel):
+    """The Level-3 watchdog's table for one machine (operations/watchdog.py). No model reads it; code acts on it.
+
+    `units` are user units it may restart when systemd reports them failed. A cleanly stopped unit is a person's
+    choice and is left alone. `lock_minutes` is how long a supervisor ADW may hold each lock before its holder is
+    taken to be hung; a name ending in "-" covers every lock that starts with it (request-...)."""
+    model_config = ConfigDict(extra="forbid")
+    units: list[str] = Field(default_factory=list)
+    watch_minutes: int = Field(default=10, ge=4)        # the cron watch is older than this: run it once here
+    max_restarts: int = Field(default=3, ge=1)          # per unit or lock, per window: no restart storms
+    window_minutes: int = Field(default=60, ge=10)
+    settle_seconds: int = Field(default=15, ge=0)       # between a restart and the look that proves it
+    lock_minutes: dict[str, int] = Field(default_factory=lambda: {
+        "supervisor": 240, "watch": 30, "mail": 30, "collect": 30, "escalations": 30,
+        "followup": 120, "continuation": 120, "request-": 120})
+
+
+class WatchdogFinding(BaseModel):
+    target: str                          # "watch", "unit:<name>", "lock:<name>"
+    state: Literal["healthy", "recovered", "recovering", "left_alone", "failed"]
+    detail: str = ""
+
+
+class WatchdogState(BaseModel):
+    """What the watchdog keeps between runs: when it acted, per target, so a budget can be counted."""
+    last_run: datetime | None = None
+    restarts: dict[str, list[datetime]] = Field(default_factory=dict)
+    notified: dict[str, str] = Field(default_factory=dict)          # target -> the notification id last held
+    stopping: dict[str, int] = Field(default_factory=dict)          # lock target -> the pid sent SIGTERM last run
+    findings: list[WatchdogFinding] = Field(default_factory=list)   # of the last run, for the status read
+
+
+class UnitStatus(BaseModel):
+    unit: str
+    active: str = "unknown"              # systemd ActiveState
+    result: str = ""                     # systemd Result: success, exit-code, signal, start-limit-hit...
+    exit_status: int = 0                 # ExecMainStatus
+    enabled: str = ""                    # UnitFileState
+    loaded: str = "loaded"               # systemd LoadState: "not-found" when no such unit is installed
+
+
+class LockHolder(BaseModel):
+    """Who holds a supervisor lock now, as the holder itself recorded it on taking the lock."""
+    name: str
+    pid: int
+    since: datetime
+    command: str = ""                    # the holder's command line, as /proc shows it; "" when it is gone
 
 
 class Machine(BaseModel):
@@ -47,6 +97,7 @@ class Machine(BaseModel):
     relay_from: list[str] = Field(default_factory=list)  # whose supervisor todos the collector passes on to here
     checks: list[Check] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    watchdog: WatchdogSpec = Field(default_factory=WatchdogSpec)
 
     @model_validator(mode="after")
     def _names_its_cli(self) -> "Machine":
@@ -119,9 +170,13 @@ class Incident(BaseModel):
 
 
 class Mail(BaseModel):
-    """No address: each machine sends only to the recipient in its own settings file."""
+    """No address: each machine sends only to the recipient in its own settings file.
+
+    `notification_id`, when set, is the mail's persistent identity: the outbox holds one copy per id and never
+    holds an id again once it was sent, so a crash or a retry cannot turn one notification into two."""
     subject: str
     body: str
+    notification_id: str = Field(default="", pattern=r"^[a-z0-9-]{0,64}$")
 
 
 class MailReceipt(BaseModel):
@@ -198,10 +253,12 @@ class FollowUpOutcome(BaseModel):
     idle: int
     checked: list[str] = Field(default_factory=list)
     mailed: str = ""                    # how the daily summary went; empty when none was due
+    state: str = ""                     # outcomes.STATES; empty means the pass ran (completed or no_work)
 
 
 class ContinuationOutcome(BaseModel):
     idle: int = 0
+    state: str = ""                     # outcomes.STATES; busy when another pass held the lock
     request_id: str = ""                # the one taken up this pass, if any
     note: str = ""
 

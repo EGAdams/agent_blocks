@@ -12,6 +12,7 @@ from datetime import timedelta
 from ..interfaces import (IClock, IContinuationAgent, IFollowUpLedger, IIdleRequests, ILock, IRequestDesk, IRunLog,
                           IWorkspace)
 from ..models import ContinuationOutcome, FollowUp, FollowUpLedger
+from .locks import request_lock
 
 IDLE_PHASES = ("idle", "queued")
 MIN_QUIET_SECONDS = 60          # the Gateway refuses a claim younger than this too
@@ -31,10 +32,10 @@ class Continuation:
 
     def run(self) -> ContinuationOutcome:
         if self._paused():                  # each piece of work ends "blocked on EG", which alerts him
-            return ContinuationOutcome(note="paused")
+            return ContinuationOutcome(note="paused", state="waiting")
         with self._lock.hold("continuation") as mine:
             if not mine:
-                return ContinuationOutcome(note="another pass is running")
+                return ContinuationOutcome(note="another pass is running", state="busy")
             idle = [r for r in self._source.summaries()
                     if r.get("phase") in IDLE_PHASES and (r.get("since_progress_seconds") or 0) >= MIN_QUIET_SECONDS]
             idle.sort(key=lambda r: r["since_progress_seconds"])      # the freshest stall is the likeliest to be saved
@@ -47,7 +48,10 @@ class Continuation:
             for summary in idle:
                 if not self._allowed(summary, ledger):
                     continue
-                return self._work(summary, ledger, len(idle))
+                with self._lock.hold(request_lock(summary["request_id"])) as free:
+                    if not free:                     # the follow-up is looking at this one right now
+                        continue
+                    return self._work(summary, ledger, len(idle))
             return ContinuationOutcome(idle=len(idle), note="nothing to take up")
 
     def _allowed(self, summary: dict, ledger: FollowUpLedger) -> bool:

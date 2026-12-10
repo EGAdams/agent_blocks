@@ -59,12 +59,17 @@ def test_an_unreachable_machine_is_undelivered_and_filed_as_such(sites):
     assert len(bati.stores.boxes.box("undelivered")) == 1
 
 
-def test_the_same_handoff_twice_is_refused(sites):
+def test_the_same_handoff_twice_is_handled_once_and_answered_with_where_it_is(sites):
+    """Was: refused. A refusal read as "undelivered" on the sending side, which then sent the work again under a
+    new id (defect D, 2026-12-10). The invariant is unchanged and now checked directly: handled exactly once."""
     bati, sqmc = sites["BATI"], sites["SQMC"]
     asked = envelopes.request("supervisor-bati", "supervisor-sqmc", "alert", "x", {}, 50, FakeClock().now())
-    sqmc.receiver.receive(asked.model_dump_json())
-    with pytest.raises(Refused):
-        sqmc.receiver.receive(asked.model_dump_json())
+    first = sqmc.receiver.receive(asked.model_dump_json())
+    again = sqmc.receiver.receive(asked.model_dump_json())
+    assert len(sqmc.toast.shown) == 1
+    assert [e.id for e in sqmc.stores.boxes.box("completed")] == [asked.id] and sqmc.stores.boxes.box("new") == []
+    assert again.correlation_id == asked.id and again.context["filed_as"] == asked.id
+    assert again.outcome is first.outcome is TaskStatus.SUCCEEDED
 
 
 def test_only_another_supervisor_may_ask_for_help_alerts_or_mail(sites):

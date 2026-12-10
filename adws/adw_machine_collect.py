@@ -27,7 +27,9 @@ def main() -> int:
     args = parser.parse_args()
     adw_id, kit = start("collect", quiet=True)      # quiet: it runs every two minutes and usually finds nothing
     lines = kit.collector.run(adw_id)
-    return finish(args.json_out, True, "; ".join(lines) or "nothing to collect", {"lines": lines}, adw_id)
+    state = kit.collector.state
+    said = "; ".join(lines) or ("another collect is running" if state == "busy" else "nothing to collect")
+    return finish(args.json_out, True, said, {"lines": lines}, adw_id, state=state)
 
 
 if __name__ == "__main__":

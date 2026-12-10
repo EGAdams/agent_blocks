@@ -138,7 +138,7 @@ class MachineSupervisorAgent:
         ok       = bool( answer.get( "ok" ))
         verified = ok and answer.get( "verified" ) is True
         details  = { "supervisor": what, "ok": ok, "verified": verified, "retryable": bool( answer.get( "retryable" )),
-                     "adw_id": answer.get( "adw_id" )}
+                     "adw_id": answer.get( "adw_id" ), "state": str( answer.get( "state" ) or "" )[ :40 ]}
         if what == "read" and verified:     # where a handed-over todo now is: the gateway's proof it finished
             message = data.get( "message" ) if isinstance( data.get( "message" ), dict ) else {}
             details[ "handoff_state" ] = { "id": str( message.get( "id" ) or "" ), "box": str( data.get( "box" ) or "" ),

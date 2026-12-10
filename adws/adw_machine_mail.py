@@ -40,7 +40,7 @@ def main() -> int:
         return finish(args.json_out, receipt.sent, line, receipt.model_dump(), adw_id)
     with kit.lock.hold("mail") as mine:
         if not mine:
-            return finish(args.json_out, True, "another flush is running", adw_id=adw_id)
+            return finish(args.json_out, True, "another flush is running", adw_id=adw_id, state="busy")
         sent, pending = 0, kit.outbox.pending()
         for key, mail in pending:
             receipt, tried = kit.mailer.try_send(mail)
@@ -50,7 +50,9 @@ def main() -> int:
                 kit.log.line(f"held mail sent via {receipt.via}: {mail.subject}")
             else:
                 kit.log.line(f"held mail still not sent ({tried}): {mail.subject}")
-    return finish(args.json_out, sent == len(pending), f"{sent} of {len(pending)} held mails sent", adw_id=adw_id)
+    state = "no_work" if not pending else ("completed" if sent == len(pending) else "retryable_failure")
+    return finish(args.json_out, sent == len(pending), f"{sent} of {len(pending)} held mails sent", adw_id=adw_id,
+                  state=state)
 
 
 if __name__ == "__main__":

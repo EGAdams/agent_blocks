@@ -124,6 +124,20 @@ def test_a_machine_that_is_off_is_failed_with_its_line():
     assert out.kind == OutcomeKind.FAILED and out.retryable and "switched off" in out.summary
 
 
+def test_an_unreachable_mailbox_is_retryable_and_a_missing_message_is_not():
+    """2026-12-10 repair, defects B and C: the ADW's state and retryable reach the gateway unchanged."""
+    gone = { "ok": False, "verified": False, "retryable": True, "state": "unreachable", "adw_id": "0badc0de",
+             "line": "BATI did not answer", "data": { "machine": "BATI", "state": "unreachable" }}
+    out = run( MachineSupervisorAgent( Commands( gone ), FakeClock()),
+               task({ "supervisor": "read", "machine": "BATI", "id": MESSAGE }, "inspect" ))
+    assert out.kind == OutcomeKind.FAILED and out.retryable and out.details[ "state" ] == "unreachable"
+    missing = { "ok": False, "verified": False, "retryable": False, "state": "not_found", "adw_id": "0badc0de",
+                "line": f"no message { MESSAGE } on BATI", "data": { "machine": "BATI", "state": "not_found" }}
+    out = run( MachineSupervisorAgent( Commands( missing ), FakeClock()),
+               task({ "supervisor": "read", "machine": "BATI", "id": MESSAGE }, "inspect" ))
+    assert out.kind == OutcomeKind.FAILED and not out.retryable and out.details[ "state" ] == "not_found"
+
+
 def test_a_todo_being_handed_over_ignores_cancel_but_a_read_stops():
     c = Commands( ans(), ticks=2 )
     out = run( MachineSupervisorAgent( c, FakeClock()), task({ "supervisor": "todo", "machine": "BATI", "text": "x" }),

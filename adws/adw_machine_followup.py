@@ -23,7 +23,8 @@ def main() -> int:
     outcome = kit.followup.run()
     line = (f"{outcome.open} open, {outcome.idle} idle; checked {len(outcome.checked)}"
             + (f"; daily summary {outcome.mailed}" if outcome.mailed else ""))
-    return finish(None, True, line, outcome.model_dump(), adw_id)
+    state = outcome.state or ("completed" if outcome.checked or outcome.mailed else "no_work")
+    return finish(None, True, line, outcome.model_dump(), adw_id, state=state)
 
 
 if __name__ == "__main__":

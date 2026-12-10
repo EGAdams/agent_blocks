@@ -4,6 +4,11 @@ A `todo` is the exception: it is filed and left in inbox/new for the todo worker
 queued. A todo for a Bridge task this machine already filed (same sender, same `bridge_task`) is not filed again:
 the reply names the first one as `filed_as`, so a reassigned or resent Bridge task can never run the work twice. Who may send what is a consistency check, not authentication -- the SSH key that reached this
 machine is the authentication.
+
+The same envelope carried twice (its first reply was lost on the way back, so the courier carried it again) is
+never filed or worked twice either: the second carry is answered with where the first one is now, under the same
+id -- defect D of the 2026-12-10 reliability repair, which used to answer it with a refusal that read as
+"undelivered" and led the sender to send the work again under a new id.
 """
 from __future__ import annotations
 
@@ -15,6 +20,7 @@ from ..interfaces import IClock, IHandoffBoxes, IHandoffHandler, IMachineCatalog
 
 PEER_ONLY = ("alert", "help", "ask", "mail")
 DEFERRED = "todo"
+INBOX = ("new", "in_process", "completed", "failed")
 ECHO = "echo"               # plain code, no model: from a peer or from a machine this one collects
 
 
@@ -42,6 +48,13 @@ class Receiver:
             self._log.line(f"handoff {asked.id}: same Bridge task as {first.id} ({box}); not filed again")
             return self._reply(asked, TaskStatus.QUEUED, f"already filed for {me} as {first.id}, now in {box}; "
                                                          "not filed again", None, filed_as=first.id)
+        held = self._held(asked.id)
+        if held is not None:
+            box, first = held
+            self._log.line(f"handoff {asked.id}: carried again; already {box}, not filed or worked again")
+            status = {"new": TaskStatus.QUEUED, "in_process": TaskStatus.RUNNING}.get(box, first.status)
+            result = first.result if box in ("completed", "failed") else f"already received by {me}, now in {box}"
+            return self._reply(asked, status, result, first.error if box == "failed" else None, filed_as=first.id)
         asked = self._boxes.receive(asked.model_copy(update={"trace": [*asked.trace, me], "status": TaskStatus.QUEUED,
                                                              "attempts": 0}))
         self._log.line(f"handoff {asked.id}: {asked.task_type} from {asked.sender}")
@@ -75,6 +88,10 @@ class Receiver:
             allowed = is_peer or asked.sender in self._catalog.policy().todo_senders
             return None if allowed else f"{asked.sender} may not give this supervisor a todo"
         return f"unknown task type '{asked.task_type[:40]}'"
+
+    def _held(self, envelope_id: str) -> tuple[str, Envelope] | None:
+        found = self._boxes.find(envelope_id)
+        return found if found is not None and found[0] in INBOX else None
 
     def _already_filed(self, asked: Envelope) -> tuple[str, Envelope] | None:
         task = str(asked.context.get("bridge_task") or "")

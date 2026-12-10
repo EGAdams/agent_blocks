@@ -35,9 +35,16 @@ use PDO;
  *    (on 2026-11-28 seven requests read "running" for up to 17 days with no task alive);
  *  - a request never leaves supervision until it is completed with evidence, or
  *    failed or cancelled with a reason;
- *  - polling, status checks (operations named in check_operations) and empty
- *    heartbeats never count as progress; a worker's task events and a client's
- *    request_update with a new progress note do;
+ *  - polling, status checks (operations named in check_operations, and tasks a
+ *    check_tasks rule names, such as a Machine Supervisor status or mailbox read)
+ *    and empty heartbeats never count as progress; a worker's task events and a
+ *    client's request_update with a new progress note do (2026-12-10: repeated
+ *    status reads kept eleven requests looking alive while nothing moved);
+ *  - a task whose worker still holds an unexpired lease (the gateway's clock, never
+ *    the worker's) is busy, not stalled, and handed-over work last seen in new or
+ *    in_process is waiting on another agent: neither warns nor escalates, each up
+ *    to its own cap (busy_max_seconds, waiting_agent_max_seconds), after which the
+ *    ordinary timers apply again;
  *  - "submitted to another agent" is never completion: a print deliverable is met
  *    only when Windows' spooler reports the job completed, and even then the
  *    evidence says paper output was not verified;
@@ -97,7 +104,11 @@ final class RequestPolicy
         return ['accept_seconds' => 30, 'progress_seconds' => 120, 'warn_seconds' => 120, 'escalate_seconds' => 180,
                 'claim_seconds' => 60, 'claim_lease_max_seconds' => 1500,
                 'loop_window_seconds' => 1200, 'loop_checks' => 3, 'adopt_window_seconds' => 21600,
+                'busy_max_seconds' => 10800, 'waiting_agent_max_seconds' => 21600,
                 'check_operations' => ['print_status', 'print_discover', 'search_memory'],
+                // A task is a check when its agent and operation match and its prompt matches the pattern.
+                'check_tasks' => [['agent' => 'machine-supervisor', 'operation' => 'inspect',
+                                   'prompt' => '/"supervisor"\\s*:\\s*"(status|mailbox|machines|read)"/']],
                 'check_tools' => ['printer_list', 'printer_get_default', 'printer_list_documents', 'printer_get_status',
                                   'printer_list_recent', 'get_agent_task_status', 'get_agent_task_result',
                                   'list_available_agents', 'bridge_alerts', 'request_status', 'request_list',
@@ -114,17 +125,27 @@ final class RequestPolicy
         return in_array($operation, (array) $this->t['check_operations'], true);
     }
 
+    /** Is this task only a look -- a check operation, or a read a check_tasks rule names? */
+    public function isCheckTask(array $task): bool
+    {
+        if ($this->isCheck((string) ($task['operation'] ?? ''))) {
+            return true;
+        }
+        foreach ((array) $this->t['check_tasks'] as $rule) {
+            if (($rule['agent'] ?? null) === ($task['agent'] ?? '') && ($rule['operation'] ?? null) === ($task['operation'] ?? '')
+                && preg_match((string) $rule['prompt'], (string) ($task['prompt'] ?? '')) === 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * @return array phase, progress_at, responsible, pending[], deliverables[], complete, evidence[],
      *               events[] ([event, dedupe, detail]), candidates (key => candidate), timer
      */
     public function assess(array $req, array $tasks, ?array $outbox, int $now): array
     {
-        $work     = array_values(array_filter($tasks, function ($t) { return !$this->isCheck((string) $t['operation']); }));
-        $progress = (int) $req['last_progress_at'];
-        foreach ($work as $t) {
-            $progress = max($progress, (int) $t['created_at'], (int) ($t['last_event_at'] ?? 0));
-        }
         $deliver  = [];
         $pending  = [];
         $events   = [];
@@ -151,6 +172,15 @@ final class RequestPolicy
                     $failedDeliverable = $row;
                 }
             }
+        }
+        // A check is not work -- unless a deliverable asked for exactly that check.
+        $wanted   = array_filter(array_column($deliver, 'task_id'));
+        $work     = array_values(array_filter($tasks, function ($t) use ($wanted) {
+            return !$this->isCheckTask($t) || in_array($t['id'], $wanted, true);
+        }));
+        $progress = (int) $req['last_progress_at'];
+        foreach ($work as $t) {
+            $progress = max($progress, (int) $t['created_at'], (int) ($t['last_event_at'] ?? 0));
         }
         foreach ($work as $t) {
             if ((int) $t['attempts'] > 1) {
@@ -237,6 +267,24 @@ final class RequestPolicy
             $out['timer'] = 'waiting';
             $out['deadline_at'] = null;
             return;
+        }
+        // Busy is not stalled: the worker renews its lease while it works, on the gateway's clock.
+        if ($out['phase'] === 'running' && $active !== null && (int) ($active['lease_expires_at'] ?? 0) > $now
+            && $age < $this->threshold('busy_max_seconds')) {
+            $out['timer'] = 'busy';
+            $out['deadline_at'] = $epoch + $this->threshold('busy_max_seconds');
+            return;
+        }
+        // Handed over and last seen still in new or in_process: it waits on another agent, not on this request.
+        if ($out['phase'] === 'idle' && $age < $this->threshold('waiting_agent_max_seconds')) {
+            foreach ($out['deliverables'] as $d) {
+                if ($d['status'] === 'submitted' && in_array($d['box'] ?? '', ['new', 'in_process'], true)) {
+                    $out['timer'] = 'waiting_agent';
+                    $out['responsible'] = 'the ' . $d['check']['agent'] . ' agent (handoff in ' . $d['box'] . ')';
+                    $out['deadline_at'] = $epoch + $this->threshold('waiting_agent_max_seconds');
+                    return;
+                }
+            }
         }
         if ($unassigned && $out['phase'] === 'queued' && $age >= $this->threshold('accept_seconds')) {
             $out['events'][] = ['not_assigned', 'not_assigned' . $at, $info];
@@ -432,6 +480,7 @@ final class RequestPolicy
         $read  = json_encode($handoff['prompt'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $state = self::json($found['handoff_details'] ?? null)['handoff_state'] ?? null;
         $box   = is_array($state) ? (string) ($state['box'] ?? '') : '';
+        $row['box']   = $box;
         $row['check'] = ['agent' => (string) ($handoff['agent'] ?? $row['agent']),
                          'operation' => (string) ($handoff['operation'] ?? 'inspect'), 'prompt' => $read];
         if ($box === 'completed') {
@@ -711,7 +760,8 @@ final class SqliteRequestStore implements IRequestStore
                                    rt.origin AS link_origin,
                                    t.created_at, t.updated_at, r.summary AS result_summary, r.details AS result_details,
                                    r.completed_at AS completed_at,
-                                   (SELECT MAX(e.created_at) FROM task_events e WHERE e.task_id = t.id) AS last_event_at
+                                   (SELECT MAX(e.created_at) FROM task_events e WHERE e.task_id = t.id) AS last_event_at,
+                                   (SELECT MAX(l.expires_at) FROM worker_leases l WHERE l.task_id = t.id) AS lease_expires_at
                             FROM request_tasks rt JOIN tasks t ON t.id = rt.task_id
                             LEFT JOIN task_results r ON r.task_id = t.id
                             WHERE rt.request_id = ? AND t.client_id = (SELECT client_id FROM requests WHERE id = ?) ORDER BY t.created_at, t.id', [$requestId, $requestId]);
