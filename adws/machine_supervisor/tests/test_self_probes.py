@@ -181,7 +181,7 @@ def test_every_check_in_the_real_table_has_a_probe_and_dad_holds_no_mail_check()
 def test_a_run_left_open_past_its_minutes_is_stalled_and_an_old_record_is_only_counted(tmp_path):
     import sqlite3
     database, clock = tmp_path / "sssf.db", Clock()
-    assert StalledAdwProbe(database, clock).look(check("stalled-adw")).ok            # no record yet
+    assert StalledAdwProbe(database, clock, booted=lambda: None).look(check("stalled-adw")).ok   # no record yet
     link = sqlite3.connect(database)
     link.execute("CREATE TABLE sessions (adw_id TEXT, adw_name TEXT, status TEXT, started_at TEXT)")
     stamp = lambda ago: (START - ago).isoformat()
@@ -190,9 +190,36 @@ def test_a_run_left_open_past_its_minutes_is_stalled_and_an_old_record_is_only_c
         ("bbbbbbbb", "adw_cashy_list_accounts", "running", stamp(timedelta(minutes=5))),
         ("cccccccc", "adw_notes_review", "running", stamp(timedelta(days=21)))])
     link.commit(); link.close()
-    probe = StalledAdwProbe(database, clock)
+    probe = StalledAdwProbe(database, clock, booted=lambda: None)          # this host's own boot time stays out
     quiet = probe.look(check("stalled-adw", minutes=20))
     assert quiet.ok and "1 abandoned" in quiet.detail
     clock.at = START + timedelta(minutes=30)
     hung = probe.look(check("stalled-adw", minutes=20))
     assert not hung.ok and "adw_cashy_list_accounts [bbbbbbbb]" in hung.detail and "cccccccc" not in hung.detail
+
+
+def test_a_run_that_started_before_the_machine_booted_ended_with_it_and_does_not_fail(tmp_path):
+    """Found live on SQMC, 2026-12-10: seven runs were left "running" by the WSL restart of 2026-12-09 and kept the
+    check red for two days, with nothing a repair could finish (run records are never edited)."""
+    import sqlite3
+    database, clock = tmp_path / "sssf.db", Clock(START + timedelta(hours=10))
+    link = sqlite3.connect(database)
+    link.execute("CREATE TABLE sessions (adw_id TEXT, adw_name TEXT, status TEXT, started_at TEXT)")
+    link.executemany("INSERT INTO sessions VALUES (?,?,?,?)", [
+        ("dddddddd", "adw_failure_triage", "running", (START - timedelta(hours=20)).isoformat()),
+        ("eeeeeeee", "adw_op_execute_task", "running", (START - timedelta(hours=1)).isoformat())])
+    link.commit(); link.close()
+    assert not StalledAdwProbe(database, clock, booted=lambda: None).look(check("stalled-adw", minutes=20)).ok
+    said = StalledAdwProbe(database, clock, booted=lambda: START).look(check("stalled-adw", minutes=20))
+    assert said.ok and "2 record(s) of runs ended by the restart" in said.detail
+    link = sqlite3.connect(database)
+    link.execute("INSERT INTO sessions VALUES ('ffffffff','adw_cashy_status','running',?)",
+                 ((START + timedelta(hours=9)).isoformat(),))
+    link.commit(); link.close()
+    hung = StalledAdwProbe(database, clock, booted=lambda: START).look(check("stalled-adw", minutes=20))
+    assert not hung.ok and "adw_cashy_status [ffffffff] running 1 h" in hung.detail
+
+
+def test_boot_time_reads_this_machine():
+    booted = self_probes.boot_time()
+    assert booted is None or booted < datetime.now(timezone.utc)

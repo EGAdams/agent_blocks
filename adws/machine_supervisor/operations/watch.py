@@ -14,6 +14,11 @@ from .todo import interrupted_todos, queued_todos
 
 LOCK = "watch"
 SUPERVISOR = "supervisor"
+# A handoff is in handoffs/outbox only while the run that posted it is carrying it; the longest carry (a help
+# request, twice agent_timeout plus SSH) is well under an hour. One still there after this was orphaned: the run
+# carrying it was killed or timed out before it could file it as sent or undelivered, and nothing carries it again.
+STRANDED_AFTER = timedelta(hours=2)
+STRANDED = "never carried: the run carrying it ended first (killed or timed out); kept here, not resent"
 
 
 class Watch:
@@ -73,6 +78,7 @@ class Watch:
                 incident, said = self._wake(state, [checks[r.check] for r in due], due, now)
                 lines.append(said)
             self._nudges(state, now, woke=incident is not None, lines=lines)
+            self._strand(now, lines)
             self._state.save(state)
             for line in lines:
                 self._log.line(line)
@@ -116,6 +122,16 @@ class Watch:
         state.wakes.append(now)
         self._waker.wake(incident.id)
         return incident.id, f"{names}: failing; supervisor woken for incident {incident.id}"
+
+    def _strand(self, now: datetime, lines: list[str]) -> None:
+        """An orphaned handoff is filed as undelivered, with why: a record, never resent (its asker is gone), and no
+        longer shown as a message waiting on another machine's supervisor."""
+        stranded = [e for e in self._boxes.box("outbox") if now - e.created_at > STRANDED_AFTER]
+        for envelope in stranded:
+            self._boxes.undelivered(envelope, STRANDED)
+        if stranded:
+            lines.append(f"{len(stranded)} handoff(s) left in the outbox by a run that ended filed as undelivered "
+                         f"(not resent): {', '.join(e.id for e in stranded)}")
 
     def _nudges(self, state: WatchState, now: datetime, woke: bool, lines: list[str]) -> None:
         if self._collect is not None and self._catalog.collected():

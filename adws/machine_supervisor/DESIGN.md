@@ -101,6 +101,9 @@ with it. What differs, all enforced in code:
 
 Messages are `agent_comms.models.Envelope` files; a message's state is the folder it sits in:
 `handoffs/outbox -> sent | failed`, `handoffs/inbox/new -> in_process -> completed | failed`.
+An envelope sits in `handoffs/outbox` only while the run that posted it carries it. One still there after two
+hours was orphaned by a run killed mid-carry; the watch files it under `failed` with that reason, and never
+resends it (its asker is gone), so the health panel does not show it as waiting on another supervisor.
 Between machines an envelope is carried by SSH to `adw_machine_receive.py`, which files it, runs its
 handler and prints the reply envelope. Types: `alert`, `help`, `ask`, `mail` (peer supervisors only)
 and `todo` (peers and `policy.todo_senders`). `adw_machine_talk.py` is the real-time question one

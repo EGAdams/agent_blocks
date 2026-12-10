@@ -96,3 +96,26 @@ def test_a_network_outage_wakes_nobody_until_it_is_over(tmp_path):
     assert waker.woken == [] and s.outbox.pending() == []
     line.said = ""
     assert watch.run().incident is not None and len(waker.woken) == 1
+
+
+def test_a_handoff_left_in_the_outbox_by_a_run_that_ended_is_filed_undelivered_and_never_resent(tmp_path):
+    """BATI, 2026-12-10: four asks to SQMC sat in handoffs/outbox for up to two days, because the run carrying each
+    was killed mid-carry; nothing moved them, and the health panel blinked 'waiting on another machine's supervisor'
+    for messages no one would ever carry. A fresh one is a carry in progress and is left where it is."""
+    from datetime import timedelta
+    from machine_supervisor import envelopes
+    watch, s, *_ = build(tmp_path)
+    now = FakeClock().now()
+    old = envelopes.request("supervisor-bati", "supervisor-sqmc", "ask", "Why does SSH time out?", {}, 50,
+                            now - timedelta(hours=3))
+    fresh = envelopes.request("supervisor-bati", "supervisor-sqmc", "ask", "Still there?", {}, 50,
+                              now - timedelta(minutes=20))
+    s.boxes.post(old)
+    s.boxes.post(fresh)
+    outcome = watch.run()
+    assert [e.id for e in s.boxes.box("outbox")] == [fresh.id]
+    filed = s.boxes.box("undelivered")
+    assert [e.id for e in filed] == [old.id] and "not resent" in filed[0].error
+    assert filed[0].text == old.text and s.boxes.box("sent") == []          # kept as it was, carried nowhere
+    assert any(old.id in line and "undelivered" in line for line in outcome.lines)
+    assert not any("undelivered" in line for line in watch.run().lines)     # once: the next run finds nothing

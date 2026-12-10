@@ -18,8 +18,9 @@ from __future__ import annotations
 import re
 import shutil
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Callable
 
 from ..interfaces import IClock, IHandoffBoxes, IMachineCatalog, IOutbox
 from ..models import Check, CheckResult, WatchdogState
@@ -123,13 +124,28 @@ class AdwLogProbe:
 ABANDONED_AFTER = timedelta(hours=48)       # a run "running" this long ago is a record nobody closed, not a live stall
 
 
+def boot_time() -> datetime | None:
+    """When this machine (this WSL instance) last started, from /proc/stat; None where that cannot be read."""
+    try:
+        with open("/proc/stat", encoding="ascii") as stream:
+            for line in stream:
+                if line.startswith("btime "):
+                    return datetime.fromtimestamp(int(line.split()[1]), timezone.utc)
+    except (OSError, ValueError):
+        return None
+    return None
+
+
 class StalledAdwProbe:
     """A run is open in sssf.db (status running) and has not ended within `minutes`. Read-only; the ADW's name and
     id are all that is said, never what it was doing. Runs open for more than 48 hours are counted as abandoned
-    records and named in the detail, but do not fail the check (nothing a repair could finish)."""
-    def __init__(self, database: Path, clock: IClock) -> None:
+    records and named in the detail, but do not fail the check (nothing a repair could finish). So are runs that
+    started before this machine last booted: no process outlives a restart, so the run ended with it and only its
+    record is left open (and run records are never edited here)."""
+    def __init__(self, database: Path, clock: IClock, booted: Callable[[], datetime | None] = boot_time) -> None:
         self._database = database
         self._clock = clock
+        self._booted = booted
 
     def look(self, check: Check) -> CheckResult:
         if not self._database.exists():
@@ -142,21 +158,27 @@ class StalledAdwProbe:
                 link.close()
         except sqlite3.Error as error:
             return CheckResult(check=check.name, ok=False, detail=f"cannot read the run record: {error}"[:300])
-        now, stalled, abandoned = self._clock.now(), [], 0
+        now, booted, stalled, abandoned, restarted = self._clock.now(), self._booted(), [], 0, 0
         for adw_id, name, started in rows:
             try:
-                age = now - datetime.fromisoformat(started)
+                began = datetime.fromisoformat(started)
+                age = now - began
             except (TypeError, ValueError):
                 stalled.append(f"{name} [{adw_id}] has no readable start time")
                 continue
             if age > ABANDONED_AFTER:
                 abandoned += 1
+            elif booted is not None and began.tzinfo is not None and began < booted:
+                restarted += 1
             elif age > timedelta(minutes=check.minutes):
                 stalled.append(f"{name} [{adw_id}] running {_ago(age)}")
         tail = f"; {abandoned} abandoned record(s) older than 48h ignored" if abandoned else ""
+        if restarted:
+            tail += f"; {restarted} record(s) of runs ended by the restart at {booted:%Y-%m-%d %H:%MZ} ignored"
         if stalled:
             return CheckResult(check=check.name, ok=False, detail=("stalled: " + "; ".join(stalled) + tail)[:300])
-        return CheckResult(check=check.name, ok=True, detail=f"{len(rows) - abandoned} run(s) open, none past {check.minutes} minutes{tail}")
+        open_now = len(rows) - abandoned - restarted
+        return CheckResult(check=check.name, ok=True, detail=f"{open_now} run(s) open, none past {check.minutes} minutes{tail}")
 
 
 class DiskProbe:
