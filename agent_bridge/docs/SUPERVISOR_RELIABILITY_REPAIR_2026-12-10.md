@@ -16,13 +16,13 @@ command output named in this document.
 |---|---|---|---|---|---|
 | 1 | Inventory and diagnosis | done | every unit, timer, cron line and checkout on the four machines read | section 2 | none |
 | 2 | Defects A–I fixed in code | done | one regression test per defect fails before and passes after | section 5 | none |
-| 3 | Level-3 watchdog | done (code) | restarts a failed unit, stops a hung supervisor ADW, reruns a stale watch, bounded budget | `test_watchdog.py` | live proof: section 8 |
+| 3 | Level-3 watchdog | done, live on all four | restarts a failed unit, stops a hung supervisor ADW, reruns a stale watch, bounded budget | `test_watchdog.py`, section 8 | none |
 | 4 | 54 blocked requests classified | done | each request in exactly one class, none closed, resubmitted or deleted | section 7 | EG/ChatGPT decide the "overtaken" class |
-| 5 | Dashboard per-supervisor status | done (code) | green / yellow / blinking yellow / red-with-white panel on What We're Working On | letta-code `d99431186` | live proof: section 8 |
+| 5 | Dashboard per-supervisor status | done, live | green / yellow / blinking yellow / red-with-white panel on What We're Working On | letta-code `d99431186`, section 8 | none |
 | 6 | Regression tests | done | new tests plus every existing suite, nothing weakened | section 6 | none |
-| 7 | Deploy | see section 8 | the existing deploy ADW and gates; rollback ready | section 8 | |
-| 8 | Live acceptance, all four machines | see section 8 | reversible fault injection, observed recovery | section 8 | anything not observed is listed as unverified |
-| 9 | Independent review | see section 9 | a separate agent reads the diff for defects | section 9 | |
+| 7 | Deploy | done | the existing deploy ADW and gates; rollback ready | section 8 | Dad's computer is one commit behind (section 8) |
+| 8 | Live acceptance, all four machines | done | reversible fault injection, observed recovery | section 8 | anything not observed is listed as unverified |
+| 9 | Independent review | done | a separate agent reads the diff for defects | section 9 | none |
 
 ## 2. Root causes
 
@@ -123,6 +123,15 @@ agent_blocks:
   todo}.py`; `agent_bridge/gateway/src/RequestWatch.php`; `lancedb_memory/agent_bridge_worker/
   machine_supervisor_agent.py`; their tests
 
+Found live after the first deploy, and fixed (section 8):
+
+- `e0bc0ca`: `adapters/stores.py` (`FileOutbox`): a held mail with a notification id is named
+  `{time}_n_{id}.json`, so its age can be read; mails held under the old `n_{id}.json` name are renamed in place
+  and keep their identity
+- `3602610`: `adapters/self_probes.py` (`StalledAdwProbe`: a run that started before this machine booted was ended
+  by the restart, and no longer fails the check); `operations/watch.py` (a handoff left in `handoffs/outbox` for
+  over two hours by a run killed mid-carry is filed as undelivered with that reason, never resent); `DESIGN.md`
+
 letta-code (the dashboard):
 
 - `bd911f960`: SQMC's live, uncommitted 2026-12-08 interim priority review, committed so the deploy could pull
@@ -150,7 +159,11 @@ letta-code (the dashboard):
 
 Results at commit time:
 
-- `machine_supervisor/tests`: 211 passed, 1 skipped (195 before the review fixes)
+- `machine_supervisor/tests`: 211 passed, 1 skipped (195 before the review fixes); 216 passed, 1 skipped after
+  the three live-found fixes (`test_held_mail_with_a_notification_id_has_a_readable_age_...`,
+  `test_a_mail_held_under_the_old_name_keeps_its_identity_...`,
+  `test_a_run_that_started_before_the_machine_booted_ended_with_it_...`, `test_boot_time_reads_this_machine`,
+  `test_a_handoff_left_in_the_outbox_by_a_run_that_ended_is_filed_undelivered_and_never_resent`)
 - `agent_bridge_worker/tests`: 409 passed
 - gateway `php tests/run_tests.php` on the host: 251 passed
 - dashboard JS (`bun test js/tests`): 3136 passed, 0 failed after `ee9207e35`. Dashboard Python: the new tests pass;
@@ -239,7 +252,93 @@ the fix is live, not submit it again.
 
 ## 8. Deploy and live acceptance
 
-(filled in as each step is observed)
+### Deploys
+
+Every deploy went through `adw_deploy.py` where the machine has a project for it, with its health gate, and the
+ADW id and release are in that machine's `~/.local/share/adw_deploy/ledger.jsonl`.
+
+| Target | Commit | How | ADW id / release | Result |
+|---|---|---|---|---|
+| SQMC agent_blocks | `20b98f6` | `deploy.deploy --project agent_blocks` | `e1c4e051` / `20261210T122245-e1c4e051` | every listed unit restarted, health passed |
+| SQMC dashboard | letta-code `ee9207e35` | `deploy.deploy --project dashboard` | `07b8ea74` / `20261210T122318-07b8ea74` | health passed. The live board file differed from git only by Biome wrapping; backed up to `~/working-on-board.js.bak-2026-12-10` first, other dirty files untouched |
+| BATI agent_blocks_bati | `20b98f6` | `deploy.deploy --project agent_blocks_bati` | `0ab88f8d` | health passed, `HANDOFF.md` (dirty) kept |
+| Gateway `RequestWatch.php` | md5 `4b41a240…` (was `61a574dc…`) | copied with dated backups `src/RequestWatch.php.bak-2026-12-10`, `tests/request_tests.php.bak-2026-12-10` | n/a (the gateway has no deploy ADW project) | host suite 251 passed; `/api/agent-bridge/v1/health` 200 |
+| SQMC agent_blocks | `e0bc0ca` | deploy ADW | `b4abb591` / `20261210T123428-b4abb591` | health passed |
+| BATI agent_blocks_bati | `e0bc0ca` | deploy ADW | `ef5ed066` | health passed |
+| Dad's computer | `e0bc0ca` | `git merge --ff-only --autostash` (no deploy project there); worker restarted | n/a | active. The dirty tree was saved first to `~/agent_blocks_dirty-2026-12-10.patch`; dad-codex was editing the tree during the merge, its six files were stashed and came back cleanly, and its process survived the worker restart |
+| R46 | `e0bc0ca`, then `3602610` | the checkout this repair was written in; worker restarted | n/a | active |
+| SQMC agent_blocks | `3602610` | deploy ADW | `a2ba9c5f` / `20261210T123954-a2ba9c5f` | health passed |
+| BATI agent_blocks_bati | `3602610` | deploy ADW | `8e3a041d` / `20261210T124008-8e3a041d` | health passed, `HANDOFF.md` kept |
+| Dad's computer | `3602610` | **not deployed** | — | dad-codex was running a `codex exec` inside `~/agent_blocks` at 17:45Z; no git operation was made under a live agent. Neither fix changes a reading there: its stalled-ADW check and handoff outbox were already clean (green, 8/8) |
+
+### Watchdog installed
+
+`adw_machine_watchdog.py --install` on each machine; every unit in its list was confirmed loaded as a user unit
+(none is a Chrome relay or banking unit).
+
+| Machine | Install ADW | First run |
+|---|---|---|
+| SQMC | `b2e2d560` | 5/5 healthy |
+| BATI | `966f571c` | 3/3 healthy |
+| Dad's computer | `0bf4697a` | 2/2 healthy |
+| R46 | `b8da3505` | healthy |
+
+### Fault injection on every machine (reversible, real adapters)
+
+A drill (`wd_drill.py`, run on each machine with the real `SystemdUserUnits`, `LockFileHolders`, `PosixProcesses`
+and `CronWatch`, against a scratch root, a throwaway unit and its own sleeping processes; mail captured, not sent)
+ran the same five watchdog runs everywhere. Results on SQMC, BATI, Dad's computer and R46 were identical:
+
+1. a hung request lock past its limit: SIGTERM to its holder, recovered; a holder that ignores SIGTERM: "recovering";
+   a bystander process and a busy holder within its limit: untouched; a failed throwaway unit: restarted and proven
+   active; a unit that exited 78 (config): left alone and named; a stale watch: rerun, recovered
+2. the stubborn holder: SIGKILL
+3. the throwaway unit failed again: restarted again
+4. and 5. it failed again: "already acted 2 times in 60 min … (no restart storm)", left alone
+
+Seven mails were captured per machine (one per target and state), and every drill cleaned up after itself (no
+unit, process or file left behind).
+
+### The installed timer, on a real fault (R46)
+
+1. A failing unit `machine-watchdog-drill.service` (exit 3) was added to R46's watchdog list in `machines.json`.
+2. The real timer run `137fd851` at 17:30Z restarted it: "recovered … restarted, now active".
+3. It held mail `n_wd-r46-58528d916c-20261210` ("[R46 watchdog] unit:machine-watchdog-drill.service: recovered");
+   the watch's flush sent it, and `mail_outbox/sent_ids/` holds the id, so it is never sent twice.
+4. Reverted: `machines.json` checked out clean, the unit removed (LoadState `not-found`). The next timer runs read
+   `unit:agent-bridge-worker-machine.service healthy`, `watch healthy`.
+
+### Three faults found live, fixed, redeployed
+
+| Found | Cause | Fix | Proof after deploy |
+|---|---|---|---|
+| R46's held-mail check failed: "held mail with an unreadable name: n_wd-r46-…json" | a mail held under a notification id had no time in its name | `e0bc0ca` | the check passes on R46; the mail was sent once |
+| SQMC red: stalled-adw "the supervisor gave up" for seven sssf.db rows still `running` from 2026-12-08 22:49Z–2026-12-09 04:02Z | WSL restarted under them; no process holds them. SQMC's supervisor had called them live worker daemons, which was wrong: today's worker rows close normally | `3602610`: a row started before boot is "ended by the restart", noted and not failing. The rows themselves are not edited | SQMC watch: `ok stalled-adw: 3 run(s) open, none past 20 minutes; … 7 record(s) of runs ended by the restart at 2026-12-10 06:45Z ignored` |
+| BATI blinking: "4 handoffs waiting on another machine's supervisor" | four `ask`s to SQMC (created 2026-12-08 22:57Z, 2026-12-09 11:37Z, 14:11Z, 20:31Z) whose carrying runs were killed mid-carry; nothing ever moved them | `3602610`: the watch files an outbox handoff older than two hours as undelivered, with why, and never resends it | BATI cron log: `4 handoff(s) left in the outbox by a run that ended filed as undelivered (not resent): 20261208T225748Z_3ede750f_…, 20261209T113744Z_d6fbae88_…, 20261209T141121Z_6544ff94_…, 20261209T203134Z_b8016397_…`; each is in `handoffs/failed` with its original id and text |
+
+### The panel, read live (`/api/supervisor-health` on SQMC, 2026-12-10 ~17:50Z)
+
+| Machine | Colour | Reason |
+|---|---|---|
+| BATI | green | every check passing (was blinking yellow for the four orphaned handoffs) |
+| SQMC | yellow | wsl-interop failing; the supervisor is working (was red for the reboot-ended runs) |
+| R46 | green | every check passing (was yellow after the drill recovery) |
+| Dad's computer | green | every check passing |
+
+SQMC's wsl-interop failure is real and not part of this repair: WSL's Windows side is dropping interop calls
+("call 2 of 4 hung"). The watch woke SQMC's supervisor as designed; the known remedy is EG running `wsl --shutdown`
+on SQMC (see `project-sqmc-wsl-interop`), which no agent does because it would stop everyone's work there.
+
+SQMC's escalation mail path was also seen working: `n_esc-879eb4…` was held and sent at 12:33 by SQMC's clock.
+
+### Not verified live
+
+- A real production unit failing on its own and being restarted by the watchdog (the installed-timer test used a
+  throwaway unit; the drills used real adapters on throwaway targets).
+- A hung supervisor ADW stopped by the installed timer (proven by the drills' real processes, not in production).
+- A todo given over the Bridge to `machine-supervisor`.
+- The gateway's 3 h and 6 h escalation ceilings (deliberately long; unit-tested only).
+- Dad's computer has `e0bc0ca`, not `3602610` (above).
 
 ## 9. Independent review
 
@@ -274,6 +373,11 @@ guarded (the command line is read again before a signal), zombies handled.
 - `LockFileHolders.held()` takes each free lock for an instant to learn it is free; a supervisor ADW starting in that
   instant waits for it. `request-*.lock` files are left on disk after use (empty, harmless).
 - A held escalation mail can be sent twice only if the process dies between the send and the outbox drop.
+- Dad's computer is on `e0bc0ca`; bring it to `3602610` with `git -C ~/agent_blocks merge --ff-only --autostash`
+  only when no dad-codex task is running there (`pgrep -af "codex exec"` empty), then restart its worker.
+- An orphaned handoff is filed undelivered after two hours, not resent: whatever it asked is not asked again. That
+  is deliberate (its asker is gone), and the record and its reason stay in `handoffs/failed`.
+- SQMC's WSL interop drops recur; the check catches them and wakes the supervisor, who cannot fix them herself.
 
 ## 11. Rollback
 
