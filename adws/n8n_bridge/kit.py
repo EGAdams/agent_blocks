@@ -1,6 +1,7 @@
 """The bridge's only composition root: the one place concrete classes and paths are named."""
 from __future__ import annotations
 
+import logging
 import os
 import time
 from pathlib import Path
@@ -49,10 +50,14 @@ class SystemClock:
 def _signal( settings: BridgeSettings ):
     """The kernel's word that sssf.db changed, through the dashboard's own watcher; pokes alone if it can't watch."""
     try:
-        return KernelFileSignal([ settings.sssf_db.with_name( "sssf.db-wal" ), settings.sssf_db ],
-                                settings.dashboard_root )
-    except ( ImportError, OSError ):
+        signal = KernelFileSignal([ settings.sssf_db.with_name( "sssf.db-wal" ), settings.sssf_db ],
+                                  settings.dashboard_root )
+    except ( ImportError, OSError ) as error:
+        logging.getLogger( "n8n_bridge" ).warning(
+            "no kernel watch on sssf.db (%s); phases move on exits and the heartbeat only", error )
         return PokeSignal()
+    logging.getLogger( "n8n_bridge" ).info( "watching sssf.db by kernel notification" )
+    return signal
 
 
 def build_bridge( settings: BridgeSettings ) -> AdwBridge:
