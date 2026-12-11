@@ -1,0 +1,176 @@
+{
+  "id": "mazdaFinBatch001",
+  "name": "Mazda \u00b7 Finance Intake Batch (parent)",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Start Batch",
+      "id": "8c787ee0-41c6-5997-ab51-f6a20fbbdf30",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n \"documents\": [\n  \"n8n-test-letter.pdf\"\n ],\n \"org_id\": 3\n}",
+        "options": {}
+      },
+      "name": "Batch",
+      "id": "61af522e-22fc-5512-9948-b5a6666e8783",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "notes": "Files in the bridge's inbox.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "documents",
+        "include": "selectedOtherFields",
+        "fieldsToInclude": "org_id",
+        "options": {}
+      },
+      "name": "One per Document",
+      "id": "abc33c00-99d8-52ef-99d7-5adaa66436ac",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7795439e-e115-5c6b-bd64-597fe1d95a33",
+              "name": "parent_correlation_id",
+              "value": "={{ 'batch-' + $execution.id }}",
+              "type": "string"
+            },
+            {
+              "id": "b9b72fdd-c52a-5d54-b3b7-48c9426ac225",
+              "name": "correlation_id",
+              "value": "={{ 'batch-' + $execution.id + '-' + $itemIndex }}",
+              "type": "string"
+            },
+            {
+              "id": "85d905f1-edec-5ebd-bcab-a8edb725350b",
+              "name": "scan",
+              "value": "={{ $json.documents }}",
+              "type": "string"
+            },
+            {
+              "id": "a4fe70f9-8eff-5cf2-ae97-65c827678af2",
+              "name": "org_id",
+              "value": "={{ $json.org_id }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Child Correlation",
+      "id": "20804222-e3af-5240-b72f-02962eb4ed39",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        0
+      ],
+      "notes": "The batch's id is every child's parent id.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "mazdaFinIntake01",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "name": "Mazda Finance Intake",
+      "id": "52330678-a554-56ba-a967-29ba8af27cca",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ],
+      "notes": "Each document is one child execution of the intake workflow.",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "Start Batch": {
+      "main": [
+        [
+          {
+            "node": "Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Batch": {
+      "main": [
+        [
+          {
+            "node": "One per Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One per Document": {
+      "main": [
+        [
+          {
+            "node": "Child Correlation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Child Correlation": {
+      "main": [
+        [
+          {
+            "node": "Mazda Finance Intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "meta": {
+    "generatedBy": "adws/n8n_bridge/workflows/generate.py"
+  },
+  "tags": []
+}

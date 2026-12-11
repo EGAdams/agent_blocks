@@ -1,0 +1,796 @@
+{
+  "id": "mazdaFinIntake01",
+  "name": "Mazda \u00b7 Finance Intake (ADW)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mazda-finance-intake",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "name": "Inbox Webhook",
+      "id": "7e84660c-c32d-5df0-a1b6-c83d3da1e3e5",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "POST { scan, org_id, doc_kind, correlation_id } -- scan names a file in the bridge's inbox.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "name": "From Parent Workflow",
+      "id": "3aec88d9-db42-5923-be11-89344439b2fa",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        200
+      ],
+      "notes": "A parent workflow passes its own correlation id down.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {},
+      "name": "Manual Test",
+      "id": "e7586717-bfde-5cd9-9df8-72b67648c35a",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n \"scan\": \"n8n-test-letter.pdf\",\n \"org_id\": 3,\n \"doc_kind\": \"\"\n}",
+        "options": {}
+      },
+      "name": "Test Document",
+      "id": "0c6d292e-107e-5e9a-bf9e-c92997860dc5",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        400
+      ],
+      "notes": "A harmless test file in the inbox: not a bill, so nothing is written.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b9b72fdd-c52a-5d54-b3b7-48c9426ac225",
+              "name": "correlation_id",
+              "value": "={{ ($json.body ?? $json).correlation_id || 'n8n-' + $execution.id }}",
+              "type": "string"
+            },
+            {
+              "id": "7795439e-e115-5c6b-bd64-597fe1d95a33",
+              "name": "parent_correlation_id",
+              "value": "={{ ($json.body ?? $json).parent_correlation_id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "85d905f1-edec-5ebd-bcab-a8edb725350b",
+              "name": "scan",
+              "value": "={{ ($json.body ?? $json).scan }}",
+              "type": "string"
+            },
+            {
+              "id": "103d4062-a876-537f-a09f-e1a1120ad37f",
+              "name": "source",
+              "value": "={{ ($json.body ?? $json).source || 'n8n Inbox' }}",
+              "type": "string"
+            },
+            {
+              "id": "e7896a1b-c872-5a1d-829d-028771a5247b",
+              "name": "doc_kind",
+              "value": "={{ ($json.body ?? $json).doc_kind || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a4fe70f9-8eff-5cf2-ae97-65c827678af2",
+              "name": "org_id",
+              "value": "={{ Number( ($json.body ?? $json).org_id || 1 ) }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Correlation",
+      "id": "e9a34592-6565-5ee3-bee3-7a2191ca910b",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        200
+      ],
+      "notes": "One id for this run in n8n, the bridge, the debugger and the supervisor. Same id again = same run.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5683/runs",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ adw: 'finance_intake', correlation_id: $json.correlation_id, parent_correlation_id: $json.parent_correlation_id || null, params: { scan: $json.scan, source: $json.source, doc_kind: $json.doc_kind, org_id: $json.org_id }, resume_url: $execution.resumeUrl, n8n_execution_id: $execution.id, n8n_workflow_id: $workflow.id }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "Start ADW Run",
+      "id": "c133e8cd-9e69-595a-97b5-37c7dc89a5a8",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        200
+      ],
+      "notes": "Starts adws/adw_interface_finance_intake.py once. A repeated id returns the run already started.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b518ce5b-8413-5db5-819b-c2aee495c597",
+              "leftValue": "={{ $json.adw_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Bridge Accepted?",
+      "id": "26a0fa9d-b0cc-5e4f-bf53-c22492e2832c",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ 'Bridge refused: ' + ( $json.error || 'no answer' ) }}"
+      },
+      "name": "Bridge Refused",
+      "id": "55376af3-41b4-529e-bf85-7d33278281cd",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 60,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "normalize"
+        }
+      },
+      "name": "01 normalize",
+      "id": "6f9c435a-80b9-52bb-9b54-a09ad79d4237",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        200
+      ],
+      "notes": "Hash the file; the finance journal refuses work it has already done.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 60,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "classify"
+        }
+      },
+      "name": "02 classify",
+      "id": "7e4afbb0-88f2-51ea-b267-7192b870f424",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        40
+      ],
+      "notes": "Receipt, invoice, statement, tax document, or not financial.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 60,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "extract"
+        }
+      },
+      "name": "03 extract",
+      "id": "b258ca12-8b0d-58b3-bacd-52ae0ad501b9",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        200
+      ],
+      "notes": "Read the document's fields.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 60,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "resolve"
+        }
+      },
+      "name": "04 resolve",
+      "id": "f569e241-21f8-52e6-aab2-91c282048099",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        40
+      ],
+      "notes": "Vendor key, category, duplicate search against the books.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 60,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "judge"
+        }
+      },
+      "name": "05 judge",
+      "id": "5e7260ac-6e65-5055-acd1-46ab09956354",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        200
+      ],
+      "notes": "The one model call, only for what code could not decide.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 60,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "validate"
+        }
+      },
+      "name": "06 validate",
+      "id": "dfca3847-9f0f-5c0e-a659-6334538e6f9a",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        40
+      ],
+      "notes": "Code checks the judgment before anything is written.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 60,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "commit"
+        }
+      },
+      "name": "07 commit",
+      "id": "597866e8-1769-5ba0-97d8-eb6154ae634c",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2420,
+        200
+      ],
+      "notes": "Write once, through the journal; an uncertain write halts.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 60,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "project"
+        }
+      },
+      "name": "08 project",
+      "id": "f76578ae-51bb-5f46-bbeb-1b7c5fe8ae27",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        40
+      ],
+      "notes": "Bring the dashboard's copies up to date.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 60,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "verify"
+        }
+      },
+      "name": "09 verify",
+      "id": "d6a2a8b6-8ff8-5f25-87d4-c0189249e073",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        200
+      ],
+      "notes": "Read back what was written.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 60,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "publish"
+        }
+      },
+      "name": "10 publish",
+      "id": "e074a303-9e78-5aec-ba5c-b19dbaffd04b",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3080,
+        40
+      ],
+      "notes": "Report the outcome.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 60,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "result"
+        }
+      },
+      "name": "Run Result",
+      "id": "148a04fe-58a2-5818-b948-f9f24a34545e",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3300,
+        200
+      ],
+      "notes": "Outcome and counts only -- never an amount or a vendor.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b6103c16-889c-592b-9f31-5e652e97e64a",
+              "leftValue": "={{ $json.body?.accepted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "ADW Accepted?",
+      "id": "714edf8d-6eb0-59fd-b852-a7b82b49658c",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3520,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b9b72fdd-c52a-5d54-b3b7-48c9426ac225",
+              "name": "correlation_id",
+              "value": "={{ $json.body.correlation_id }}",
+              "type": "string"
+            },
+            {
+              "id": "ce083337-4936-58dc-9571-373668154245",
+              "name": "adw_id",
+              "value": "={{ $json.body.adw_id }}",
+              "type": "string"
+            },
+            {
+              "id": "6d0d3a50-d825-576d-a60a-add409aafac7",
+              "name": "outcome",
+              "value": "={{ $json.body.outcome }}",
+              "type": "string"
+            },
+            {
+              "id": "49741ea8-7a65-5980-b682-92008dc51873",
+              "name": "replayed",
+              "value": "={{ $json.body.replayed }}",
+              "type": "boolean"
+            },
+            {
+              "id": "a166c5ef-67d3-525a-ba45-5ea36b5a6d37",
+              "name": "review_pending",
+              "value": "={{ $json.body.review_pending }}",
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Done",
+      "id": "a35d427c-ea69-509c-b73b-c3e75b742872",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3740,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ 'Mazda run ' + ( $json.body?.correlation_id ?? $('Correlation').first().json.correlation_id ) + ' (ADW ' + ( $json.body?.adw_id ?? '?' ) + '): ' + ( $json.body?.error ?? 'no result before the time limit' ) }}"
+      },
+      "name": "ADW Failed",
+      "id": "f90dd505-33a1-5b98-ae34-ee38472ea1af",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3740,
+        320
+      ]
+    }
+  ],
+  "connections": {
+    "Inbox Webhook": {
+      "main": [
+        [
+          {
+            "node": "Correlation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From Parent Workflow": {
+      "main": [
+        [
+          {
+            "node": "Correlation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Test Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Document": {
+      "main": [
+        [
+          {
+            "node": "Correlation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Correlation": {
+      "main": [
+        [
+          {
+            "node": "Start ADW Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start ADW Run": {
+      "main": [
+        [
+          {
+            "node": "Bridge Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bridge Accepted?": {
+      "main": [
+        [
+          {
+            "node": "01 normalize",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Bridge Refused",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01 normalize": {
+      "main": [
+        [
+          {
+            "node": "02 classify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 classify": {
+      "main": [
+        [
+          {
+            "node": "03 extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 extract": {
+      "main": [
+        [
+          {
+            "node": "04 resolve",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 resolve": {
+      "main": [
+        [
+          {
+            "node": "05 judge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05 judge": {
+      "main": [
+        [
+          {
+            "node": "06 validate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06 validate": {
+      "main": [
+        [
+          {
+            "node": "07 commit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "07 commit": {
+      "main": [
+        [
+          {
+            "node": "08 project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 project": {
+      "main": [
+        [
+          {
+            "node": "09 verify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "09 verify": {
+      "main": [
+        [
+          {
+            "node": "10 publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10 publish": {
+      "main": [
+        [
+          {
+            "node": "Run Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Result": {
+      "main": [
+        [
+          {
+            "node": "ADW Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ADW Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ADW Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "meta": {
+    "generatedBy": "adws/n8n_bridge/workflows/generate.py"
+  },
+  "tags": []
+}

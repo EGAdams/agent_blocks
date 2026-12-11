@@ -1,0 +1,15 @@
+[Unit]
+Description=ADW n8n bridge: n8n starts and watches Mazda's ADWs (127.0.0.1:5683)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/agent_blocks
+Environment=ADW_N8N_BASE=http://127.0.0.1:5678
+ExecStart=%h/agent_blocks/lancedb_memory/.venv/bin/python %h/agent_blocks/adws/adw_n8n_bridge_service.py
+# A running ADW is never killed by a bridge restart: it may be mid-commit. The bridge adopts it by pid.
+KillMode=process
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,22 @@
+{
+  "_comment": "The ADWs n8n may start. n8n names a row; it never names a script, an interpreter or a flag. Paths: '~' is the service user's home. A path param must name a file under the bridge's inbox folder (kit.py).",
+  "finance_intake": {
+    "name": "finance_intake",
+    "script": "adws/adw_interface_finance_intake.py",
+    "python": "~/rol_finances/.venv/bin/python",
+    "cwd": "~/agent_blocks",
+    "prompt": "n8n: process one scanned finance document",
+    "agent": "mazda",
+    "phases": ["normalize", "classify", "extract", "resolve", "judge", "validate",
+               "commit", "project", "verify", "publish"],
+    "content_param": "scan",
+    "params": {
+      "scan":     {"flag": "--scan", "kind": "path", "required": true},
+      "source":   {"flag": "--source", "kind": "text", "default": "n8n Inbox", "max_length": 60},
+      "doc_kind": {"flag": "--doc-kind", "kind": "choice", "default": "",
+                   "choices": ["", "receipt", "invoice", "statement", "tax_document", "other"]},
+      "org_id":   {"flag": "--org-id", "kind": "int", "default": 1, "choices": ["1", "2", "3"]}
+    },
+    "timeout_seconds": 3600
+  }
+}

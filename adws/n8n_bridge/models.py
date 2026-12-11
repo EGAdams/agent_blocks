@@ -1,0 +1,118 @@
+"""Values that cross the bridge: what n8n asks for, what a run is, what n8n is told.
+
+Pydantic, because each one crosses a boundary (HTTP, SQLite, the supervisor's ledger).
+Nothing here carries a document's contents, an amount or a vendor: n8n and the
+ledger see ids, phase names, outcomes and counts only.
+"""
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+CORRELATION_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$"
+
+RunStatus = Literal[ "running", "succeeded", "failed" ]
+PhaseStatus = Literal[ "running", "success", "fail", "not_run" ]
+
+
+class ParamSpec( BaseModel ):
+    """One argument n8n may give an ADW. `path` values must name a file under the table's inbox."""
+    model_config = ConfigDict( extra="forbid" )
+    flag:       str
+    kind:       Literal[ "path", "text", "int", "choice" ]
+    required:   bool = False
+    default:    str | int | None = None
+    choices:    list[ str ] = Field( default_factory=list )
+    max_length: int = 120
+
+
+class AdwSpec( BaseModel ):
+    """One row of the fixed ADW table: n8n names a row, never a script or a command."""
+    model_config = ConfigDict( extra="forbid" )
+    name:              str
+    script:            str
+    python:            str
+    cwd:               str
+    prompt:            str
+    agent:             str
+    phases:            list[ str ]
+    params:            dict[ str, ParamSpec ]
+    content_param:     str                     # the file whose hash makes two runs "the same work"
+    result_flag:       str = "--result-out"
+    adw_id_flag:       str = "--adw-id"
+    timeout_seconds:   int = 3600
+
+
+class StartRequest( BaseModel ):
+    model_config = ConfigDict( extra="forbid" )
+    adw:                   str
+    correlation_id:        str = Field( pattern=CORRELATION_PATTERN )
+    parent_correlation_id: str | None = Field( default=None, pattern=CORRELATION_PATTERN )
+    params:                dict[ str, str | int ] = Field( default_factory=dict )
+    resume_url:            str | None = None
+    n8n_execution_id:      str | None = None
+    n8n_workflow_id:       str | None = None
+
+
+class PhaseState( BaseModel ):
+    seq:        int
+    name:       str
+    status:     PhaseStatus
+    started_at: str | None = None
+    ended_at:   str | None = None
+
+
+class RunSummary( BaseModel ):
+    """What the ADW's result file may tell n8n: outcomes and counts, no values."""
+    accepted:          bool = False
+    outcome:           str = ""
+    doc_kind:          str = ""
+    judgment_calls:    int = 0
+    stored_count:      int = 0
+    matched_count:     int = 0
+    review_pending:    bool = False
+    problem_count:     int = 0
+    replayed:          bool = False         # the finance journal had already done this work
+
+
+class RunRecord( BaseModel ):
+    correlation_id:        str
+    parent_correlation_id: str | None = None
+    adw:                   str
+    adw_id:                str
+    agent:                 str
+    content_sha256:        str
+    run_dir:               str
+    status:                RunStatus = "running"
+    pid:                   int | None = None
+    exit_code:             int | None = None
+    started_at:            float
+    ended_at:              float | None = None
+    last_update:           float
+    last_progress_at:      float
+    attempts:              int = 1
+    n8n_execution_id:      str | None = None
+    n8n_workflow_id:       str | None = None
+    resume_url:            str | None = None
+    delivered:             int = 0             # how many outbox events n8n has accepted, in order
+    delivery_failures:     int = 0
+    next_delivery_at:      float = 0.0
+    delivery_error:        str | None = None
+    phases:                list[ PhaseState ] = Field( default_factory=list )
+    summary:               RunSummary | None = None
+    error:                 str | None = None   # a short, value-free reason; details stay in run_dir
+
+    @property
+    def active( self ) -> bool:
+        return self.status == "running"
+
+    def current_phase( self ) -> str | None:
+        running = [ p.name for p in self.phases if p.status == "running" ]
+        return running[ 0 ] if running else None
+
+
+class OutboxEvent( BaseModel ):
+    """One message for one n8n Wait node; `suffix` is that node's webhook suffix."""
+    suffix: str
+    body:   dict
