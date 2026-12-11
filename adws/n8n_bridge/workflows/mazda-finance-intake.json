@@ -17,6 +17,7 @@
         0,
         0
       ],
+      "webhookId": "a03fea97-a247-5f14-ac14-c05f4c5706a5",
       "notes": "POST { scan, org_id, doc_kind, correlation_id } -- scan names a file in the bridge's inbox.",
       "notesInFlow": true
     },
@@ -215,6 +216,7 @@
         1100,
         200
       ],
+      "webhookId": "5096908b-5b9e-5c8b-8c2c-ba13fa9fd921",
       "notes": "Hash the file; the finance journal refuses work it has already done.",
       "notesInFlow": true
     },
@@ -239,6 +241,7 @@
         1320,
         40
       ],
+      "webhookId": "61410f40-e8b5-5016-b1c1-525f956a1e5a",
       "notes": "Receipt, invoice, statement, tax document, or not financial.",
       "notesInFlow": true
     },
@@ -263,6 +266,7 @@
         1540,
         200
       ],
+      "webhookId": "5af16d9d-1430-50ab-a84a-aeef910d3301",
       "notes": "Read the document's fields.",
       "notesInFlow": true
     },
@@ -287,6 +291,7 @@
         1760,
         40
       ],
+      "webhookId": "44c81585-6441-5047-8855-fdd7fb5bf2e2",
       "notes": "Vendor key, category, duplicate search against the books.",
       "notesInFlow": true
     },
@@ -311,6 +316,7 @@
         1980,
         200
       ],
+      "webhookId": "70d39d25-c158-5286-a375-0517c38206be",
       "notes": "The one model call, only for what code could not decide.",
       "notesInFlow": true
     },
@@ -335,6 +341,7 @@
         2200,
         40
       ],
+      "webhookId": "18354e65-650d-531c-b1c2-7563b1d201bd",
       "notes": "Code checks the judgment before anything is written.",
       "notesInFlow": true
     },
@@ -359,6 +366,7 @@
         2420,
         200
       ],
+      "webhookId": "46c09eee-74a8-57a8-a3af-c2cae235e6bb",
       "notes": "Write once, through the journal; an uncertain write halts.",
       "notesInFlow": true
     },
@@ -383,6 +391,7 @@
         2640,
         40
       ],
+      "webhookId": "5169403a-179c-546c-9ab1-b7de2d1aa23e",
       "notes": "Bring the dashboard's copies up to date.",
       "notesInFlow": true
     },
@@ -407,6 +416,7 @@
         2860,
         200
       ],
+      "webhookId": "3d778dcd-cee0-50f2-a579-20a887f516e3",
       "notes": "Read back what was written.",
       "notesInFlow": true
     },
@@ -431,6 +441,7 @@
         3080,
         40
       ],
+      "webhookId": "05d304de-c066-5dd1-875e-4156bf5be66d",
       "notes": "Report the outcome.",
       "notesInFlow": true
     },
@@ -455,6 +466,7 @@
         3300,
         200
       ],
+      "webhookId": "d9c94ac4-a72e-5f7e-92fe-eb317b4b0504",
       "notes": "Outcome and counts only -- never an amount or a vendor.",
       "notesInFlow": true
     },

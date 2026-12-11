@@ -33,3 +33,10 @@ def test_the_workflow_holds_no_business_logic() -> None:
                          "n8n-nodes-base.executeCommand", "n8n-nodes-base.readWriteFile" }
     calls = [ n for n in generate.intake_workflow()[ "nodes" ] if n[ "type" ] == "n8n-nodes-base.httpRequest" ]
     assert [ c[ "parameters" ][ "url" ] for c in calls ] == [ "http://127.0.0.1:5683/runs" ]
+
+
+def test_every_webhook_node_has_a_fixed_id_so_its_path_is_the_one_written() -> None:
+    hooks = [ n for n in generate.intake_workflow()[ "nodes" ]
+              if n[ "type" ] in ( "n8n-nodes-base.webhook", "n8n-nodes-base.wait" )]
+    assert all( n.get( "webhookId" ) for n in hooks )
+    assert len({ n[ "webhookId" ] for n in hooks }) == len( hooks )

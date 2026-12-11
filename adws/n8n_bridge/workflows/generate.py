@@ -44,6 +44,8 @@ def _id( name: str ) -> str:
 def _node( name: str, kind: str, version: float, x: int, y: int, parameters: dict, notes: str = "" ) -> dict:
     node = { "parameters": parameters, "name": name, "id": _id( name ), "type": kind,
              "typeVersion": version, "position": [ x, y ]}
+    if kind in ( "n8n-nodes-base.webhook", "n8n-nodes-base.wait" ):
+        node[ "webhookId" ] = _id( f"webhook-{ name }" )    # without one, n8n prefixes the path with workflow and node
     if notes:
         node.update({ "notes": notes, "notesInFlow": True })
     return node
