@@ -109,3 +109,28 @@ Units: `systemd/adw-n8n.service` (n8n 2.50.8 under `~/.local/share/n8n`,
 loopback :5678) and `systemd/adw-n8n-bridge.service`. The bridge unit uses
 `KillMode=process`, so restarting it leaves running ADWs alone, and on start
 it picks their runs up again from its store.
+
+## What has been verified live (DESKTOP-2OBSQMC, 2026-12-11, test documents only)
+
+Each run was started through n8n's webhook
+(`POST 127.0.0.1:5678/webhook/mazda-finance-intake`). No real statement was used.
+
+| Correlation id | ADW | n8n | What it shows |
+|---|---|---|---|
+| `demo-letter-20261211b` | `f20414b0` | 2 success | All ten phases ran; the outcome was `not_financial`; nothing was stored. sssf.db holds the same ten phases. |
+| same id, sent again | `f20414b0` | 3 success | The bridge gave the same run back (`attempts` 2, events replayed). No second run directory was made. |
+| `demo-corrupt-20261211d` | `20e6d0c4` | 5 error | The ADW ended `failed`. n8n's error names the run. The supervisor raised an alert. |
+| `demo-corrupt-20261211e` (sent at the same moment as d) | none | 6 error | The bridge refused it: the same file was already being processed. No run was created. |
+| `demo-observe-20261211c` | `9a19c457` | 9 success | **Seen live in all three places at once.** 18:57:10–18:57:14 UTC: the debugger's `/api/adw-debugger/run` showed `running` in `classify`, n8n execution 9 was `waiting`, and the supervisor showed `running`/`ok`. Its next cycle showed `succeeded`. |
+
+How to repeat it: start a run just before a supervisor cycle. The supervisor
+polls every 20 s and a test letter takes about 10 s, so a run started at any
+other moment can finish between two cycles. Sample these four views every
+second: the bridge's `/runs/<cid>`, the debugger API, n8n's
+`execution_entity`, and the supervisor state file.
+
+Not verified yet:
+- the batch (parent) workflow;
+- a financial document stored through this path;
+- n8n's UI view, which needs EG's owner account. Execution status was read
+  from n8n's database instead.
