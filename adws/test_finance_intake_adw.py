@@ -50,13 +50,14 @@ def ports( tmp: Path, **over ) -> IntakePorts:
     return replace( base, **over )
 
 
-def run_adw( tmp: Path, p: IntakePorts ):
+def run_adw( tmp: Path, p: IntakePorts, extra: list[ str ] | None = None ):
     scan = tmp / "scan_freezer_1.jpg"
     scan.write_bytes( b"\xff\xd8 receipt" )
     out = tmp / "result.json"
     app = adw.build_application( facade_for=lambda request: build_facade( p ))
     code = app.run([ "test", "--scan", str( scan ), "--source", "Freezer Scanner",
-                     "--result-out", str( out ), "--config", str( isolated_config( tmp ))])
+                     "--result-out", str( out ), "--config", str( isolated_config( tmp )),
+                     *( extra or [])])
     with sqlite3.connect( tmp / "sssf.db" ) as conn:
         rows = conn.execute( "SELECT type, payload_json FROM events ORDER BY rowid" ).fetchall()
     events = [( kind, json.loads( payload )) for kind, payload in rows ]
@@ -104,3 +105,21 @@ def test_waiting_on_a_person_is_not_a_failed_run( tmp_path ):
     code, result, _ = run_adw( tmp_path, p )
     assert code == 0 and result[ "outcome" ] == "needs_human_review" and result[ "review_id" ]
     assert p.receipts.calls == 0
+
+
+class RecordingReceiptStore( fakes.FakeReceiptStore ):
+    def store( self, source, receipt, *, category_id, is_invoice ):
+        self.org_ids = getattr( self, "org_ids", []) + [ source.org_id ]
+        return super().store( source, receipt, category_id=category_id, is_invoice=is_invoice )
+
+
+def test_the_org_reaches_the_store_that_chooses_its_books( tmp_path ):
+    store = RecordingReceiptStore()
+    code, result, _ = run_adw( tmp_path, ports( tmp_path, receipts=store ), [ "--org-id", "3" ])
+    assert code == 0 and result[ "outcome" ] == "stored" and store.org_ids == [ 3 ]
+
+
+def test_without_an_org_the_books_stay_rols( tmp_path ):
+    store = RecordingReceiptStore()
+    run_adw( tmp_path, ports( tmp_path, receipts=store ))
+    assert store.org_ids == [ 1 ]

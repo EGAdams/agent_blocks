@@ -91,3 +91,5 @@ adws/adw_data/supervisor_audit/
 
 # Patch backup files remain local.
 *.orig
+# n8n bridge inbox: real financial documents dropped for Mazda
+adws/adw_data/n8n_bridge/

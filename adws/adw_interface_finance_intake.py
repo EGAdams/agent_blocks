@@ -20,7 +20,7 @@ review item; nothing is committed on a guess. `publish` always runs.
     cd /home/adamsl/agent_blocks && /home/adamsl/rol_finances/.venv/bin/python \\
         adws/adw_interface_finance_intake.py "why" --scan /path/to/scan.jpg \\
         --source "Freezer Scanner" [--doc-kind statement] [--conversation-id ID] \\
-        [--dispatched-at 0] [--statement-overrides '{"bank_name":..}'] \\
+        [--dispatched-at 0] [--statement-overrides '{"bank_name":..}'] [--org-id 1] \\
         [--result-out /tmp/result.json] [--config adws/adw_sssf_config/sssf.config.yaml] \\
         [--adw-id a1b2c3d4]
 
@@ -74,6 +74,7 @@ class IntakeRequest:
     result_out:          str
     config:              str
     adw_id:              str | None
+    org_id:              int = 1
 
 
 class FinancePhaseFailed( RuntimeError ):
@@ -127,6 +128,8 @@ class ArgparseIntakeArgumentParser( LifecycleLogged, IArgumentParser ):
         parser.add_argument( "--result-out", default="" )
         parser.add_argument( "--config", default="adws/adw_sssf_config/sssf.config.yaml" )
         parser.add_argument( "--adw-id", default=None )
+        parser.add_argument( "--org-id", type=int, default=1,
+                             help="whose books; org 3 (EG) has its own (rol_finances org_books.json)" )
         parsed = parser.parse_args( argv )
         return IntakeRequest( prompt=utils.resolve_prompt( parsed.prompt ),
                               scan=Path( parsed.scan ).resolve(), source=parsed.source.strip(),
@@ -135,7 +138,7 @@ class ArgparseIntakeArgumentParser( LifecycleLogged, IArgumentParser ):
                               dispatched_at=parsed.dispatched_at,
                               statement_overrides=json.loads( parsed.statement_overrides ),
                               result_out=parsed.result_out, config=parsed.config,
-                              adw_id=parsed.adw_id )
+                              adw_id=parsed.adw_id, org_id=parsed.org_id )
 
 
 # -- Composition root's one orchestrator -------------------------------------
@@ -167,7 +170,8 @@ class IntakeApplication( LifecycleLogged, IApplication ):
             scanner_id=ScannerId( value=request.source.split()[ 0 ].lower()),
             scanner_name=request.source, source_path=str( request.scan ),
             document_type=request.doc_kind or None,
-            metadata={ "run_id": run.adw_id, "statement_overrides": request.statement_overrides })
+            metadata={ "run_id": run.adw_id, "org_id": request.org_id,
+                       "statement_overrides": request.statement_overrides })
         intake = facade.start( command )
 
         phases = [ FinancePhase( intake, phase, session_log ) for phase in intake.phases ]
@@ -207,6 +211,10 @@ def _summary( result: IntakeRunResult ) -> str:
 
 
 def _live_facade( request: IntakeRequest ) -> IntakeFacade:
+    # Point this process (and every script it runs) at the org's own books first:
+    # the live ports read the database and vendor file names when they are built.
+    from e_two_e_processing.org_books import use_books_for_org
+    use_books_for_org( request.org_id )
     from finance_app.intake.live import live_ports
     ports: IntakePorts = live_ports( conversation_id=request.conversation_id,
                                      dispatched_at=request.dispatched_at )
