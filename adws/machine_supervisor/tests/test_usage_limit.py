@@ -37,6 +37,31 @@ def test_the_claude_limit_message_gives_the_reset_time():
     assert ClaudeUsageLimit().until("the agent did not answer: ssh refused", now) is None
 
 
+def test_claude_weekly_limit_retains_day_month_and_timezone():
+    now = datetime(2026, 12, 12, 13, 0, tzinfo=timezone.utc)
+    said = "You've hit your weekly limit · resets Dec 14, 3am (America/New_York)"
+    assert ClaudeUsageLimit().until(said, now) == datetime(2026, 12, 14, 8, 5, tzinfo=timezone.utc)
+
+
+def test_claude_weekly_limit_can_roll_into_next_year():
+    now = datetime(2026, 12, 31, 13, 0, tzinfo=timezone.utc)
+    said = "You've hit your weekly limit · resets Jan 2, 3am (America/New_York)"
+    assert ClaudeUsageLimit().until(said, now) == datetime(2027, 1, 2, 8, 5, tzinfo=timezone.utc)
+
+
+def test_claude_stale_undated_reset_does_not_defer_for_a_year():
+    now = datetime(2026, 12, 12, 13, 0, tzinfo=timezone.utc)
+    said = "You've hit your weekly limit · resets Dec 10, 3am (America/New_York)"
+    assert ClaudeUsageLimit().until(said, now) == datetime(2026, 12, 12, 14, 0, tzinfo=timezone.utc)
+
+
+def test_claude_preserves_time_only_reset_with_at():
+    now = datetime(2026, 12, 12, 13, 0, tzinfo=timezone.utc)
+    for prefix in ("resets at", "resets:"):
+        said = f"You've hit your 5-hour limit · {prefix} 3:50pm (America/New_York)"
+        assert ClaudeUsageLimit().until(said, now) == datetime(2026, 12, 12, 20, 55, tzinfo=timezone.utc)
+
+
 def test_a_todo_that_hit_the_usage_limit_goes_back_in_the_queue_and_is_done_after_the_reset(sites):  # noqa: F811
     bati, sqmc = sites["BATI"], sites["SQMC"]
     ok, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "Sheila readiness", "chatgpt-bridge", resume_safe=True)
