@@ -9,10 +9,8 @@ inbox/new with `not_before` set to the reset time, and nothing takes it before t
 those it is failed after all. A todo already filed as failed for that reason (before this rule) is tried again
 only when somebody names it: `adw_machine_todo.py --work --id ID`.
 
-A todo found in inbox/in_process when the worker takes the lock was interrupted: the lock is held for the whole
-of a todo, so nobody is working it. It goes back in the queue once, marked `interrupted_resumes`, and its brief
-tells the agent to check what the first attempt already did before doing anything again. A second interruption
-fails it -- a todo that keeps killing its worker is not tried forever.
+An interrupted todo resumes once only if its submitter explicitly declared it safe to retry. Unclassified
+work is filed for reconciliation because an external change might already have occurred.
 """
 from __future__ import annotations
 
@@ -32,6 +30,9 @@ NOT_BEFORE = "not_before"
 DEFERRALS = "limit_deferrals"
 MAX_DEFERRALS = 6
 RESUMES = "interrupted_resumes"
+RESUME_SAFE = "resume_safe"
+ACCEPTANCE_CHECK = "acceptance_check"
+ACCEPTANCE_KINDS = frozenset({"unit", "tcp", "http", "disk"})
 MAX_RESUMES = 1
 
 
@@ -39,7 +40,8 @@ class TodoPoster:
     def __init__(self, catalog: IMachineCatalog, messenger: IMessenger) -> None:
         self._catalog, self._messenger = catalog, messenger
 
-    def post(self, machine: str, text: str, client: str, bridge_task: str = "") -> tuple[bool, str, dict]:
+    def post(self, machine: str, text: str, client: str, bridge_task: str = "",
+             resume_safe: bool = False, acceptance_check: str = "") -> tuple[bool, str, dict]:
         """(filed, one line, data). `filed` is true only when the receiving machine said it holds the todo: queued
         now, or -- when a lost reply made the courier carry the same envelope again -- already running or done
         there. Either way it is one todo, so nobody should submit it again. `data["state"]` says which."""
@@ -47,13 +49,24 @@ class TodoPoster:
             to = self._catalog.get(machine)
         except KeyError as error:
             return False, str(error.args[0]), {"state": NOT_FOUND}
+        if acceptance_check and not any(check.name == acceptance_check and check.kind in ACCEPTANCE_KINDS
+                                        for check in to.checks):
+            return False, f"{to.name} has no read-only acceptance check named {acceptance_check}", {"state": NOT_FOUND}
+        context = {}
+        if acceptance_check:
+            context[ACCEPTANCE_CHECK] = acceptance_check
+        if bridge_task:
+            context["bridge_task"] = bridge_task
+        if resume_safe:
+            context[RESUME_SAFE] = True
         try:
-            reply = self._messenger.send(to, TASK, text, {"bridge_task": bridge_task} if bridge_task else {},
-                                         timeout=60, priority=50, sender=client)
+            reply = self._messenger.send(to, TASK, text, context, timeout=60, priority=50, sender=client)
         except Undelivered as error:
             return False, f"{to.name} could not be reached: {error}", {"machine": to.name, "state": UNREACHABLE}
         filed = str(reply.context.get("filed_as") or reply.correlation_id)   # the first one, if it was already filed
         data = {"machine": to.name, "id": filed, "outcome": reply.outcome.value if reply.outcome else ""}
+        if acceptance_check:
+            data[ACCEPTANCE_CHECK] = acceptance_check
         held = "filed_as" in reply.context                  # the receiver already held this envelope or Bridge task
         if held and reply.outcome in HELD_STATES:
             data.update(already_filed=True, state=HELD_STATES[reply.outcome])
@@ -89,6 +102,7 @@ class TodoWorker:
                 self._log.line("todo worker: the supervisor is busy; todos stay queued")
                 self.state = BUSY
                 return []
+            self._boxes.recover_inbox()
             lines = [self._orphan(left) for left in self._boxes.box("in_process") if left.task_type == TASK]
             if only_id is not None:
                 lines.extend(self._requeue(only_id))
@@ -113,28 +127,34 @@ class TodoWorker:
             return []
         if self._limit.until(found[1].error or "", self._clock.now()) is None:
             return [f"todo {envelope_id}: not retried; it failed for a reason other than the usage limit"]
+        if found[1].context.get(RESUME_SAFE) is not True:
+            return [f"todo {envelope_id}: not retried; reconcile possible effects first"]
         self._boxes.requeue(envelope_id, "failed only because the agent's usage limit was used up")
         return [f"todo {envelope_id}: back in the queue (it failed only on the usage limit)"]
 
     def _orphan(self, left: Envelope) -> str:
         resumes = int(left.context.get(RESUMES) or 0)
-        if resumes < MAX_RESUMES:
+        safe = left.context.get(RESUME_SAFE) is True
+        if safe and resumes < MAX_RESUMES:
             self._boxes.release(left.model_copy(update={"context": {
                 **left.context, RESUMES: resumes + 1, "interrupted_at": self._clock.now().isoformat()}}))
             return f"todo {left.id}: interrupted; back in the queue to resume ({resumes + 1} of {MAX_RESUMES})"
-        self._settle(left.model_copy(update={
-            "error": f"the worker stopped before finishing this todo, again after {resumes} resume(s)",
-            "performer": self._catalog.me().agent}), ok=False)
-        return f"todo {left.id}: failed (the worker stopped before finishing it, again after resuming)"
+        reason = (f"the worker stopped again after {resumes} resume(s)" if safe else
+                  "the worker stopped; reconcile possible effects before retrying this todo")
+        self._settle(left.model_copy(update={"error": reason, "performer": self._catalog.me().agent}), ok=False)
+        return f"todo {left.id}: failed ({reason})"
 
     def _do(self, claimed: Envelope) -> tuple[str, bool]:
         """(one line, whether the agent's usage limit stopped it)."""
         report = self._agent.work(claimed)
-        ok = report.reached and not report.error
-        error = report.error or "the agent did not run"
-        until = None if ok else self._limit.until(error, self._clock.now())
+        execution_error = report.error or ("" if report.reached else "the agent did not run")
+        # Only a provider error can defer work. A reported prerequisite belongs to the task.
+        until = self._limit.until(execution_error, self._clock.now()) if execution_error else None
+        error = execution_error or report.todo_blocker()
+        ok = not error
         deferrals = int(claimed.context.get(DEFERRALS) or 0)
-        if until is not None and deferrals < MAX_DEFERRALS:
+        if (until is not None and deferrals < MAX_DEFERRALS and not report.actions
+                and claimed.context.get(RESUME_SAFE) is True):
             self._boxes.release(claimed.model_copy(update={"context": {
                 **claimed.context, NOT_BEFORE: until.isoformat(), DEFERRALS: deferrals + 1}}))
             return (f"todo {claimed.id}: usage limit, back in the queue until {until:%F %H:%M}Z -- {error[:160]}",

@@ -36,7 +36,7 @@ say(type="user", message={"content": [{"type": "tool_result", "content": "up 1 d
 if mode == "limit":
     say(type="result", is_error=True, result="You've hit your 5-hour limit · resets 3:50pm (America/New_York)")
     sys.exit(1)
-say(type="result", is_error=False, total_cost_usd=0.25, result='{"diagnosis": "ok", "believes_fixed": true}')
+say(type="result", is_error=False, total_cost_usd=0.25, result='{"diagnosis": "ok", "believes_fixed": true, "actions": [], "needs": ""}')
 '''
 
 

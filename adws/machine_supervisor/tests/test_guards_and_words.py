@@ -115,3 +115,11 @@ def test_every_brief_fills_every_blank(tmp_path):
         assert "$" not in text, text
     assert "ssh -o BatchMode=yes -p 2222 adamsl@10.0.0.1" in texts[2] and "THIS IS A DRILL" in texts[5]
     assert "adw_machine_talk.py" in texts[0] and "may be switched off" in texts[0] and "look at X" in texts[4]
+
+
+def test_todo_requires_a_structured_outcome():
+    from machine_supervisor.adapters.agent import to_report
+
+    for output in ("I could not run the tests.", '{"diagnosis":"I could not run the tests."}'):
+        assert to_report("SQMC", "todo", output, None, "").error == "the supervisor returned no structured todo outcome"
+    assert not to_report("SQMC", "todo", '{"diagnosis":"Found it.","actions":[],"needs":""}', None, "").error

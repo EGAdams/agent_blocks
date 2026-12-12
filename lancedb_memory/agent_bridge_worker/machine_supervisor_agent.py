@@ -10,7 +10,7 @@ The prompt is JSON written by code (`submit_agent_task` to agent and workspace `
     {"supervisor": "todo", "machine": "R46", "text": "Find out why the scanner service restarted last night."}
 
     inspect    read_only        machines | status | mailbox | read
-    implement  workspace_write  todo                       (queued in that supervisor's inbox; she works it later)
+    implement  workspace_write  todo                       (resume_safe=true permits one interrupted retry)
 
 A todo's task succeeds when the todo is *queued*, not done, so its result carries `details.handoff`: the read
 that proves completion. The gateway keeps a request's deliverable "submitted" -- not met -- until a later
@@ -42,12 +42,13 @@ WRITES    = frozenset({ "todo" })
 TEXT_MAX  = 4000
 #: request key -> ADW flag, and the pattern its value must match. `text` is checked apart: it is prose.
 FLAGS     = { "machine": ( "machine", r"[A-Za-z0-9][A-Za-z0-9_-]{0,40}" ),
+              "acceptance_check": ( "acceptance-check", r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}" ),
               "box":     ( "box", r"(all|new|in_process|completed|failed|outbox|sent|undelivered)" ),
               "id":      ( "id", r"[0-9]{8}T[0-9]{6}Z_[0-9a-f]{8}_from_[a-z][a-z0-9-]{0,60}" )}
 NEEDS     = { "machines": (), "status": ( "machine", ), "mailbox": ( "machine", ), "read": ( "machine", "id" ),
               "todo": ( "machine", "text" )}
 ALLOWS    = { "machines": (), "status": ( "machine", ), "mailbox": ( "machine", "box" ), "read": ( "machine", "id" ),
-              "todo": ( "machine", "text" )}
+              "todo": ( "machine", "text", "resume_safe", "acceptance_check" )}
 
 
 class IMachineSupervisorCommands( Protocol ):
@@ -90,6 +91,11 @@ class MachineSupervisorAgent:
             if not isinstance( text, str ) or not text.strip() or len( text ) > TEXT_MAX or "\x00" in text:
                 return self._refused( f"a todo needs text, at most { TEXT_MAX } characters" )
             flags[ "text" ] = text.strip()
+            if "resume_safe" in request:
+                if not isinstance( request[ "resume_safe" ], bool ):
+                    return self._refused( "resume_safe must be a boolean" )
+                if request[ "resume_safe" ]:
+                    flags[ "resume-safe" ] = "true"
         missing = [ k for k in NEEDS[ what ] if FLAGS.get( k, ( k, ))[ 0 ] not in flags ]
         if missing:
             return self._refused( f"{ what } needs " + ", ".join( missing ))
@@ -139,12 +145,37 @@ class MachineSupervisorAgent:
         verified = ok and answer.get( "verified" ) is True
         details  = { "supervisor": what, "ok": ok, "verified": verified, "retryable": bool( answer.get( "retryable" )),
                      "adw_id": answer.get( "adw_id" ), "state": str( answer.get( "state" ) or "" )[ :40 ]}
-        if what == "read" and verified:     # where a handed-over todo now is: the gateway's proof it finished
+        if what == "read" and verified:     # evidence about the matched mailbox envelope
             message = data.get( "message" ) if isinstance( data.get( "message" ), dict ) else {}
+            report_text = message.get( "result" )
+            try:
+                report = json.loads( report_text ) if isinstance( report_text, str ) else None
+            except ValueError:
+                report = None
             details[ "handoff_state" ] = { "id": str( message.get( "id" ) or "" ), "box": str( data.get( "box" ) or "" ),
                                            "machine": str( data.get( "machine" ) or "" ),
                                            "result": str( message.get( "result" ) or "" )[ :500 ],
                                            "error": str( message.get( "error" ) or "" )[ :500 ]}
+            if message.get( "task_type" ) == "todo" and data.get( "box" ) == "completed":
+                context = message.get( "context" )
+                if isinstance( context, dict ):
+                    details[ "handoff_state" ][ "bridge_task" ] = str( context.get( "bridge_task" ) or "" )[ :40 ]
+                details[ "handoff_state" ][ "report" ] = (
+                    { "reached": report.get( "reached" ) is True,
+                      "needs": str( report.get( "needs" ) or "" )[ :500 ],
+                      "error": str( report.get( "error" ) or "" )[ :500 ],
+                      "actions": bool( report.get( "actions" )),
+                      "believes_fixed": report.get( "believes_fixed" ) is True,
+                      "diagnosis": str( report.get( "diagnosis" ) or "" )[ :500 ] }
+                    if isinstance( report, dict ) else None
+                )
+                acceptance = data.get( "acceptance" )
+                if isinstance( acceptance, dict ):
+                    details[ "handoff_state" ][ "acceptance" ] = {
+                        "check": str( acceptance.get( "check" ) or "" )[ :80 ],
+                        "ok": acceptance.get( "ok" ) is True,
+                        "detail": str( acceptance.get( "detail" ) or "" )[ :500 ],
+                    }
         body     = line + ( "\n\n" + json.dumps( data, indent=1, default=str )[ :12000 ] if data else "" )
         if verified:
             return AgentOutcome( kind=OutcomeKind.SUCCEEDED, performer=PERFORMER, summary=line[ :300 ], body=body, details=details )
@@ -156,13 +187,19 @@ class MachineSupervisorAgent:
         """A queued todo is accepted, not done: name the read that will show it finished."""
         data = answer.get( "data" ) if isinstance( answer.get( "data" ), dict ) else {}
         todo = str( data.get( "id" ) or "" )
-        if not re.fullmatch( FLAGS[ "id" ][ 1 ], todo ):
-            return outcome
-        where = str( data.get( "machine" ) or machine )
+        where = str( data.get( "machine" ) or "" )
+        if not re.fullmatch( FLAGS[ "id" ][ 1 ], todo ) or where.casefold() != machine.casefold():
+            return outcome.model_copy( update={
+                "kind": OutcomeKind.FAILED, "retryable": False,
+                "summary": "Todo acknowledgement did not identify the expected mailbox and a valid ID. Check the mailbox before resubmitting.",
+                "details": { **( outcome.details or {}), "verified": False },
+            })
         check = { "supervisor": "read", "machine": where, "id": todo }
         handoff = { "agent": "machine-supervisor", "operation": "inspect", "prompt": check,
                     "done": f"{ todo } is in completed", "failed": f"{ todo } is in failed",
                     "what": f"todo { todo } on { where }" }
+        if data.get( "acceptance_check" ):
+            handoff[ "acceptance_check" ] = data[ "acceptance_check" ]
         return outcome.model_copy( update={ "details": { **( outcome.details or {}), "handoff": handoff },
                                             "summary": f"{ outcome.summary } (queued, not done yet)"[ :300 ]})
 
@@ -173,8 +210,8 @@ class MachineSupervisorAgent:
     @staticmethod
     def _example( what: str ) -> str:
         """The one correct prompt for `what`, so a refused requester can resend it once without guessing."""
-        sample = { "machine": "SQMC", "box": "new", "id": "<message id>", "text": "<what to do>" }
-        return json.dumps({ "supervisor": what, **{ key: sample[ key ] for key in ALLOWS[ what ]}})
+        sample = { "machine": "SQMC", "box": "new", "id": "<message id>", "text": "<what to do>", "resume_safe": False }
+        return json.dumps({ "supervisor": what, **{ key: sample[ key ] for key in NEEDS[ what ]}})
 
     @staticmethod
     def _refused( summary: str ) -> AgentOutcome:

@@ -19,7 +19,6 @@ MIN_QUIET_SECONDS = 60          # the Gateway refuses a claim younger than this 
 PER_DAY = 12                    # agent runs, all requests
 PER_REQUEST = 2                 # ...and per request, so one that keeps coming back cannot burn the day
 LEASE_SPARE = 180               # claim this much longer than the agent may run
-OWNER = "EG"
 
 
 class Continuation:
@@ -31,7 +30,7 @@ class Continuation:
         self._paused = paused
 
     def run(self) -> ContinuationOutcome:
-        if self._paused():                  # each piece of work ends "blocked on EG", which alerts him
+        if self._paused():
             return ContinuationOutcome(note="paused", state="waiting")
         with self._lock.hold("continuation") as mine:
             if not mine:
@@ -92,14 +91,26 @@ class Continuation:
             return ContinuationOutcome(idle=idle, request_id=request_id, note=f"released: {record.error[:200]}")
         finding = report.diagnosis.strip() or "The supervisor gave no finding."
         needs = report.needs.strip()
+        record.done = report.believes_fixed and not changed and not needs
         if changed:
-            needs = f"Review and deploy {'; '.join(changed)}. {needs}".strip()
-        elif not needs:
-            needs = ("Confirm it is done and close the request." if report.believes_fixed
-                     else "Decide whether to continue or close it: the supervisor found no safe next step.")
-        record.done, record.found, record.next_step = True, finding, needs
+            needs = f"Review and release {'; '.join(changed)}. {needs}".strip()
+        elif record.done:
+            needs = "Independently verify the result and attach the evidence."
+        record.found, record.next_step = finding, needs
         self._ledger.save(ledger)
-        taken = self._desk.report(request_id, finding[:590], needs[:600], OWNER)
+        if not needs:
+            self._desk.release(request_id, finding[:600])
+            return ContinuationOutcome(idle=idle, request_id=request_id, note="released for bounded retry")
+        owner = self._blocker_owner(view, report.needs_owner)
+        taken = self._desk.report(request_id, finding[:590], needs[:600], owner)
         self._log.line(f"continue {request_id}: {finding[:200]}" + ("" if taken else " (its owner took it back)"))
         return ContinuationOutcome(idle=idle, request_id=request_id,
                                    note="reported" if taken else "its owner took it back")
+
+    @staticmethod
+    def _blocker_owner(view: dict, named: str) -> str:
+        candidates = {item.get("agent") for item in [*view.get("deliverables", []), *view.get("child_tasks", [])]}
+        owner = named.strip()
+        if owner == "EG" or (owner and owner in candidates):
+            return owner
+        return str(view.get("client") or "request owner")[:80]

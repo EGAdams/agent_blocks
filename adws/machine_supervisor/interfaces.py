@@ -120,6 +120,8 @@ class IHandoffBoxes(Protocol):
     def post(self, envelope: Envelope) -> None: ...                # into outbox
     def sent(self, envelope: Envelope) -> None: ...                # outbox -> sent
     def undelivered(self, envelope: Envelope, why: str) -> None: ...   # outbox -> failed
+    def recover_inbox(self) -> None: ...
+    def accept(self, envelope: Envelope, rejection: str | None = None) -> tuple[str, Envelope] | None: ...
     def receive(self, envelope: Envelope) -> Envelope: ...         # into inbox/new
     def claim(self, envelope_id: str) -> Envelope | None: ...      # inbox/new -> in_process
     def release(self, envelope: Envelope) -> Envelope: ...         # in_process -> new (to be tried again)

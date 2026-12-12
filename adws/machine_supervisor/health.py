@@ -33,6 +33,9 @@ def colour(data: dict, always_on: bool = True) -> dict:
             yellow.append(f"watchdog: {finding.get('target')} {finding.get('state')}")
     if data.get("supervisor_awake"):
         yellow.append("the supervisor is working")
+    if data.get("todos_in_process"):
+        description = "running" if data.get("supervisor_awake") else "awaiting recovery"
+        yellow.append(f"{data['todos_in_process']} todo(s) {description}")
     if data.get("queued_todos"):
         yellow.append(f"{data['queued_todos']} todos queued")
     if data.get("held_mail"):

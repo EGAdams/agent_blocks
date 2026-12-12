@@ -45,10 +45,16 @@ def to_report(machine: str, role: str, text: str, cost: float | None, error: str
         return AgentReport(machine=machine, role=role, reached=False, error=error)
     found = find_report(text) or {}
     actions = found.get("actions")
+    if role == "todo" and not error:
+        if not (isinstance(found.get("diagnosis"), str) and found["diagnosis"].strip()
+                and isinstance(found.get("needs"), str)
+                and isinstance(actions, list) and all(isinstance(action, str) for action in actions)):
+            error = "the supervisor returned no structured todo outcome"
     return AgentReport(machine=machine, role=role, cost_usd=cost, error=error,
                        diagnosis=str(found.get("diagnosis") or text)[:4000],
                        actions=[str(a)[:500] for a in actions] if isinstance(actions, list) else [],
-                       believes_fixed=found.get("believes_fixed") is True, needs=str(found.get("needs") or "")[:2000])
+                       believes_fixed=found.get("believes_fixed") is True, needs=str(found.get("needs") or "")[:2000],
+                       needs_owner=str(found.get("needs_owner") or "")[:80])
 
 
 class ClaudeCli:

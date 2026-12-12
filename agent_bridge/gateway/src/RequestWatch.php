@@ -140,6 +140,19 @@ final class RequestPolicy
         return false;
     }
 
+    /** A manual close without declared deliverables still requires the same proof from a handoff. */
+    public function completedTask(array $task): bool
+    {
+        if ($task['state'] !== TaskState::SUCCEEDED) {
+            return false;
+        }
+        $handoff = self::json($task['result_details'] ?? null)['handoff'] ?? null;
+        if (is_array($handoff) && is_array($handoff['prompt'] ?? null)) {
+            return self::handedOver(['agent' => $task['agent']], $task, $handoff)['status'] === 'met';
+        }
+        return $task['agent'] !== 'machine-supervisor' || $task['operation'] !== 'implement';
+    }
+
     /**
      * @return array phase, progress_at, responsible, pending[], deliverables[], complete, evidence[],
      *               events[] ([event, dedupe, detail]), candidates (key => candidate), timer
@@ -311,7 +324,11 @@ final class RequestPolicy
         $details = ['request_id' => $req['id'], 'phase' => $out['phase'], 'responsible' => $out['responsible'],
                     'stalled_seconds' => $age, 'pending' => $out['pending'], 'client' => $req['client_label']];
         if ($out['phase'] === 'blocked') {
-            $out['candidates']['request_blocked:' . $req['id']] = self::candidate('request_blocked', $escalated ? 2 : 1,
+            $details['human_action'] = in_array(strtolower(trim((string) $req['blocked_owner'])), ['eg', 'human'], true);
+            $details['spoken'] = self::clip(trim((string) $req['title']), 52)
+                                . ' blocked. ' . self::clip(trim((string) $out['blocked_on']), 92);
+            $incident = substr(sha1((string) $req['blocked_owner'] . ':' . $out['blocked_on']), 0, 12);
+            $out['candidates']['request_blocked:' . $req['id'] . ':' . $incident] = self::candidate('request_blocked', $escalated ? 2 : 1,
                 "Request {$req['id']} $title is blocked: " . self::clip($out['blocked_on'], 300)
                 . (trim((string) $req['blocked_owner']) !== '' ? ' (waiting on ' . $req['blocked_owner'] . ')' : '')
                 . '; no progress for ' . QueueWatchPolicy::span($age) . '.' . $pending,
@@ -422,7 +439,14 @@ final class RequestPolicy
         }
         $handoff = self::json($found['result_details'] ?? null)['handoff'] ?? null;
         if (is_array($handoff) && is_array($handoff['prompt'] ?? null)) {
+            $row['acceptance_check'] = (string) ($d['acceptance_check'] ?? '');
+            $row['acceptance_machine'] = (string) ($d['acceptance_machine'] ?? '');
             return self::handedOver($row, $found, $handoff);
+        }
+        if ($agent === 'machine-supervisor' && $op === 'implement') {
+            $row['status'] = 'unconfirmed';
+            $row['why'] = 'task ' . $found['id'] . ' has no correlated mailbox handoff. Check the mailbox before resubmitting.';
+            return $row;
         }
         if ($op !== 'print') {
             if (($d['post_office_reply'] ?? false) === true) {
@@ -484,9 +508,44 @@ final class RequestPolicy
         $row['check'] = ['agent' => (string) ($handoff['agent'] ?? $row['agent']),
                          'operation' => (string) ($handoff['operation'] ?? 'inspect'), 'prompt' => $read];
         if ($box === 'completed') {
+            if ($row['agent'] === 'machine-supervisor') {
+                // Earlier workers could file a successful model invocation as completed even when it refused.
+                $report = $state['report'] ?? self::json($state['result'] ?? null);
+                $needs = trim((string) ($report['needs'] ?? ''));
+                if (($report['reached'] ?? false) !== true || trim((string) ($report['error'] ?? '')) !== ''
+                    || ($state['bridge_task'] ?? $found['id']) !== $found['id']
+                    || $needs !== '' || trim((string) ($report['diagnosis'] ?? '')) === '') {
+                    $row['status'] = 'unconfirmed';
+                    $row['why'] = $what . ' has no completed outcome: ' . self::clip(
+                        $needs ?: (trim((string) ($report['error'] ?? '')) ?: 'read the full mailbox report'), 240);
+                    return $row;
+                }
+                $expected = (string) ($row['acceptance_check'] ?? '');
+                $machine = (string) ($row['acceptance_machine'] ?? '');
+                $submitted = self::json($found['prompt'] ?? null);
+                $acceptance = $state['acceptance'] ?? [];
+                $verified = $expected !== '' && $machine !== ''
+                          && strcasecmp($machine, (string) ($submitted['machine'] ?? '')) === 0
+                          && strcasecmp($machine, (string) ($state['machine'] ?? '')) === 0
+                          && ($submitted['acceptance_check'] ?? null) === $expected
+                          && ($handoff['acceptance_check'] ?? null) === $expected
+                          && ($state['bridge_task'] ?? null) === $found['id']
+                          && ($acceptance['check'] ?? null) === $expected && ($acceptance['ok'] ?? false) === true;
+                if (!$verified && ($expected !== '' || !empty($handoff['acceptance_check'])
+                                   || !empty($report['actions']) || !empty($report['believes_fixed']))) {
+                    $row['status'] = 'unconfirmed';
+                    $row['why'] = $what . ' requires a passing independent acceptance check'
+                                . ($expected === '' ? '' : ': ' . $expected);
+                    return $row;
+                }
+            }
             $row['status']   = 'met';
             $row['evidence'] = $what . ' done (queued by task ' . $found['id'] . ', found in completed by task '
                              . $found['handoff_task'] . '): ' . self::clip(trim((string) ($state['result'] ?? '')), 160);
+            if (!empty($verified)) {
+                $row['evidence'] .= '; independent check ' . $expected . ' passed: '
+                                  . self::clip((string) ($acceptance['detail'] ?? ''), 160);
+            }
         } elseif ($box === 'failed') {
             $row['status'] = 'failed';
             $row['why']    = $what . ' failed (found in failed by task ' . $found['handoff_task'] . '): '
@@ -769,7 +828,11 @@ final class SqliteRequestStore implements IRequestStore
                                       WHERE t.agent = 'printer' AND t.operation = 'print_status' AND t.client_id = ? AND t.prompt = ?
                                       AND t.state = ? ORDER BY r.completed_at DESC LIMIT 1");
         $read  = $this->pdo->prepare("SELECT t.id, r.details FROM tasks t JOIN task_results r ON r.task_id = t.id
-                                      WHERE t.client_id = ? AND t.agent = ? AND t.operation = ? AND t.state = ? AND r.details LIKE ? ESCAPE '!'
+                                      WHERE t.client_id = ? AND t.agent = ? AND t.operation = ? AND t.state = ?
+                                      AND json_extract(r.details, '$.handoff_state.id') = ?
+                                      AND json_extract(r.details, '$.handoff_state.machine') = ? COLLATE NOCASE
+                                      AND NOT EXISTS (SELECT 1 FROM request_tasks other WHERE other.task_id = t.id
+                                                      AND other.origin = 'declared' AND other.request_id <> ?)
                                       ORDER BY r.completed_at DESC, t.id DESC LIMIT 1");
         $owner = $this->find($requestId)['client_id'] ?? '';
         foreach ($rows as &$row) {
@@ -780,7 +843,7 @@ final class SqliteRequestStore implements IRequestStore
             $id = is_array($handoff) && is_array($handoff['prompt'] ?? null) ? (string) ($handoff['prompt']['id'] ?? '') : '';
             if (preg_match('/^[0-9]{8}T[0-9]{6}Z_[0-9a-f]{8}_from_[a-z][a-z0-9-]{0,60}$/', $id)) {
                 $read->execute([$owner, (string) ($handoff['agent'] ?? $row['agent']), (string) ($handoff['operation'] ?? 'inspect'),
-                                TaskState::SUCCEEDED, '%' . str_replace('_', '!_', $id) . '%']);
+                                TaskState::SUCCEEDED, $id, (string) ($handoff['prompt']['machine'] ?? ''), $requestId]);
                 $hit = $read->fetch(PDO::FETCH_ASSOC);
                 $seen = $hit === false ? null : (RequestPolicy::json($hit['details'])['handoff_state'] ?? null);
                 if (is_array($seen) && ($seen['id'] ?? '') === $id) {
@@ -915,7 +978,19 @@ final class RequestWatch
             }
             $deliverables[] = ['key' => 'd' . ($i + 1), 'label' => self::text($d, 'label', 120), 'agent' => self::text($d, 'agent', 40),
                                'operation' => self::text($d, 'operation', 40), 'match' => self::text($d, 'match', 120),
-                               'post_office_reply' => ($d['post_office_reply'] ?? false) === true];
+                               'post_office_reply' => ($d['post_office_reply'] ?? false) === true,
+                               'acceptance_check' => self::text($d, 'acceptance_check', 80),
+                               'acceptance_machine' => self::text($d, 'acceptance_machine', 40)];
+            $check = $deliverables[$i]['acceptance_check'];
+            $machine = $deliverables[$i]['acceptance_machine'];
+            if ($check !== '' || $machine !== '') {
+                if ($deliverables[$i]['agent'] !== 'machine-supervisor' || $deliverables[$i]['operation'] !== 'implement'
+                    || !preg_match('/^[a-z0-9][a-z0-9-]{0,79}$/D', $check)
+                    || !preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/D', $machine)) {
+                    throw new BridgeError(422, 'invalid_request',
+                                          'acceptance requires a check and machine on a machine-supervisor implement deliverable');
+                }
+            }
             if (!in_array($deliverables[$i]['agent'], $agents, true) && $agents !== []) {
                 $agents[] = $deliverables[$i]['agent'];
             }
@@ -1060,15 +1135,15 @@ final class RequestWatch
         $evidence = $a['evidence'];
         if ($outcome === 'completed') {
             $tasks = array_values(array_filter($this->store->tasks($row['id']), function ($t) {
-                return !$this->policy->isCheck((string) $t['operation']);
+                return !$this->policy->isCheckTask($t);
             }));
-            $done  = array_filter($tasks, function ($t) { return $t['state'] === TaskState::SUCCEEDED; });
+            $done  = array_filter($tasks, [$this->policy, 'completedTask']);
             if ($a['deliverables'] !== [] && !$a['complete']) {
                 throw new BridgeError(409, 'not_complete', 'not every deliverable has evidence: ' . implode('; ', $a['pending'])
                                                           . '. A request is never completed because something was submitted.');
             }
             if ($a['deliverables'] === [] && ($tasks === [] || count($done) !== count($tasks))) {
-                throw new BridgeError(409, 'not_complete', 'completed needs every linked task succeeded (it has ' . count($done)
+                throw new BridgeError(409, 'not_complete', 'completed needs evidence from every linked task (it has ' . count($done)
                                                           . ' of ' . count($tasks) . '); close it as failed or cancelled instead');
             }
             $evidence[] = 'closed by ' . $who->label . ': ' . $reason;
@@ -1267,7 +1342,7 @@ final class RequestWatch
             foreach (array_reverse($tasks) as $t) {
                 if (TaskState::isTerminal($t['state']) === false) {
                     $keep[$t['id']] = true;
-                } elseif ($left > 0 && $this->policy->isCheck((string) $t['operation']) === $checks) {
+                } elseif ($left > 0 && $this->policy->isCheckTask($t) === $checks) {
                     $keep[$t['id']] = true;
                     $left--;
                 }
@@ -1306,7 +1381,7 @@ final class RequestWatch
                  'pending' => $open ? $a['pending'] : [], 'deliverables' => $a['deliverables'],
                  'child_tasks' => array_map(function ($t) {
                      return ['task_id' => $t['id'], 'agent' => $t['agent'], 'operation' => $t['operation'], 'state' => $t['state'],
-                             'attempts' => (int) $t['attempts'], 'status_check' => $this->policy->isCheck((string) $t['operation']),
+                             'attempts' => (int) $t['attempts'], 'status_check' => $this->policy->isCheckTask($t),
                              // declared: its submitter named this request. adopted: the gateway
                              // attached it because this was the newest open request at the time,
                              // which is not a claim that it is this request's work.
@@ -1493,6 +1568,8 @@ final class RequestTools implements IToolFamily
                                                     'type' => 'object', 'required' => ['label', 'agent', 'operation'],
                                                     'properties' => ['label' => ['type' => 'string'], 'agent' => ['type' => 'string'],
                                                                      'operation' => ['type' => 'string'],
+                                                                     'acceptance_check' => ['type' => 'string', 'maxLength' => 80],
+                                                                     'acceptance_machine' => ['type' => 'string', 'maxLength' => 40],
                                                                      'match' => ['type' => 'string', 'description' =>
                                                                          'Task identifying words, or a Sheila operation selector such as '
                                                                          . 'sheila:status, sheila:run_adw:sheila_selftest, or sheila:message']]]],

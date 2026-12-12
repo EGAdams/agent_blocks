@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -41,7 +42,7 @@ def test_reading_a_mailbox_is_inspect_and_becomes_flags():
 
 
 def test_a_todo_is_implement_and_its_text_is_one_value():
-    c = Commands( ans( line="todo queued on R46" ))
+    c = Commands( ans( line="todo queued on R46", id=MESSAGE, machine="R46" ))
     text = "Find out why --the scanner; restarted `last night` && say so."
     out = run( MachineSupervisorAgent( c, FakeClock()), task({ "supervisor": "todo", "machine": "R46", "text": text }))
     assert out.kind == OutcomeKind.SUCCEEDED
@@ -60,7 +61,17 @@ def test_a_queued_todo_names_the_read_that_proves_it_done():
     assert handoff[ "agent" ] == "machine-supervisor" and handoff[ "operation" ] == "inspect"
     c = Commands( ans( line="todo queued", id="../../etc/passwd" ))     # an id that is not one names no read
     out = run( MachineSupervisorAgent( c, FakeClock()), task({ "supervisor": "todo", "machine": "SQMC", "text": "x" }))
-    assert out.kind == OutcomeKind.SUCCEEDED and "handoff" not in out.details
+    assert out.kind == OutcomeKind.FAILED and not out.retryable and "handoff" not in out.details
+
+
+def test_a_blocker_after_the_display_excerpt_reaches_the_gateway():
+    report = {"reached": True, "diagnosis": "machine healthy " * 40, "needs": "Release review required"}
+    message = {"id": MESSAGE, "task_type": "todo", "result": json.dumps(report)}
+    c = Commands(ans(machine="SQMC", box="completed", message=message))
+    out = run(MachineSupervisorAgent(c, FakeClock()),
+              task({"supervisor": "read", "machine": "SQMC", "id": MESSAGE}, "inspect"))
+    assert out.details["handoff_state"]["report"]["needs"] == report["needs"]
+    assert "Release review required" not in out.details["handoff_state"]["result"]
 
 
 def test_a_read_says_which_box_the_message_is_in():
@@ -139,7 +150,7 @@ def test_an_unreachable_mailbox_is_retryable_and_a_missing_message_is_not():
 
 
 def test_a_todo_being_handed_over_ignores_cancel_but_a_read_stops():
-    c = Commands( ans(), ticks=2 )
+    c = Commands( ans( id=MESSAGE, machine="BATI" ), ticks=2 )
     out = run( MachineSupervisorAgent( c, FakeClock()), task({ "supervisor": "todo", "machine": "BATI", "text": "x" }),
                [ "continue", "cancel", "cancel" ])
     assert out.kind == OutcomeKind.SUCCEEDED and not c.last.stopped

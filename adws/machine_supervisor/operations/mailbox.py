@@ -13,7 +13,7 @@ from ..interfaces import (IClock, IHandoffBoxes, ILock, IMachineCatalog, IOutbox
                           IWatchState)
 from ..models import Machine
 from ..outcomes import NOT_FOUND, UNREACHABLE
-from .todo import queued_todos
+from .todo import ACCEPTANCE_CHECK, ACCEPTANCE_KINDS, interrupted_todos, queued_todos
 
 SCRIPT = "adw_machine_mailbox.py"
 SUPERVISOR = "supervisor"
@@ -62,8 +62,19 @@ class Mailboxes:
             return False, f"{self._catalog.me().agent} holds no message {envelope_id}", {
                 "machine": self._catalog.me().name, "state": NOT_FOUND}
         box, envelope = found
-        return True, f"{envelope_id} is in {box}", {"machine": self._catalog.me().name, "box": box,
-                                                     "message": json.loads(envelope.model_dump_json())}
+        me = self._catalog.me()
+        line = f"{envelope_id} is in {box}"
+        data = {"machine": me.name, "box": box, "message": json.loads(envelope.model_dump_json())}
+        name = envelope.context.get(ACCEPTANCE_CHECK)
+        if box == "completed" and envelope.task_type == "todo" and name:
+            check = next((item for item in me.checks if item.name == name), None)
+            if check is None or check.kind not in ACCEPTANCE_KINDS:
+                data["acceptance"] = {"check": name, "ok": False, "detail": "read-only check is no longer configured"}
+            else:
+                data["acceptance"] = self._probe.look(check).model_dump()
+            verdict = "passed" if data["acceptance"]["ok"] else "failed"
+            line += f"; independent check {name} {verdict}"
+        return True, line, data
 
     def status(self, machine: str) -> Answer:
         there = self._elsewhere(machine)
@@ -78,6 +89,8 @@ class Mailboxes:
                                for name, held in state.unresolved.items() if held.until > now},
                 "wakes_last_24h": len([at for at in state.wakes if (now - at).total_seconds() < 86400]),
                 "held_mail": len(self._outbox.pending()), "outbox": len(self._boxes.box("outbox"))}
+        in_process = interrupted_todos(self._boxes)
+        data.update(todos_in_process=in_process, ready_todos=queued_todos(self._boxes, now))
         if self._watchdog is not None:
             kept = self._watchdog.load()
             data["watchdog"] = {"last_run": kept.last_run.isoformat() if kept.last_run else None,
@@ -88,6 +101,9 @@ class Mailboxes:
             said += f"; failing: {', '.join(failing)}"
         if data["supervisor_awake"]:
             said += "; the supervisor is awake"
+        if in_process or data["queued_todos"]:
+            said += (f"; {in_process} todo(s) in process, {data['ready_todos']} ready of "
+                     f"{data['queued_todos']} queued")
         return True, f"{me.name}: {said}", data
 
     def _elsewhere(self, machine: str) -> Machine | None:

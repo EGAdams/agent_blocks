@@ -148,4 +148,4 @@ class Watch:
                 lines.append("queued todos: worker started")
             elif interrupted_todos(self._boxes):          # its worker died holding it: resume it now, not next todo
                 self._todo_worker.nudge()
-                lines.append("interrupted todo: worker started to resume it")
+                lines.append("interrupted todo: worker started recovery")

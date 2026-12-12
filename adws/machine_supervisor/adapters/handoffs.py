@@ -8,7 +8,9 @@
 """
 from __future__ import annotations
 
+import fcntl
 import os
+from contextlib import contextmanager
 from pathlib import Path
 
 from agent_comms.models import Envelope, TaskStatus, utc_now
@@ -67,51 +69,92 @@ class FileHandoffBoxes:
                 return path, held
         return None
 
-    def receive(self, envelope: Envelope) -> Envelope:
+    @contextmanager
+    def _inbox_lock(self):
+        self._root.mkdir(parents=True, exist_ok=True)
+        with (self._root / ".inbox.lock").open("a") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            yield
+
+    def accept(self, envelope: Envelope, rejection: str | None = None) -> tuple[str, Envelope] | None:
+        """File the envelope once, or return the original and its inbox location."""
         if not ID_PATTERN.match(envelope.id):
             raise Refused(f"not a handoff id: {envelope.id[:80]}")
-        if any(self._where(envelope.id, box) for box in INBOX):
+        with self._inbox_lock():
+            held = self._find(envelope.id)
+            if held is not None and held[0] in INBOX:
+                return held
+            key = envelope.context.get("bridge_task")
+            if envelope.task_type == "todo" and key:
+                for name in INBOX:
+                    for existing in self.box(name):
+                        if (existing.task_type == "todo" and existing.sender == envelope.sender
+                                and existing.context.get("bridge_task") == key):
+                            return name, existing
+            box = "new"
+            if rejection is not None:
+                running = advance(envelope, TaskStatus.RUNNING)
+                envelope = advance(running.model_copy(update={"error": rejection, "performer": envelope.recipient}),
+                                   TaskStatus.FAILED)
+                box = "failed"
+            write_atomic(self._folders[box] / filename(envelope), envelope.model_dump_json(indent=2))
+            return None
+
+    def receive(self, envelope: Envelope) -> Envelope:
+        if self.accept(envelope) is not None:
             raise Refused(f"handoff {envelope.id} was already received")
-        write_atomic(self._folders["new"] / filename(envelope), envelope.model_dump_json(indent=2))
         return envelope
 
     def claim(self, envelope_id: str) -> Envelope | None:
-        waiting = self._where(envelope_id, "new")
-        if waiting is None:
-            return None
-        taken = self._folders["in_process"] / waiting.name
-        taken.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.rename(waiting, taken)                    # the atomic step: only one claimer wins
-        except FileNotFoundError:
-            return None
-        running = advance(Envelope.model_validate_json(taken.read_text(encoding="utf-8")), TaskStatus.RUNNING)
-        write_atomic(taken, running.model_dump_json(indent=2))
-        return running
+        with self._inbox_lock():
+            waiting = self._where(envelope_id, "new")
+            if waiting is None:
+                return None
+            queued = Envelope.model_validate_json(waiting.read_text(encoding="utf-8"))
+            failed = self._where(envelope_id, "failed")
+            if failed is not None and queued.context.get("requeued"):
+                old = Envelope.model_validate_json(failed.read_text(encoding="utf-8"))
+                if old.completed_at is not None and queued.enqueued_at is not None and queued.enqueued_at >= old.completed_at:
+                    failed.unlink()  # a committed manual requeue superseded this older failure
+            taken = self._folders["in_process"] / waiting.name
+            taken.parent.mkdir(parents=True, exist_ok=True)
+            os.rename(waiting, taken)
+            running = advance(queued, TaskStatus.RUNNING)
+            write_atomic(taken, running.model_dump_json(indent=2))
+            return running
 
     def release(self, envelope: Envelope) -> Envelope:
-        waiting = advance(envelope, TaskStatus.QUEUED)
-        self._move(envelope, "in_process", "new", waiting)
-        return waiting
+        with self._inbox_lock():
+            waiting = advance(envelope, TaskStatus.QUEUED)
+            self._move(envelope, "in_process", "new", waiting)
+            return waiting
 
     def requeue(self, envelope_id: str, why: str) -> Envelope | None:
         """The one way out of inbox/failed, which agent_comms' lifecycle treats as final: same id, same file name,
         back in inbox/new, with the failure it had kept in its context. Written before the failed file is removed."""
-        failed = self._where(envelope_id, "failed")
-        if failed is None:
-            return None
-        old = Envelope.model_validate_json(failed.read_text(encoding="utf-8"))
-        waiting = old.model_copy(update={
-            "status": TaskStatus.QUEUED, "enqueued_at": utc_now(), "completed_at": None, "result": None,
-            "error": None, "context": {**old.context, "requeued": why[:300], "previous_error": (old.error or "")[:500]}})
-        write_atomic(self._folders["new"] / failed.name, waiting.model_dump_json(indent=2))
-        failed.unlink(missing_ok=True)
-        return waiting
+        with self._inbox_lock():
+            failed = self._where(envelope_id, "failed")
+            if failed is None:
+                return None
+            old = Envelope.model_validate_json(failed.read_text(encoding="utf-8"))
+            waiting = old.model_copy(update={
+                "status": TaskStatus.QUEUED, "enqueued_at": utc_now(), "completed_at": None, "result": None,
+                "error": None, "context": {**old.context, "requeued": why[:300], "previous_error": (old.error or "")[:500]}})
+            write_atomic(self._folders["new"] / failed.name, waiting.model_dump_json(indent=2))
+            failed.unlink(missing_ok=True)
+            return waiting
 
     def settle(self, envelope: Envelope, ok: bool) -> Envelope:
-        done = advance(envelope, TaskStatus.SUCCEEDED if ok else TaskStatus.FAILED)
-        self._move(envelope, "in_process", "completed" if ok else "failed", done)
-        return done
+        with self._inbox_lock():
+            done = advance(envelope, TaskStatus.SUCCEEDED if ok else TaskStatus.FAILED)
+            self._move(envelope, "in_process", "completed" if ok else "failed", done)
+            return done
+
+    def recover_inbox(self) -> None:
+        with self._inbox_lock():
+            for envelope in self.box("in_process"):
+                if envelope.task_type == "todo":
+                    self._recover_pending(envelope)
 
     def box(self, name: str) -> list[Envelope]:
         found = []
@@ -124,9 +167,13 @@ class FileHandoffBoxes:
         return found
 
     def find(self, envelope_id: str) -> tuple[str, Envelope] | None:
+        with self._inbox_lock():
+            return self._find(envelope_id)
+
+    def _find(self, envelope_id: str) -> tuple[str, Envelope] | None:
         if not ID_PATTERN.match(envelope_id):
             return None
-        for name in BOXES:
+        for name in ("new", "completed", "failed", "in_process", *BOXES[len(INBOX):]):
             path = self._where(envelope_id, name)
             if path is not None:
                 try:
@@ -134,6 +181,18 @@ class FileHandoffBoxes:
                 except (ValueError, FileNotFoundError):
                     continue
         return None
+
+    def _recover_pending(self, envelope: Envelope) -> None:
+        """Repair an interrupted local file transition while holding the inbox mutex."""
+        source = self._folders["in_process"] / filename(envelope)
+        if any(self._where(envelope.id, name) for name in ("new", "completed", "failed")):
+            # The target became durable before the process died removing the source.
+            source.unlink(missing_ok=True)
+        elif envelope.status is TaskStatus.QUEUED:
+            # Claim moved the file but died before recording RUNNING or starting the action.
+            target = self._folders["new"] / source.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(source, target)
 
     def _where(self, envelope_id: str, box: str) -> Path | None:
         if not ID_PATTERN.match(envelope_id):

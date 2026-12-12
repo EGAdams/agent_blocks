@@ -11,4 +11,4 @@ Rules:
 6. Say only what you saw. "Tests pass" only for tests you ran and saw pass; if you could not run them, say so.
 
 Finish with exactly one JSON object as the last thing you write, and nothing after it:
-{"diagnosis": "where the request stands and what you did, in at most three plain sentences", "actions": ["each file you changed"], "believes_fixed": true or false, "needs": "the one thing a person must now do or decide, in one sentence; empty only if nothing"}
+{"diagnosis": "where the request stands and what you did, in at most three plain sentences", "actions": ["each file you changed"], "believes_fixed": true or false, "needs": "the prerequisite another owner must clear, in one sentence; empty when there is no known prerequisite", "needs_owner": "use the name of an existing agent on this request if that agent can clear it; use EG only for a genuinely human decision or physical action; otherwise empty"}

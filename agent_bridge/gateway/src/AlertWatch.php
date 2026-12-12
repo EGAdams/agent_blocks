@@ -64,6 +64,7 @@ interface IAlertStore
     /** Sticky alerts are resolved by an acknowledgement; the rest are muted until their condition clears. */
     public function acknowledge(string $id, string $by, string $note, int $now): ?array;
     public function markShown(array $ids, string $to, int $now): void;
+    public function claimNotice(string $id, string $to, int $now): bool;
     /**
      * Records that the party a condition concerns has been told about it some other way (it read the failed
      * task's result, or the refusal was its submit reply): an open alert under $key is resolved with
@@ -562,6 +563,14 @@ final class SqliteAlertStore implements IAlertStore
         }
     }
 
+    public function claimNotice(string $id, string $to, int $now): bool
+    {
+        $stmt = $this->pdo->prepare('UPDATE alerts SET shown_count = 1, last_shown_at = ?, last_shown_to = ?
+                                     WHERE id = ? AND shown_count = 0 AND acknowledged_at IS NULL AND resolved_at IS NULL');
+        $stmt->execute([$now, $to, $id]);
+        return $stmt->rowCount() === 1;
+    }
+
     public function settle(string $key, array $candidate, string $resolution, string $by, int $now): bool
     {
         return Database::immediate($this->pdo, function () use ($key, $candidate, $resolution, $by, $now) {
@@ -1040,23 +1049,44 @@ final class AlertNotice
         try {
             $now     = $this->clock->now();
             $pending = array_values(array_filter($this->watch->store()->open(), function ($a) use ($who) {
-                return $a['acknowledged_at'] === null && $this->viewers->visible($who, $a);
+                if ($a['acknowledged_at'] !== null || !$this->viewers->visible($who, $a)) {
+                    return false;
+                }
+                if ($a['kind'] !== 'request_blocked') {
+                    return true;
+                }
+                $details = json_decode((string) $a['details'], true);
+                // Keep all blockers on the board. Only interrupt for a human-owned prerequisite.
+                return (int) $a['shown_count'] === 0 && ($details['human_action'] ?? false) === true;
             }));
             if ($pending === []) {
                 return $result;
             }
             usort($pending, function ($a, $b) { return (int) $b['level'] <=> (int) $a['level']; });
             $lines = [];
+            $ordinary = [];
             foreach (array_slice($pending, 0, self::MAX_LISTED) as $a) {
                 $v       = AlertWatch::view($a, $now);
+                if ($v['kind'] === 'request_blocked' && is_array($v['details'])) {
+                    if (!$this->watch->store()->claimNotice($a['id'], $who->label, $now)) {
+                        continue;
+                    }
+                    $lines[] = '- Say only: "' . $v['details']['spoken'] . '". Alert ' . $v['alert_id']
+                             . ' has the full details in bridge_alerts.';
+                    continue;
+                }
+                $ordinary[] = $a['id'];
                 $lines[] = '- [' . strtoupper($v['severity']) . '] ' . $v['alert_id'] . ($v['task_id'] ? ' (job ' . $v['task_id'] . ')' : '')
                          . ', for ' . $v['duration'] . ': ' . rtrim($v['problem'], '. ') . '. Recommended: ' . $v['recommended_action'];
+            }
+            if ($lines === []) {
+                return $result;
             }
             $more = count($pending) > self::MAX_LISTED ? "\n(" . (count($pending) - self::MAX_LISTED) . ' more: call bridge_alerts.)' : '';
             $result['content'][] = ['type' => 'text', 'text' => 'BRIDGE ALERTS -- ' . count($pending)
                 . " unacknowledged. Tell EG about these before carrying on, then call bridge_alert_acknowledge for each:\n"
                 . implode("\n", $lines) . $more];
-            $this->watch->store()->markShown(array_column(array_slice($pending, 0, self::MAX_LISTED), 'id'), $who->label, $now);
+            $this->watch->store()->markShown($ordinary, $who->label, $now);
         } catch (\Throwable $e) {
             error_log('agent-bridge alert notice: ' . get_class($e));
         }

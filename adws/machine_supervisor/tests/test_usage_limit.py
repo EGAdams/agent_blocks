@@ -39,7 +39,7 @@ def test_the_claude_limit_message_gives_the_reset_time():
 
 def test_a_todo_that_hit_the_usage_limit_goes_back_in_the_queue_and_is_done_after_the_reset(sites):  # noqa: F811
     bati, sqmc = sites["BATI"], sites["SQMC"]
-    ok, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "Sheila readiness", "chatgpt-bridge")
+    ok, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "Sheila readiness", "chatgpt-bridge", resume_safe=True)
     agent, clock = LimitedAgent(), FakeClock()
     lines = worker(sqmc, agent, clock).work()
     assert "usage limit" in lines[0]
@@ -57,7 +57,7 @@ def test_a_todo_that_hit_the_usage_limit_goes_back_in_the_queue_and_is_done_afte
 
 def test_a_todo_already_failed_by_the_limit_is_retried_only_when_named(sites):  # noqa: F811
     bati, sqmc = sites["BATI"], sites["SQMC"]
-    _, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "Sheila readiness", "chatgpt-bridge")
+    _, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "Sheila readiness", "chatgpt-bridge", resume_safe=True)
     claimed = sqmc.stores.boxes.claim(data["id"])                      # how BATI filed it before the fix
     sqmc.stores.boxes.settle(claimed.model_copy(update={"error": LIMIT}), ok=False)
     agent, clock = LimitedAgent(), FakeClock()
@@ -77,3 +77,13 @@ def test_a_todo_that_failed_for_another_reason_is_not_retried(sites):  # noqa: F
     lines = worker(sqmc, agent, FakeClock()).work(data["id"])
     assert "not retried" in lines[0] and agent.seen == []
     assert sqmc.stores.boxes.find(data["id"])[0] == "failed"
+
+
+def test_a_provider_error_without_replay_safety_requires_reconciliation(sites):
+    bati, sqmc = sites["BATI"], sites["SQMC"]
+    _, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "may have external effects", "chatgpt-bridge")
+    agent, clock = LimitedAgent(), FakeClock()
+    assert "failed" in worker(sqmc, agent, clock).work()[0]
+    assert sqmc.stores.boxes.find(data["id"])[0] == "failed"
+    assert "not retried" in worker(sqmc, agent, clock).work(data["id"])[0]
+    assert agent.seen == [data["id"]]

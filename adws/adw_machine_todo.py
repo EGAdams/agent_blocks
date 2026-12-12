@@ -33,6 +33,8 @@ def main() -> int:
     parser.add_argument("--text")
     parser.add_argument("--client", default="operator")
     parser.add_argument("--task-id", default="")
+    parser.add_argument("--resume-safe", choices=("true",), help="allow one retry after interruption")
+    parser.add_argument("--acceptance-check", default="", help="configured machine check required for completion")
     parser.add_argument("--json-out")
     args = parser.parse_args()
     if not args.work and not (args.machine and args.text and args.text.strip()):
@@ -45,7 +47,9 @@ def main() -> int:
         state = kit.todo_worker.state
         said = "the supervisor is busy; todos stay queued" if state == "busy" else f"{len(lines)} todo(s) touched"
         return finish(args.json_out, True, said, {"lines": lines}, adw_id, state=state)
-    ok, line, data = kit.todo_poster.post(args.machine, args.text.strip(), args.client, args.task_id)
+    ok, line, data = kit.todo_poster.post(args.machine, args.text.strip(), args.client, args.task_id,
+                                          resume_safe=args.resume_safe == "true",
+                                          acceptance_check=args.acceptance_check)
     kit.log.line(f"todo: {line}")
     return finish(args.json_out, ok, line, data, adw_id)
 

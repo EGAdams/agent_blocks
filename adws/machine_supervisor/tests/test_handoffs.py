@@ -9,7 +9,7 @@ from machine_supervisor.adapters.agent import PeerRepairAgent
 from machine_supervisor.adapters.usage_limit import ClaudeUsageLimit
 from machine_supervisor.adapters.mailer import ChainMailer, PeerMailer
 from machine_supervisor.errors import Refused, Undelivered
-from machine_supervisor.models import Alert, Incident, Mail
+from machine_supervisor.models import AgentReport, Alert, Incident, Mail
 from machine_supervisor.operations.alerting import AllMachinesAlerter
 from machine_supervisor.operations.courier import Courier
 from machine_supervisor.operations.handlers import AlertHandler, AskHandler, HelpHandler, MailHandler
@@ -137,6 +137,51 @@ def test_a_todo_is_queued_then_worked_and_readable_from_another_machine(sites):
     assert box == "completed" and "did: check the scanner" in done.result and done.sender == "chatgpt-bridge"
 
 
+def test_an_out_of_scope_todo_is_failed_and_keeps_the_report(sites):
+    bati, sqmc = sites["BATI"], sites["SQMC"]
+    _, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "run release tests", "operator")
+    sqmc.agent.work = lambda todo: AgentReport(
+        machine="SQMC", role="todo", diagnosis="Machine healthy; release work is outside my scope.",
+        needs="Release engineer must run the tests."
+    )
+    assert "failed" in _worker(sqmc).work()[0]
+    box, envelope = sqmc.stores.boxes.find(data["id"])
+    assert box == "failed"
+    assert envelope.error == "Release engineer must run the tests."
+    assert "Machine healthy" in envelope.result
+
+
+def test_status_counts_claimed_and_deferred_todos_separately(sites):
+    bati, sqmc = sites["BATI"], sites["SQMC"]
+    poster = TodoPoster(bati.catalog, bati.courier)
+    _, _, claimed = poster.post("SQMC", "claimed", "operator")
+    _interrupted(sqmc, claimed)
+    _, _, delayed = poster.post("SQMC", "usage limited", "operator")
+    todo = sqmc.stores.boxes.claim(delayed["id"])
+    sqmc.stores.boxes.release(todo.model_copy(update={"context": {"not_before": "2126-01-01T00:00:00Z"}}))
+    ok, summary, state = boxes_for(sqmc, Remote(sites)).status("SQMC")
+    assert ok and "1 todo(s) in process, 0 ready of 1 queued" in summary
+    assert (state["todos_in_process"], state["ready_todos"], state["queued_todos"]) == (1, 0, 1)
+
+
+def test_a_completed_todo_runs_its_declared_check_separately(sites):
+    bati, sqmc = sites["BATI"], sites["SQMC"]
+    poster = TodoPoster(bati.catalog, bati.courier)
+    assert not poster.post("SQMC", "inspect", "operator", acceptance_check="unconfigured")[0]
+    check = sqmc.catalog.me().checks[0].name
+    ok, _, data = poster.post("SQMC", "inspect", "operator", acceptance_check=check)
+    assert ok
+    reader = boxes_for(sqmc, Remote(sites))
+    assert "acceptance" not in reader.read("SQMC", data["id"])[2]
+    _worker(sqmc).work()
+    failed_reader = Mailboxes(sqmc.catalog, sqmc.stores.boxes, Remote(sites), FakeProbe({check}),
+                              sqmc.stores.state, FakeLock(), sqmc.stores.outbox, FakeClock())
+    assert failed_reader.read("SQMC", data["id"])[2]["acceptance"] == {"check": check, "ok": False, "detail": "down"}
+    passed_reader = Mailboxes(sqmc.catalog, sqmc.stores.boxes, Remote(sites), FakeProbe(),
+                              sqmc.stores.state, FakeLock(), sqmc.stores.outbox, FakeClock())
+    assert passed_reader.read("SQMC", data["id"])[2]["acceptance"] == {"check": check, "ok": True, "detail": "up"}
+
+
 def test_the_same_bridge_task_is_filed_once_and_the_resend_names_the_first(sites):
     # 2026-11-27: a Bridge task handed out again (lease lost, or resent) must not give the supervisor the work twice.
     bati, sqmc = sites["BATI"], sites["SQMC"]
@@ -154,6 +199,25 @@ def test_the_same_bridge_task_is_filed_once_and_the_resend_names_the_first(sites
     assert poster.post("SQMC", "check the scanner", "toyota-bridge", "t_1")[2]["id"] != first["id"]
     assert poster.post("SQMC", "x", "operator")[2]["id"] != poster.post("SQMC", "x", "operator")[2]["id"]
     assert queued_todos(sqmc.stores.boxes) == 4
+
+
+def test_concurrent_delivery_with_different_envelope_ids_admits_one_todo(sites):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    sqmc = sites["SQMC"]
+    pair = Barrier(2)
+
+    def deliver(_):
+        asked = envelopes.request("chatgpt-bridge", "supervisor-sqmc", "todo", "check disk",
+                                  {"bridge_task": "t_once"}, 50, FakeClock().now())
+        pair.wait()
+        return sqmc.receiver.receive(asked.model_dump_json())
+
+    with ThreadPoolExecutor(2) as pool:
+        replies = list(pool.map(deliver, range(2)))
+    assert len({r.context.get("filed_as", r.correlation_id) for r in replies}) == 1
+    assert queued_todos(sqmc.stores.boxes) == sqmc.nudge.nudges == 1
 
 
 def test_a_todo_from_a_stranger_is_refused_and_never_worked(sites):
@@ -185,7 +249,7 @@ def _worker(sqmc):
 def test_an_interrupted_todo_is_resumed_once_and_finished_not_failed(sites):
     # 2026-11-27: an orphan in in_process used to be failed outright ("the worker stopped before finishing").
     bati, sqmc = sites["BATI"], sites["SQMC"]
-    ok, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "check the scanner", "chatgpt-bridge", "task-1")
+    ok, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "check the scanner", "chatgpt-bridge", "task-1", resume_safe=True)
     _interrupted(sqmc, data)
     lines = _worker(sqmc).work()
     assert "interrupted; back in the queue to resume (1 of 1)" in lines[0] and "done" in lines[1]
@@ -197,16 +261,68 @@ def test_an_interrupted_todo_is_resumed_once_and_finished_not_failed(sites):
 
 def test_a_todo_interrupted_again_after_its_resume_fails_and_is_not_tried_forever(sites):
     bati, sqmc = sites["BATI"], sites["SQMC"]
-    _, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "risky", "chatgpt-bridge")
+    _, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "read-only check", "chatgpt-bridge", resume_safe=True)
     _interrupted(sqmc, data)
     sqmc.agent.work = lambda envelope: (_ for _ in ()).throw(SystemExit("killed"))   # the worker dies again
     with pytest.raises(SystemExit):
         _worker(sqmc).work()
     assert interrupted_todos(sqmc.stores.boxes) == 1
     lines = _worker(sqmc).work()
-    assert "failed (the worker stopped before finishing it, again after resuming)" in lines[0] and len(lines) == 1
+    assert "failed (the worker stopped again after 1 resume" in lines[0] and len(lines) == 1
     box, failed = sqmc.stores.boxes.find(data["id"])
     assert box == "failed" and "again after 1 resume" in failed.error
+
+
+def test_crash_before_recording_the_claim_restores_queued_work(sites):
+    bati, sqmc = sites["BATI"], sites["SQMC"]
+    _, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "not started", "operator")
+    folder = sqmc.stores.boxes._root / "inbox"
+    pending = folder / "in_process"
+    pending.mkdir()
+    queued = next((folder / "new").glob("*.json"))
+    queued.rename(pending / queued.name)
+    assert "done" in _worker(sqmc).work()[0]
+    assert sqmc.stores.boxes.find(data["id"])[0] == "completed"
+    assert sqmc.agent.seen == [(data["id"], "todo")]
+
+
+def test_crash_after_terminal_write_does_not_replay_the_old_running_file(sites):
+    bati, sqmc = sites["BATI"], sites["SQMC"]
+    _, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "done", "operator", resume_safe=True)
+    folder = sqmc.stores.boxes._root / "inbox"
+    claimed = sqmc.stores.boxes.claim(data["id"])
+    source = next((folder / "in_process").glob("*.json"))
+    raw = source.read_text()
+    sqmc.stores.boxes.settle(claimed.model_copy(update={"result": "done"}), ok=True)
+    source.write_text(raw)
+    assert _worker(sqmc).work() == []
+    assert sqmc.agent.seen == [] and not source.exists()
+    assert sqmc.stores.boxes.find(data["id"])[0] == "completed"
+
+
+def test_crash_after_writing_a_manual_requeue_keeps_the_new_attempt(sites):
+    bati, sqmc = sites["BATI"], sites["SQMC"]
+    _, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "safe", "operator", resume_safe=True)
+    boxes = sqmc.stores.boxes
+    claimed = boxes.claim(data["id"])
+    boxes.settle(claimed.model_copy(update={"error": "quota"}), ok=False)
+    failed = next((boxes._root / "inbox" / "failed").glob("*.json"))
+    raw = failed.read_text()
+    assert boxes.requeue(data["id"], "quota reset") is not None
+    failed.write_text(raw)
+    assert boxes.claim(data["id"]) is not None
+    boxes.recover_inbox()
+    assert boxes.find(data["id"])[0] == "in_process"
+    assert not failed.exists()
+
+
+def test_an_interrupted_todo_with_unspecified_retry_safety_is_not_run_again(sites):
+    bati, sqmc = sites["BATI"], sites["SQMC"]
+    _, _, data = TodoPoster(bati.catalog, bati.courier).post("SQMC", "might have external effects", "operator")
+    _interrupted(sqmc, data)
+    assert "reconcile possible effects" in _worker(sqmc).work()[0]
+    assert sqmc.stores.boxes.find(data["id"])[0] == "failed"
+    assert sqmc.agent.seen == []
 
 
 def test_a_resumed_todos_brief_says_check_what_the_first_attempt_did(tmp_path):

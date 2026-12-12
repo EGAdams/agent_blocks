@@ -80,7 +80,7 @@ def test_a_todo_left_in_process_by_a_dead_worker_starts_the_worker_to_resume_it(
     assert watch.todo.nudges == 0                            # a live worker holds it: leave it alone
     lock.taken.discard("supervisor")
     outcome = watch.run()
-    assert watch.todo.nudges == 1 and "interrupted todo: worker started to resume it" in outcome.lines
+    assert watch.todo.nudges == 1 and "interrupted todo: worker started recovery" in outcome.lines
 
 
 def test_a_network_outage_wakes_nobody_until_it_is_over(tmp_path):

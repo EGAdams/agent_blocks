@@ -20,7 +20,6 @@ from ..interfaces import IClock, IHandoffBoxes, IHandoffHandler, IMachineCatalog
 
 PEER_ONLY = ("alert", "help", "ask", "mail")
 DEFERRED = "todo"
-INBOX = ("new", "in_process", "completed", "failed")
 ECHO = "echo"               # plain code, no model: from a peer or from a machine this one collects
 
 
@@ -42,35 +41,30 @@ class Receiver:
         if asked.recipient != me or asked.kind is not MessageKind.REQUEST or not envelopes.ID_PATTERN.match(asked.id) \
                 or not envelopes.NAME_PATTERN.match(asked.sender):
             raise Refused(f"not a request for {me}")
-        again = self._already_filed(asked)
-        if again is not None:
-            box, first = again
-            self._log.line(f"handoff {asked.id}: same Bridge task as {first.id} ({box}); not filed again")
-            return self._reply(asked, TaskStatus.QUEUED, f"already filed for {me} as {first.id}, now in {box}; "
-                                                         "not filed again", None, filed_as=first.id)
-        held = self._held(asked.id)
+        asked = asked.model_copy(update={"trace": [*asked.trace, me], "status": TaskStatus.QUEUED, "attempts": 0})
+        why = self._why_not(asked)
+        held = self._boxes.accept(asked, why)
         if held is not None:
             box, first = held
-            self._log.line(f"handoff {asked.id}: carried again; already {box}, not filed or worked again")
+            self._log.line(f"handoff {asked.id}: already filed as {first.id} ({box})")
             status = {"new": TaskStatus.QUEUED, "in_process": TaskStatus.RUNNING}.get(box, first.status)
             result = first.result if box in ("completed", "failed") else f"already received by {me}, now in {box}"
             return self._reply(asked, status, result, first.error if box == "failed" else None, filed_as=first.id)
-        asked = self._boxes.receive(asked.model_copy(update={"trace": [*asked.trace, me], "status": TaskStatus.QUEUED,
-                                                             "attempts": 0}))
         self._log.line(f"handoff {asked.id}: {asked.task_type} from {asked.sender}")
-        why = self._why_not(asked)
-        if why is None and asked.task_type == DEFERRED:
+        if why is not None:
+            self._log.line(f"handoff {asked.id}: refused ({why})")
+            return self._reply(asked, TaskStatus.FAILED, None, why)
+        if asked.task_type == DEFERRED:
             self._todo_worker.nudge()
             return self._reply(asked, TaskStatus.QUEUED, f"queued for {me} as {asked.id}", None)
         claimed = self._boxes.claim(asked.id)
         if claimed is None:
             raise Refused(f"handoff {asked.id} was taken by somebody else")
-        result, error = None, why
-        if why is None:
-            try:
-                result = self._handlers[asked.task_type].handle(claimed)
-            except Exception as failure:                                   # a handler's failure is a failed reply
-                error = f"{type(failure).__name__}: {failure}"[:1000]
+        result, error = None, None
+        try:
+            result = self._handlers[asked.task_type].handle(claimed)
+        except Exception as failure:
+            error = f"{type(failure).__name__}: {failure}"[:1000]
         done = self._boxes.settle(claimed.model_copy(update={"result": result, "error": error, "performer": me}),
                                   ok=error is None)
         self._log.line(f"handoff {asked.id}: {done.status.value}" + (f" ({error})" if error else ""))
@@ -88,21 +82,6 @@ class Receiver:
             allowed = is_peer or asked.sender in self._catalog.policy().todo_senders
             return None if allowed else f"{asked.sender} may not give this supervisor a todo"
         return f"unknown task type '{asked.task_type[:40]}'"
-
-    def _held(self, envelope_id: str) -> tuple[str, Envelope] | None:
-        found = self._boxes.find(envelope_id)
-        return found if found is not None and found[0] in INBOX else None
-
-    def _already_filed(self, asked: Envelope) -> tuple[str, Envelope] | None:
-        task = str(asked.context.get("bridge_task") or "")
-        if asked.task_type != DEFERRED or not task:
-            return None
-        for box in ("new", "in_process", "completed", "failed"):
-            for held in self._boxes.box(box):
-                if held.task_type == DEFERRED and held.sender == asked.sender \
-                        and str(held.context.get("bridge_task") or "") == task:
-                    return box, held
-        return None
 
     def _reply(self, asked: Envelope, outcome: TaskStatus, result: str | None, error: str | None,
                filed_as: str | None = None) -> Envelope:

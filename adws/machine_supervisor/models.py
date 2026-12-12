@@ -143,9 +143,15 @@ class AgentReport(BaseModel):
     diagnosis: str = ""
     actions: list[str] = Field(default_factory=list)
     believes_fixed: bool = False
-    needs: str = ""                     # what only a person or a more capable agent can do
+    needs: str = ""                     # the outstanding prerequisite
+    needs_owner: str = ""               # who can clear it, when known
     cost_usd: float | None = None
     error: str = ""
+
+
+    def todo_blocker(self) -> str:
+        """A usable answer can be read-only. Outstanding prerequisites mean unfinished work."""
+        return self.needs.strip() or ("" if self.diagnosis.strip() else "the agent gave no finding")
 
 
 class Attempt(BaseModel):

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import socket
 import subprocess
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -53,13 +54,24 @@ class GatewayRequestSource:
             return json.load( response )
 
     def summaries( self ) -> list[ dict ]:
-        return self._get( "/requests" )[ "requests" ]
+        rows, cursor, seen = [], None, set()
+        while True:
+            path = "/requests" if cursor is None else "/requests?" + urllib.parse.urlencode({"cursor": cursor})
+            page = self._get(path)
+            rows.extend(page["requests"])
+            cursor = page.get("next_cursor")
+            if cursor is None:
+                return rows
+            if cursor in seen:
+                raise ValueError("the Gateway returned the same request cursor twice")
+            seen.add(cursor)
 
     def request( self, request_id: str ) -> dict:
         return self._get( "/requests/" + request_id )
 
     def open_requests( self ) -> list[ dict ]:
-        return [ self.request( r[ "request_id" ]) for r in self.summaries()]
+        # The list includes every active task and the newest terminal work.
+        return self.summaries()
 
 
 class JsonReportWriter:

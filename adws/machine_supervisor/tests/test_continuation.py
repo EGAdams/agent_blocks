@@ -120,16 +120,48 @@ def test_takes_the_freshest_idle_request_only_and_reports_the_branch(tmp_path):
                Agent(diagnosis="Fixed it.", needs="Try it.")).run()
     assert out.request_id == "rq_new" and out.idle == 2
     assert desk.calls[0] == ("claim", "rq_new", 1380)
-    assert desk.calls[1][3] == "Review and deploy commit abc on branch supervisor/rq_new in SQMC:/w. Try it."
-    assert desk.calls[1][4] == "EG" and len(desk.calls) == 2
+    assert desk.calls[1][3] == "Review and release commit abc on branch supervisor/rq_new in SQMC:/w. Try it."
+    assert desk.calls[1][4] == "request owner" and len(desk.calls) == 2
 
 
 def test_a_report_always_names_something_needed_and_a_stall_is_worked_once(tmp_path):
     desk = Desk()
     work = make(tmp_path, Source(row("rq_a")), desk, agent=Agent(diagnosis="Already done.", believes_fixed=True))
     work.run()
-    assert desk.calls[1][3] == "Confirm it is done and close the request."
+    assert desk.calls[1][3] == "Independently verify the result and attach the evidence."
     assert work.run().note == "nothing to take up" and len(desk.calls) == 2
+
+
+@pytest.mark.parametrize(("report", "changes"), [
+    ({"diagnosis": "Could not ship it.", "needs": "Review required."}, []),
+    ({"diagnosis": "Local tests passed.", "believes_fixed": True}, ["unreleased commit"]),
+    ({"diagnosis": "Blocked.", "believes_fixed": True, "needs": "Release pending."}, []),
+])
+def test_incomplete_work_does_not_set_the_completion_flag(tmp_path, report, changes):
+    desk = Desk()
+    work = make(tmp_path, Source(row("rq_a")), desk, Folders(changes), Agent(**report))
+    work.run()
+    assert not FileFollowUpLedger(tmp_path / "c.json").load().records["rq_a@1000"].done
+
+
+def test_a_pass_without_a_known_prerequisite_releases_the_lease_and_retries_at_most_twice(tmp_path):
+    desk = Desk()
+    work = make(tmp_path, Source(row("rq_a")), desk, agent=Agent(diagnosis="I could not finish the inspection."))
+    for _ in range(3):
+        work.run()
+    assert [c[0] for c in desk.calls] == ["claim", "release"] * PER_REQUEST
+
+
+def test_an_existing_agent_owns_the_prerequisite_when_it_can_clear_it(tmp_path):
+    class WorkWithReviewer(Source):
+        def request(self, request_id):
+            return {"request_id": request_id, "client": "chatgpt", "deliverables": [{"agent": "codex"}]}
+
+    desk = Desk()
+    work = make(tmp_path, WorkWithReviewer(row("rq_a")), desk,
+                agent=Agent(diagnosis="Candidate ready.", needs="Review the checks.", needs_owner="codex"))
+    work.run()
+    assert desk.calls[-1] == ("report", "rq_a", "Candidate ready.", "Review the checks.", "codex")
 
 
 @pytest.mark.parametrize("report", [{"reached": False, "error": "usage limit"}, {"error": "cut off"}])
@@ -163,17 +195,19 @@ def test_the_boxed_guard_denies_reaching_out():
 
 @pytest.mark.skipif(not shutil.which("bwrap"), reason="bubblewrap is not installed here")
 def test_the_box_hides_the_home_folder_and_writes_only_where_allowed(tmp_path):
-    home = Path.home()
-    here = home / ".cache" / "box-test"
-    here.mkdir(parents=True, exist_ok=True)
-    (here / "secret").write_text("s")
-    folder = here / "work"
-    folder.mkdir(exist_ok=True)
-    script = f"test ! -e {here}/secret && test -z \"$(find /mnt /run -mindepth 1)\" && ! touch /usr/x 2>/dev/null && touch made"
-    done = subprocess.run(Bubblewrap(home, [], []).argv(folder, ["/bin/sh", "-c", script]), capture_output=True, text=True)
+    home = tmp_path / "home"
+    folder = home / "work"
+    folder.mkdir(parents=True)
+    secret = home / "secret"
+    secret.write_text("s")
+    resolver = Path("/etc/resolv.conf").resolve()
+    allowed = str(resolver) if resolver.is_relative_to("/mnt") or resolver.is_relative_to("/run") else ""
+    script = ('test ! -e "$1" && test "$(find /mnt /run -mindepth 1 ! -type d)" = "$2" '
+              '&& ! touch /usr/x 2>/dev/null && touch made')
+    command = ["/bin/sh", "-c", script, "isolation-test", str(secret), allowed]
+    done = subprocess.run(Bubblewrap(home, [], []).argv(folder, command), capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert (folder / "made").exists()
-    shutil.rmtree(here)
 
 
 def test_a_paused_pass_claims_nothing_and_starts_no_agent(tmp_path):

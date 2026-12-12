@@ -502,6 +502,18 @@ test('request: a todo that was only queued is not completion; a read that finds 
         ok(strpos($st['deliverables'][0]['why'], 'last seen in in_process') !== false, $st['deliverables'][0]['why']);
 
         $w->clock->t += 5;
+        $elsewhere = $w->submit(['operation' => 'explain', 'prompt' => 'wrong machine'])->json['task_id'];
+        $wrong = $seen('completed');
+        $wrong['handoff_state']['machine'] = 'R46';
+        $finish($w, $elsewhere, true, $wrong);
+        $other = reqTool($w, 'request_open', ['title' => 'Another request']);
+        $foreign = $w->submit(['operation' => 'explain', 'prompt' => json_encode($read),
+                              'request_id' => $other['request_id']])->json['task_id'];
+        $finish($w, $foreign, true, $seen('completed'));
+        $st = reqTool($w, 'request_status', ['request_id' => $req['request_id']]);
+        eq('submitted', $st['deliverables'][0]['status']);
+        ok(strpos($st['deliverables'][0]['why'], $r1) !== false, 'unrelated reads cannot replace the correlated read');
+        $w->clock->t += 5;
         $r2 = $w->submit(['operation' => 'explain', 'prompt' => json_encode($read), 'idempotency_key' => 'second-read'])
             ->json['task_id'];
         $finish($w, $r2, true, $seen($end));
@@ -862,4 +874,85 @@ test('request reliability H: the store reports a running task\'s lease on the ga
     $st = reqTool($w, 'request_status', ['request_id' => $id]);
     eq('busy', $st['timer']);
     eq(null, requestAlert($w, 'request_stalled', $id), 'busy is not a stall');
+});
+
+
+test('request: a machine-supervisor report with outstanding work cannot complete a deliverable', function () {
+    $id = '20261212T023753Z_31ef3ad3_from_chatgpt-bridge';
+    $req = relyRequest([['key' => 'd1', 'label' => 'Live release check', 'agent' => 'machine-supervisor',
+                        'operation' => 'implement', 'match' => 'release']]);
+    $handoff = ['agent' => 'machine-supervisor', 'operation' => 'inspect',
+                'prompt' => ['supervisor' => 'read', 'machine' => 'SQMC', 'id' => $id]];
+    $todo = relyTask('t_todo', ['operation' => 'implement', 'prompt' => 'Check the release',
+        'result_details' => json_encode(['handoff' => $handoff]), 'handoff_task' => 't_read']);
+    $answer = ['reached' => true, 'error' => '', 'needs' => '', 'actions' => [], 'diagnosis' => 'Read exact revision'];
+    $case = function (array $state, string $expected, array $task = [], array $criterion = []) use ($id, $req, $todo) {
+        $deliverables = json_decode($req['deliverables'], true);
+        $deliverables[0] = $criterion + $deliverables[0];
+        $req['deliverables'] = json_encode($deliverables);
+        $details = ['handoff_state' => $state + ['id' => $id, 'box' => 'completed', 'machine' => 'SQMC']];
+        $out = (new RequestPolicy())->assess($req, [
+            ['handoff_details' => json_encode($details)] + $task + $todo,
+        ], null, 30);
+        eq($expected, $out['deliverables'][0]['status']);
+        eq($expected === 'met', $out['complete']);
+    };
+    $legacy = array_replace($todo, ['result_details' => '{}']);
+    $policy = new RequestPolicy();
+    eq('unconfirmed', $policy->assess($req, [$legacy], null, 30)['deliverables'][0]['status']);
+    ok(!$policy->completedTask($legacy), 'legacy acknowledgement is not enough for manual close');
+    ok(!$policy->completedTask($todo), 'queued handoff is not enough for manual close');
+    $refusal = ['needs' => 'Release engineer must run the tests'] + $answer;
+    $case(['report' => $refusal], 'unconfirmed');
+    $case(['result' => json_encode($refusal)], 'unconfirmed');
+    $case(['result' => '{"reached":true,'], 'unconfirmed');
+    $case(['report' => ['actions' => ['deployed']] + $answer], 'unconfirmed');
+    $case(['report' => $answer], 'met');
+    $changed = ['report' => ['actions' => ['restarted']] + $answer];
+    $criterion = ['acceptance_check' => 'worker', 'acceptance_machine' => 'SQMC'];
+    $verifiedTodo = ['result_details' => json_encode(['handoff' => ['acceptance_check' => 'worker'] + $handoff]),
+                     'prompt' => json_encode(['supervisor' => 'todo', 'machine' => 'SQMC',
+                                              'acceptance_check' => 'worker', 'text' => 'Restart the release worker'])];
+    $case($changed + ['acceptance' => ['check' => 'other', 'ok' => true]], 'unconfirmed', $verifiedTodo, $criterion);
+    $case($changed + ['acceptance' => ['check' => 'worker', 'ok' => false]], 'unconfirmed', $verifiedTodo, $criterion);
+    $case($changed + ['acceptance' => ['check' => 'worker', 'ok' => true]], 'unconfirmed', $verifiedTodo);
+    $pass = $changed + ['acceptance' => ['check' => 'worker', 'ok' => true]];
+    $case($pass, 'unconfirmed', $verifiedTodo, $criterion);
+    $case($pass + ['bridge_task' => 't_another_todo'], 'unconfirmed', $verifiedTodo, $criterion);
+    $case($pass + ['bridge_task' => 't_todo'], 'met', $verifiedTodo, $criterion);
+});
+
+
+test('request: only human-owned blockers interrupt, with a short line and full details on the board', function () {
+    $w = alertWorld();
+    $waiting = reqTool($w, 'request_open', ['title' => 'Supervisor repair', 'blocked_owner' => 'codex',
+                         'blocked_on' => 'Focused regression execution required']);
+    $human = reqTool($w, 'request_open', ['title' => 'Dad console', 'blocked_owner' => 'EG',
+                       'blocked_on' => 'Confirm the local login. ' . str_repeat('Diagnostic detail ', 12)]);
+    $waitAlert = requestAlert($w, 'request_blocked', $waiting['request_id']);
+    $humanAlert = requestAlert($w, 'request_blocked', $human['request_id']);
+    ok(strpos($waitAlert['problem'], 'Focused regression execution required') !== false, 'agent blocker still on board');
+    ok(strlen($humanAlert['details']['spoken']) < 160, 'spoken summary is short');
+    ok(strlen($humanAlert['problem']) > strlen($humanAlert['details']['spoken']), 'full problem retained');
+    $text = implode("\n", array_column(tool($w, 'printer_list')['content'], 'text'));
+    ok(strpos($text, $humanAlert['alert_id']) !== false, 'human gets an interruption');
+    ok(strpos($text, $waitAlert['alert_id']) === false, 'agent blocker stays on the board');
+    $next = implode("\n", array_column(tool($w, 'printer_list')['content'], 'text'));
+    ok(strpos($next, $humanAlert['alert_id']) === false, 'the same blocker interrupts once');
+    ok(requestAlert($w, 'request_blocked', $human['request_id']) !== null, 'the board keeps the blocker');
+});
+
+
+test('request: only machine-supervisor implement supports declared machine acceptance', function () {
+    $w = alertWorld();
+    $deliverable = ['label' => 'Restart the worker', 'agent' => 'machine-supervisor', 'operation' => 'implement',
+                    'acceptance_check' => 'worker-check', 'acceptance_machine' => 'SQMC'];
+    foreach ([['agent' => 'codex'], ['operation' => 'inspect'], ['acceptance_machine' => ''],
+              ['acceptance_check' => 'another check']] as $invalid) {
+        $reply = $w->call('POST', '/requests', $w->client, ['title' => 'Invalid acceptance',
+                          'deliverables' => [$invalid + $deliverable]]);
+        eq(422, $reply->status);
+    }
+    $reply = $w->call('POST', '/requests', $w->client, ['title' => 'Verify worker', 'deliverables' => [$deliverable]]);
+    eq(201, $reply->status);
 });

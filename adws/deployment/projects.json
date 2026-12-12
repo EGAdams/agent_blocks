@@ -33,6 +33,7 @@
       "branch": "main",
       "checks": [
         ["bash", "-c", "cd adws && exec ~/.local/bin/uv run --quiet --with pydantic --with pytest pytest -q -p no:cacheprovider deployment/tests"],
+        ["bash", "-c", "exec ~/.local/bin/uv run --no-project --quiet --with pytest --with pydantic --with python-dotenv --with pyyaml --with rich python -B -m pytest -q -p no:cacheprovider adws/machine_supervisor/tests adws/supervisor_audit/tests"],
         ["bash", "-c", "cd lancedb_memory && exec ~/.local/bin/uv run --no-project --quiet --python .venv/bin/python --with pytest python -B -m pytest -q -p no:cacheprovider agent_bridge_worker/tests"]
       ],
       "check_timeout_seconds": 600,
@@ -77,7 +78,8 @@
       "remote": "origin",
       "branch": "main",
       "checks": [
-        ["bash", "-c", "cd lancedb_memory && .venv/bin/python -B agent_comms/tests/test_sheila_ops.py && .venv/bin/python -B agent_comms/tests/test_pi_coding_agent.py && .venv/bin/python -B agent_bridge_worker/tests/test_sheila_lane.py && .venv/bin/python -B agent_bridge_worker/tests/test_bati_desktop_agent.py"]
+        ["bash", "-c", "cd lancedb_memory && .venv/bin/python -B agent_comms/tests/test_sheila_ops.py && .venv/bin/python -B agent_comms/tests/test_pi_coding_agent.py && .venv/bin/python -B agent_bridge_worker/tests/test_sheila_lane.py && .venv/bin/python -B agent_bridge_worker/tests/test_bati_desktop_agent.py"],
+        ["bash", "-c", "exec ~/.local/bin/uv run --no-project --quiet --with pytest --with pydantic --with python-dotenv --with pyyaml --with rich python -B -m pytest -q -p no:cacheprovider adws/machine_supervisor/tests adws/supervisor_audit/tests"]
       ],
       "check_timeout_seconds": 300,
       "units": ["agent-bridge-worker-machine.service"],
