@@ -35,7 +35,7 @@ def main() -> int:
     parser.add_argument("--task-id")                 # the Bridge's own bookkeeping; not used here
     parser.add_argument("--client")
     args = parser.parse_args()
-    adw_id, kit = start(f"mailbox {args.operation}", quiet=args.json)
+    adw_id, kit = start(f"mailbox {args.operation}", quiet=args.json, task_id=args.task_id)
     machine = args.machine or kit.catalog.me().name
     try:
         if args.operation == "machines":
@@ -48,7 +48,7 @@ def main() -> int:
             ok, line, data = kit.mailboxes.status(machine)
     except KeyError as error:
         ok, line, data = False, str(error.args[0]), {}
-    return finish(args.json_out, ok, line, data, adw_id, as_json=args.json)
+    return finish(args.json_out, ok, line, data, adw_id, as_json=args.json, trace=kit.run_trace)
 
 
 if __name__ == "__main__":

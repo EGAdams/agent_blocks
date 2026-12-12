@@ -47,7 +47,7 @@ def main() -> int:
     outcome = kit.continuation.run()
     line = f"{outcome.idle} idle; {outcome.request_id or '-'} {outcome.note}"
     state = outcome.state or ("completed" if outcome.request_id else "no_work")
-    return finish(None, True, line, outcome.model_dump(), adw_id, state=state)
+    return finish(None, True, line, outcome.model_dump(), adw_id, state=state, trace=kit.run_trace)
 
 
 def dispatch_sheila(key: str, title: str, prompt: str, json_out: str | None, retry_refused: bool = False) -> int:
@@ -108,13 +108,13 @@ def dispatch_sheila(key: str, title: str, prompt: str, json_out: str | None, ret
                         raise ValueError("completion lacked a correlated Post Office reply or request evidence")
                     line = f"Sheila {request_id} {task_id} completed; Post Office {correlation}"
                     kit.log.line(f"[{adw_id}] {line}")
-                    return finish(json_out, True, line, {"request": view, "result": result}, adw_id)
+                    return finish(json_out, True, line, {"request": view, "result": result}, adw_id, trace=kit.run_trace)
             sleep(5)
         raise ValueError("timed out awaiting completion; the existing task can still be checked by its id")
     except (OSError, URLError, ValueError, TypeError, KeyError) as error:
         line = f"Sheila {request_id or '-'} {task_id or '-'}: {error}"
         kit.log.line(f"[{adw_id}] {line}")
-        return finish(json_out, False, line, {"request_id": request_id, "task_id": task_id}, adw_id)
+        return finish(json_out, False, line, {"request_id": request_id, "task_id": task_id}, adw_id, trace=kit.run_trace)
 
 
 if __name__ == "__main__":

@@ -56,7 +56,7 @@ def main() -> int:
         except (ValueError, Refused) as error:
             ok, line = False, str(error)[:300]
         kit.log.line(f"outgoing: {line}")
-    return finish(None, ok, line, data, adw_id, as_json=True)
+    return finish(None, ok, line, data, adw_id, as_json=True, trace=kit.run_trace)
 
 
 if __name__ == "__main__":

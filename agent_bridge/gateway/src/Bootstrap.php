@@ -134,7 +134,7 @@ final class Bootstrap
                                          $watch),
             new ResolveRequestPhase($requests),
             new GuardRequestDuplicatesPhase($requests, $store),
-            new QueueTaskPhase($store, $audit, (int) $config['max_attempts']),
+            new QueueTaskPhase($store, $audit, (int) $config['max_attempts'], $requestStore),
             new LinkRequestPhase($requests),
             new AnnounceTaskPhase($signal),
         ], $audit);

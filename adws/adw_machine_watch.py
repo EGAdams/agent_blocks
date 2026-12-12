@@ -37,7 +37,7 @@ def main() -> int:
     line = (f"{kit.catalog.me().name}: {len(outcome.results) - len(failing)}/{len(outcome.results)} checks passing"
             + (f"; failing: {', '.join(r.check for r in failing)}" if failing else "")
             + (f"; supervisor woken for {outcome.incident}" if outcome.incident else ""))
-    return finish(args.json_out, not failing, line, outcome.model_dump(mode="json"), adw_id, as_json=args.json)
+    return finish(args.json_out, not failing, line, outcome.model_dump(mode="json"), adw_id, as_json=args.json, trace=kit.run_trace)
 
 
 if __name__ == "__main__":

@@ -53,7 +53,7 @@ def main() -> int:
                   about=f"A cron job on this machine, run through adw_machine_cron.py. It exited {code}. "
                         "Running it again is the test of whether it is fixed.")
     outcome = kit.watch.report(check, CheckResult(check=name, ok=False, detail=f"exit {code}: {tail}"))
-    finish(None, False, "; ".join(outcome.lines), adw_id=adw_id)
+    finish(None, False, "; ".join(outcome.lines), adw_id=adw_id, trace=kit.run_trace)
     return code
 
 

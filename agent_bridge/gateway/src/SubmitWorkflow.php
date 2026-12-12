@@ -132,9 +132,11 @@ final class QueueTaskPhase implements ISubmitPhase
     /** @var ITaskRepository */ private $tasks;
     /** @var IAuditLogger */    private $audit;
     /** @var int */             private $maxAttempts;
+    /** @var IRequestStore|null */ private $requests;
 
-    public function __construct(ITaskRepository $tasks, IAuditLogger $audit, int $maxAttempts)
+    public function __construct(ITaskRepository $tasks, IAuditLogger $audit, int $maxAttempts, ?IRequestStore $requests = null)
     {
+        $this->requests    = $requests;
         $this->tasks       = $tasks;
         $this->audit       = $audit;
         $this->maxAttempts = $maxAttempts;
@@ -152,6 +154,10 @@ final class QueueTaskPhase implements ISubmitPhase
                 $this->assertSameRequest($existing, $body, $context->decision->effectiveApprovalMode);
                 $context->task     = $existing;
                 $context->replayed = true;
+                $link = $this->requests === null ? null :
+                    $this->requests->taskLink($context->principal->id, (string) $existing['id']);
+                $context->requestId = $link['request_id'] ?? null;
+                $context->requestLink = $link['origin'] ?? null;
                 $this->audit->record($context->principal->id, 'submit', $existing['id'], 'replayed');
                 return;
             }

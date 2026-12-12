@@ -37,10 +37,10 @@ def main() -> int:
         receipt = kit.mailer.send(Mail(subject=args.subject, body=args.body))
         line = f"sent via {receipt.via}" if receipt.sent else f"not sent, held for retry: {receipt.detail}"
         kit.log.line(f"mail: {line}")
-        return finish(args.json_out, receipt.sent, line, receipt.model_dump(), adw_id)
+        return finish(args.json_out, receipt.sent, line, receipt.model_dump(), adw_id, trace=kit.run_trace)
     with kit.lock.hold("mail") as mine:
         if not mine:
-            return finish(args.json_out, True, "another flush is running", adw_id=adw_id, state="busy")
+            return finish(args.json_out, True, "another flush is running", adw_id=adw_id, state="busy", trace=kit.run_trace)
         sent, pending = 0, kit.outbox.pending()
         for key, mail in pending:
             receipt, tried = kit.mailer.try_send(mail)
@@ -52,7 +52,7 @@ def main() -> int:
                 kit.log.line(f"held mail still not sent ({tried}): {mail.subject}")
     state = "no_work" if not pending else ("completed" if sent == len(pending) else "retryable_failure")
     return finish(args.json_out, sent == len(pending), f"{sent} of {len(pending)} held mails sent", adw_id=adw_id,
-                  state=state)
+                  state=state, trace=kit.run_trace)
 
 
 if __name__ == "__main__":

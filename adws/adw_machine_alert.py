@@ -32,7 +32,7 @@ def main() -> int:
         kit.log.line(line)
     shown = [line for line in lines if "NOT shown" not in line]
     return finish(args.json_out, bool(shown), f"alert shown on {len(shown)} of {len(lines)} machines",
-                  {"deliveries": lines}, adw_id)
+                  {"deliveries": lines}, adw_id, trace=kit.run_trace)
 
 
 if __name__ == "__main__":

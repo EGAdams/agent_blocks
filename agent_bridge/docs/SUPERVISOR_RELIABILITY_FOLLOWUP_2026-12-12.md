@@ -95,3 +95,46 @@ establish that human intervention is required.
 
 The raw machine inventory and classification are in the existing SQMC
 ADW report at `adws/adw_data/supervisor_audit/20261212T123038Z.json`.
+
+## Reviewed releases and live evidence
+
+| Release | Commit | Deployment ADW | Observed result |
+| --- | --- | --- | --- |
+| SQMC supervisor and workers | `cf603945d8` | `764a16a2`, release `20261212T075011-764a16a2` | Workers 785285 and 785282 started after release. Independent health read passed 10 checks. |
+| BATI supervisor and worker | `cf603945d8` | `26fb3782`, release `20261212T075033-26fb3782` | Machine worker 1167588 started after release. Independent ADW `f09ad520` reported 15 of 15. BATI fast-forwarded over the already-published upstream baseline. Its local HANDOFF edit was restored. |
+| PHP gateway policy | `cf603945d8` | `098e3f30`, release `20261212T070343-098e3f30` | Checked in an isolated PHP suite, deployed two source files through the existing staged runner, and independently matched both installed SHA-256 hashes over SSH. Certificate-validated HTTPS health returned 200. Rollback bytes are recorded as `20261212T070343-098e3f30-pre`. |
+| SQMC quota parser | `543c259390` | `9291eba9`, release `20261212T083437-9291eba9` | 242 supervisor and inventory tests passed, watch heartbeat fresh. No services needed restarting. |
+| BATI quota parser | `543c259390` | `5835f104`, release `20261212T083459-5835f104` | 242 supervisor and inventory tests passed, watch heartbeat fresh. No services needed restarting. |
+
+The first patch passed 838 Python tests plus 13 subtests and the host's
+254 PHP tests. Its independent review reproduced all three mailbox
+crash windows using disposable mailbox files. An independent readback
+verified the running workers and the shared dashboard on SQMC and BATI.
+The health view showed four machine rows and the new todo counters.
+The supervisor live-activity feeds returned current events.
+
+The two live todo fixtures both reached their mailboxes and were
+persistently deferred by the provider's weekly quota. BATI's original
+Bridge task is `t_7244203b6ed066605240ef15`. SQMC's is
+`t_5ebc741d413941216885181c`. Gateway replay returned the existing
+BATI task without starting a second task. The provider announced
+December 14 at 3 a.m. Eastern. The parser had ignored the calendar
+date and chosen December 13. The reviewed follow-up preserves the
+date and normal rollover while retaining the safety margin. The
+existing deferrals still hold their earlier timestamps until the
+worker tries them again. The terminal success and deliberate rejection
+fixtures therefore still need to be read after quota recovery.
+
+A later targeted follow-up makes idempotent replay return the durable
+original request ID and link origin. It also emits native Object Inspector
+run records for the principal machine ADWs with the ADW ID, Bridge task
+ID when known, and the orchestration outcome. The separate SSSF sequence
+panel reads a different store and requires separate instrumentation.
+Quiet escalation-mail passes continue to use their existing event
+sources.
+
+R46 has local Catherine SDK work. Dad's checkout has unrelated live
+worker and dashboard changes. A clean-tree release must preserve them.
+The December 10 watchdog drills remain the evidence for controlled
+unit recovery. This follow-up did not reboot a machine or interrupt a
+production unit to create a fault.

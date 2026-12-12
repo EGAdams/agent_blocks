@@ -44,15 +44,15 @@ def main() -> int:
     try:
         to = kit.catalog.get(args.to)
         if to.name == kit.catalog.me().name:
-            return finish(args.json_out, False, "That is this machine. Look for yourself.", adw_id=adw_id)
+            return finish(args.json_out, False, "That is this machine. Look for yourself.", adw_id=adw_id, trace=kit.run_trace)
         reply = kit.courier.send(to, "ask", args.message, context, kit.catalog.policy().ask_timeout + 60, priority=30)
     except KeyError as error:
-        return finish(args.json_out, False, str(error.args[0]), adw_id=adw_id)
+        return finish(args.json_out, False, str(error.args[0]), adw_id=adw_id, trace=kit.run_trace)
     except Undelivered as error:
-        return finish(args.json_out, False, f"{args.to} did not answer: {error}", adw_id=adw_id)
+        return finish(args.json_out, False, f"{args.to} did not answer: {error}", adw_id=adw_id, trace=kit.run_trace)
     if reply.outcome is not TaskStatus.SUCCEEDED:
-        return finish(args.json_out, False, f"{to.name} could not answer: {reply.error or 'no reason given'}", adw_id=adw_id)
-    return finish(args.json_out, True, f"{to.name} answers:\n{reply.result}", {"answer": reply.result}, adw_id)
+        return finish(args.json_out, False, f"{to.name} could not answer: {reply.error or 'no reason given'}", adw_id=adw_id, trace=kit.run_trace)
+    return finish(args.json_out, True, f"{to.name} answers:\n{reply.result}", {"answer": reply.result}, adw_id, trace=kit.run_trace)
 
 
 if __name__ == "__main__":

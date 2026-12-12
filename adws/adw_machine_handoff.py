@@ -45,12 +45,12 @@ def main() -> int:
     try:
         reply = kit.courier.send(kit.catalog.get(args.to), args.type, args.text, context, args.timeout, args.priority)
     except KeyError as error:
-        return finish(args.json_out, False, str(error.args[0]), adw_id=adw_id)
+        return finish(args.json_out, False, str(error.args[0]), adw_id=adw_id, trace=kit.run_trace)
     except Undelivered as error:
-        return finish(args.json_out, False, f"not delivered: {error}", adw_id=adw_id)
+        return finish(args.json_out, False, f"not delivered: {error}", adw_id=adw_id, trace=kit.run_trace)
     ok = reply.outcome in (TaskStatus.SUCCEEDED, TaskStatus.QUEUED)
     line = f"{reply.sender}: {reply.outcome.value if reply.outcome else '?'} -- {(reply.result or reply.error or '')[:300]}"
-    return finish(args.json_out, ok, line, {"reply": json.loads(reply.model_dump_json())}, adw_id)
+    return finish(args.json_out, ok, line, {"reply": json.loads(reply.model_dump_json())}, adw_id, trace=kit.run_trace)
 
 
 if __name__ == "__main__":

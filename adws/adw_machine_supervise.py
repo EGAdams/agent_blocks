@@ -39,11 +39,11 @@ def main() -> int:
     try:
         incident = kit.escalation.drill() if args.drill else kit.escalation.run(args.incident)
     except KeyError:
-        return finish(args.json_out, False, f"no incident {args.incident} on this machine", adw_id=adw_id)
+        return finish(args.json_out, False, f"no incident {args.incident} on this machine", adw_id=adw_id, trace=kit.run_trace)
     if incident is None:
-        return finish(args.json_out, False, "another supervisor run holds the lock; nothing done", adw_id=adw_id)
+        return finish(args.json_out, False, "another supervisor run holds the lock; nothing done", adw_id=adw_id, trace=kit.run_trace)
     line = f"incident {incident.id}: {incident.status} after {len(incident.attempts)} attempt(s)"
-    return finish(args.json_out, incident.status == "fixed", line, incident.model_dump(mode="json"), adw_id)
+    return finish(args.json_out, incident.status == "fixed", line, incident.model_dump(mode="json"), adw_id, trace=kit.run_trace)
 
 
 if __name__ == "__main__":

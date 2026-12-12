@@ -29,7 +29,7 @@ def main() -> int:
     lines = kit.collector.run(adw_id)
     state = kit.collector.state
     said = "; ".join(lines) or ("another collect is running" if state == "busy" else "nothing to collect")
-    return finish(args.json_out, True, said, {"lines": lines}, adw_id, state=state)
+    return finish(args.json_out, True, said, {"lines": lines}, adw_id, state=state, trace=kit.run_trace)
 
 
 if __name__ == "__main__":

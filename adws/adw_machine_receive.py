@@ -19,7 +19,7 @@ from pathlib import Path
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 
-from machine_supervisor.adw import finish, start                         # noqa: E402
+from machine_supervisor.adw import start, trace_outcome                         # noqa: E402
 from agent_comms.models import TaskStatus                                # noqa: E402
 from machine_supervisor.errors import Refused                            # noqa: E402
 
@@ -30,10 +30,15 @@ def main() -> int:
     try:
         reply = kit.receiver.receive(sys.stdin.read())
     except Refused as error:
+        trace_outcome(kit.run_trace, False, str(error), "refused", False, False)
         print(f"refused: {error}", file=sys.stderr)
         return 2
     print(reply.model_dump_json(), flush=True)
-    return 0 if reply.outcome in (TaskStatus.SUCCEEDED, TaskStatus.QUEUED) else 1
+    ok = reply.outcome in (TaskStatus.SUCCEEDED, TaskStatus.QUEUED)
+    state = reply.outcome.value if reply.outcome is not None else "unknown"
+    trace_outcome(kit.run_trace, ok, f"handoff {reply.correlation_id} {state}", state,
+                  reply.outcome is TaskStatus.SUCCEEDED, False)
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

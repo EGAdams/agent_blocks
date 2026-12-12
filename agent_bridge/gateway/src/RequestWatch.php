@@ -71,6 +71,7 @@ interface IRequestStore
     public function listFor(?string $clientId, bool $includeClosed, int $limit = 50, ?array $before = null): array;
     public function newestOpenFor(string $clientId, string $agent): ?array;
     public function set(string $id, array $fields): void;
+    public function taskLink(string $clientId, string $taskId): ?array;
     public function link(string $requestId, string $taskId, int $now, string $origin = 'adopted'): bool;
     /** @return array[] linked tasks with result, latest print_status check, and latest event time */
     public function tasks(string $requestId): array;
@@ -804,6 +805,16 @@ final class SqliteRequestStore implements IRequestStore
         }
         $this->pdo->prepare('UPDATE requests SET ' . implode(', ', array_map(function ($c) { return "$c = ?"; }, array_keys($fields)))
                             . ' WHERE id = ?')->execute(array_merge(array_values($fields), [$id]));
+    }
+
+    public function taskLink(string $clientId, string $taskId): ?array
+    {
+        $stmt = $this->pdo->prepare('SELECT rt.request_id, rt.origin FROM request_tasks rt
+                                   JOIN requests rq ON rq.id = rt.request_id
+                                   WHERE rt.task_id = ? AND rq.client_id = ?');
+        $stmt->execute([$taskId, $clientId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row === false ? null : $row;
     }
 
     public function link(string $requestId, string $taskId, int $now, string $origin = 'adopted'): bool

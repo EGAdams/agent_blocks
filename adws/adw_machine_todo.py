@@ -41,17 +41,17 @@ def main() -> int:
         parser.error("give --work, or both --machine and --text")
     if not re.match(r"^[a-z][a-z0-9-]{0,60}$", args.client) or len(args.text or "") > 4000:
         parser.error("--client must be a sender name, and --text at most 4000 characters")
-    adw_id, kit = start("todo --work" if args.work else f"todo for {args.machine}")
+    adw_id, kit = start("todo --work" if args.work else f"todo for {args.machine}", task_id=args.task_id)
     if args.work:
         lines = kit.todo_worker.work(args.id)
         state = kit.todo_worker.state
         said = "the supervisor is busy; todos stay queued" if state == "busy" else f"{len(lines)} todo(s) touched"
-        return finish(args.json_out, True, said, {"lines": lines}, adw_id, state=state)
+        return finish(args.json_out, True, said, {"lines": lines}, adw_id, state=state, trace=kit.run_trace)
     ok, line, data = kit.todo_poster.post(args.machine, args.text.strip(), args.client, args.task_id,
                                           resume_safe=args.resume_safe == "true",
                                           acceptance_check=args.acceptance_check)
     kit.log.line(f"todo: {line}")
-    return finish(args.json_out, ok, line, data, adw_id)
+    return finish(args.json_out, ok, line, data, adw_id, trace=kit.run_trace)
 
 
 if __name__ == "__main__":

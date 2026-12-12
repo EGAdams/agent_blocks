@@ -956,3 +956,18 @@ test('request: only machine-supervisor implement supports declared machine accep
     $reply = $w->call('POST', '/requests', $w->client, ['title' => 'Verify worker', 'deliverables' => [$deliverable]]);
     eq(201, $reply->status);
 });
+
+
+test('request: idempotent replay returns its persisted request ID without adopting a different request', function () {
+    $w = alertWorld();
+    $first = reqTool($w, 'request_open', ['title' => 'Original request']);
+    $submitted = $w->submit(['request_id' => $first['request_id'], 'idempotency_key' => 'replay-original']);
+    eq(201, $submitted->status);
+    $second = reqTool($w, 'request_open', ['title' => 'A newer request']);
+    $replayed = $w->submit(['request_id' => $second['request_id'], 'idempotency_key' => 'replay-original']);
+    eq(200, $replayed->status);
+    eq($submitted->json['task_id'], $replayed->json['task_id']);
+    eq($first['request_id'], $replayed->json['request_id']);
+    eq('declared', $replayed->json['request_link']);
+    eq(0, reqTool($w, 'request_status', ['request_id' => $second['request_id']])['child_task_count']);
+});

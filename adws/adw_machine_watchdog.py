@@ -78,17 +78,17 @@ def main() -> int:
     adw_id, kit = start(name, quiet=args.json)
     if args.install:
         ok, line = install(kit)
-        return finish(args.json_out, ok, line, adw_id=adw_id, as_json=args.json)
+        return finish(args.json_out, ok, line, adw_id=adw_id, as_json=args.json, trace=kit.run_trace)
     if args.status:
         state = kit.watchdog.status()
     else:
         state = kit.watchdog.run()
         if state is None:
             return finish(args.json_out, True, "another watchdog run holds the lock", adw_id=adw_id,
-                          as_json=args.json, state="busy")
+                          as_json=args.json, state="busy", trace=kit.run_trace)
     if state.last_run is None:
         return finish(args.json_out, False, "the watchdog has never run here", adw_id=adw_id, as_json=args.json,
-                      state="not_found")
+                      state="not_found", trace=kit.run_trace)
     trouble = [f for f in state.findings if f.state != "healthy"]
     failing = [f for f in trouble if f.state == "failed"]
     if not args.json:
@@ -99,7 +99,7 @@ def main() -> int:
             + (f"; {', '.join(f'{f.target} {f.state}' for f in trouble)}" if trouble else ""))
     outcome = "permanent_failure" if failing else ("completed" if trouble else "no_work")
     return finish(args.json_out, not failing, line, state.model_dump(mode="json"), adw_id, as_json=args.json,
-                  state=outcome)
+                  state=outcome, trace=kit.run_trace)
 
 
 if __name__ == "__main__":
