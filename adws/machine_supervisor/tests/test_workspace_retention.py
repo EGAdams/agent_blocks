@@ -57,6 +57,23 @@ def test_failed_archive_verification_leaves_the_original(tmp_path, monkeypatch):
     assert storage.location(folder.name) is None
 
 
+def test_archive_does_not_cross_a_mount_point(tmp_path, monkeypatch):
+    storage = WorkspaceArchive(tmp_path / "work", tmp_path / "archive")
+    folder = storage.work / request_id(2)
+    (folder / "mount space").mkdir(parents=True)
+    original = Path.read_text
+    mount = str(folder / "mount space").replace(" ", r"\040")
+
+    def read(path, *args, **kwargs):
+        return (f"10 1 8:1 / {mount} rw - ext4 /dev/test rw\n" if path == Path("/proc/self/mountinfo")
+                else original(path, *args, **kwargs))
+
+    monkeypatch.setattr(Path, "read_text", read)
+    with pytest.raises(RuntimeError, match="mount point"):
+        storage.archive(folder, float("inf"))
+    assert (folder / "mount space").is_dir()
+
+
 def test_sweep_confirms_state_and_skips_active_busy_or_unknown_requests(tmp_path):
     now = datetime(2026, 12, 12, tzinfo=timezone.utc)
     old, closed, active, busy, unknown, recent, returned = [request_id(n) for n in range(7)]

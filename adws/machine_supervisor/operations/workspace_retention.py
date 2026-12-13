@@ -12,6 +12,7 @@ from .locks import request_lock
 DORMANT = timedelta(days=7)
 UNTOUCHED = timedelta(hours=1)
 TERMINAL = {"completed", "failed", "cancelled"}
+FINISHED_TASKS = {"succeeded", "failed", "cancelled"}
 DORMANT_PHASES = {"blocked", "idle", "waiting", "queued"}
 ARCHIVES_PER_PASS = 4
 
@@ -73,7 +74,8 @@ class WorkspaceRetention:
     @staticmethod
     def _eligible(view: dict, now: float) -> bool:
         children = view.get("child_tasks")
-        if not isinstance(children, list) or any(task.get("state") in {"queued", "running"} for task in children):
+        if not isinstance(children, list) or any(not isinstance(task, dict) or task.get("state") not in FINISHED_TASKS
+                                                 for task in children):
             return False
         if view.get("state") in TERMINAL:
             return True

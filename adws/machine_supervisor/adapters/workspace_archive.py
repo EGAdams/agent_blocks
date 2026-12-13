@@ -80,6 +80,13 @@ class WorkspaceArchive:
         found = {folder: folder.lstat()}
         if not stat.S_ISDIR(found[folder].st_mode):
             raise RuntimeError("workspace moved or became a symlink")
+        # Recursive removal must not cross a mount, including a same-device bind mount.
+        root = folder.resolve()
+        for entry in Path("/proc/self/mountinfo").read_text().splitlines():
+            mount = Path(re.sub(r"\\([0-7]{3})", lambda match: chr(int(match[1], 8)), entry.split()[4]))
+            if mount.is_relative_to(root):
+                raise RuntimeError("workspace contains a mount point")
+
         def visit(parent: Path) -> None:
             with os.scandir(parent) as entries:
                 for entry in entries:
