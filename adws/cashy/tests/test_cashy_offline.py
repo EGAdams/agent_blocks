@@ -206,6 +206,7 @@ def test_open_bank_waits_for_the_bank_domain_and_never_trusts_a_lookalike() -> N
 
     assert on_hosts( "https://secure.53.com/olb/login", [ "53.com" ])
     assert on_hosts( "https://53.com/", [ "53.com" ])
+    assert not on_hosts( "http://secure.53.com/olb/login", [ "53.com" ])
     assert not on_hosts( "https://evil53.com/login", [ "53.com" ])
     assert not on_hosts( "https://53.com.example.net/", [ "53.com" ])
     assert not on_hosts( "about:blank", [ "53.com" ])

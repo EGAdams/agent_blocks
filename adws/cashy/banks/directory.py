@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
 
 from ..models import BankProfile, GoalVocabulary
 from .profiles import COMMON_GOALS
@@ -28,8 +28,17 @@ class WordBankDirectory:
         return list( self._banks )
 
     def for_url( self, url: str ) -> BankProfile | None:
-        host = ( urlparse( url ).hostname or "" ).casefold()
-        return next(( b for b in self._banks if any( host == h or host.endswith( "." + h ) for h in b.hosts )), None )
+        return next(( bank for bank in self._banks if on_hosts( url, bank.hosts )), None )
+
+
+def on_hosts( url: str, hosts: list[ str ]) -> bool:
+    """Check for HTTPS on a bank's listed domain or one of its subdomains."""
+    try:
+        parsed = urlsplit( url )
+        host = ( parsed.hostname or "" ).lower()
+    except ValueError:
+        return False
+    return parsed.scheme == "https" and any( host == h.lower() or host.endswith( "." + h.lower()) for h in hosts )
 
 
 def goal_vocabulary( bank: BankProfile | None, goal: str ) -> GoalVocabulary | None:
