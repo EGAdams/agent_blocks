@@ -370,7 +370,7 @@ test('request: a task names its request, and the named one beats the adopted one
 
     // naming the request puts it where it belongs, however old that request is
     $declared = $w->submit(['operation' => 'explain', 'request_id' => $old['request_id'],
-        'prompt' => 'Diagnose the Notes print path and say what is wrong.']);
+        'prompt' => 'Find why the attachment did not reach the spooler.']);
     eq($old['request_id'], $declared->json['request_id']);
     eq('declared', $declared->json['request_link']);
 
@@ -393,6 +393,18 @@ test('request: a task names its request, and the named one beats the adopted one
         $links[$t['task_id']] = $t['link'];
     }
     eq('declared', $links[$also]);
+});
+
+test('request: a named request does not bypass an explicit or ambiguous deliverable match', function () {
+    $w = alertWorld();
+    $request = reqTool($w, 'request_open', ['title' => 'Check the printer', 'agents' => ['codex'],
+        'deliverables' => [
+            ['label' => 'Printer setup', 'agent' => 'codex', 'operation' => 'explain', 'match' => 'printer setup'],
+            ['label' => 'Scan workflow', 'agent' => 'codex', 'operation' => 'explain'],
+        ]]);
+    $w->submit(['operation' => 'explain', 'request_id' => $request['request_id'], 'prompt' => 'Review the cover sheet.']);
+    $st = reqTool($w, 'request_status', ['request_id' => $request['request_id']]);
+    eq(['missing', 'missing'], array_column($st['deliverables'], 'status'));
 });
 
 // 2026-11-26: "fix tasks wrongly attached to older supervised requests". Adoption had no age
