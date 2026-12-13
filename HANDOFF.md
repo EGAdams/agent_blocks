@@ -1,6 +1,8 @@
 # SQMC supervisor and pending fixes — 2026-12-12
 
-- The local supervisor provider is selected by `adws/adw_machine_continue.py --provider`. Use `status` to
+- SQMC is using Codex. The request timer passed after the switch, the watchdog reported 5/5 healthy, and
+  `--reviews` read back eight open review assignments. The local provider is selected by
+  `adws/adw_machine_continue.py --provider`. Use `status` to
   read it and `default` to return SQMC to Claude. The boxed Codex canary used the existing ChatGPT sign-in
   and wrote only in its scratch workspace. Standalone sandbox checks denied out-of-workspace reads and
   network connections.
