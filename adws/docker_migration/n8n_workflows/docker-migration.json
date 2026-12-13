@@ -1,0 +1,214 @@
+{
+  "name": "Docker migration offline gate monitor",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "f2d26b35-ce3f-5ec7-abbd-96d1412551db",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "80dd5bfc-6ecd-588e-b555-900333628219",
+      "name": "Inventory",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const phase = \"inventory\";\nconst gates = [\"inventory\"];\nconst run = $input.first().json;\nconst approved = run.operator_gates || {};\nconst evidence = run.evidence_counts || {};\nconst missing = gates.filter((gate) => approved[gate] !== true);\nconst count = Number.isSafeInteger(evidence[phase]) && evidence[phase] > 0 ? evidence[phase] : 0;\nconst report = { phase, gates, evidence_count: count, status: 'blocked', notes: [] };\nif (run.single_writer !== true) report.notes.push('single-writer fence is not active');\nelse if (missing.length) report.notes.push(...missing.map((gate) => `operator gate required: ${gate}`));\nelse if (!count) report.notes.push('independent fixture evidence is required');\nelse report.status = 'ready';\nreturn [{ json: { ...run, reports: [...(run.reports || []), report] } }];\n"
+      }
+    },
+    {
+      "id": "82a183a2-e149-53cd-ae68-b583fadc112d",
+      "name": "Capacity",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const phase = \"capacity\";\nconst gates = [\"capacity\"];\nconst run = $input.first().json;\nconst approved = run.operator_gates || {};\nconst evidence = run.evidence_counts || {};\nconst missing = gates.filter((gate) => approved[gate] !== true);\nconst count = Number.isSafeInteger(evidence[phase]) && evidence[phase] > 0 ? evidence[phase] : 0;\nconst report = { phase, gates, evidence_count: count, status: 'blocked', notes: [] };\nif (run.single_writer !== true) report.notes.push('single-writer fence is not active');\nelse if (missing.length) report.notes.push(...missing.map((gate) => `operator gate required: ${gate}`));\nelse if (!count) report.notes.push('independent fixture evidence is required');\nelse report.status = 'ready';\nreturn [{ json: { ...run, reports: [...(run.reports || []), report] } }];\n"
+      }
+    },
+    {
+      "id": "6200035b-a9f4-5e70-98b4-87f9c2332370",
+      "name": "Archives",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const phase = \"archives\";\nconst gates = [\"transfer\"];\nconst run = $input.first().json;\nconst approved = run.operator_gates || {};\nconst evidence = run.evidence_counts || {};\nconst missing = gates.filter((gate) => approved[gate] !== true);\nconst count = Number.isSafeInteger(evidence[phase]) && evidence[phase] > 0 ? evidence[phase] : 0;\nconst report = { phase, gates, evidence_count: count, status: 'blocked', notes: [] };\nif (run.single_writer !== true) report.notes.push('single-writer fence is not active');\nelse if (missing.length) report.notes.push(...missing.map((gate) => `operator gate required: ${gate}`));\nelse if (!count) report.notes.push('independent fixture evidence is required');\nelse report.status = 'ready';\nreturn [{ json: { ...run, reports: [...(run.reports || []), report] } }];\n"
+      }
+    },
+    {
+      "id": "fdb6fcc9-91f2-5943-aa90-ce48b469201f",
+      "name": "Backup rehearsal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const phase = \"backup_rehearsal\";\nconst gates = [\"backup\"];\nconst run = $input.first().json;\nconst approved = run.operator_gates || {};\nconst evidence = run.evidence_counts || {};\nconst missing = gates.filter((gate) => approved[gate] !== true);\nconst count = Number.isSafeInteger(evidence[phase]) && evidence[phase] > 0 ? evidence[phase] : 0;\nconst report = { phase, gates, evidence_count: count, status: 'blocked', notes: [] };\nif (run.single_writer !== true) report.notes.push('single-writer fence is not active');\nelse if (missing.length) report.notes.push(...missing.map((gate) => `operator gate required: ${gate}`));\nelse if (!count) report.notes.push('independent fixture evidence is required');\nelse report.status = 'ready';\nreturn [{ json: { ...run, reports: [...(run.reports || []), report] } }];\n"
+      }
+    },
+    {
+      "id": "d19a1e59-fe61-54e3-8373-977f05acc438",
+      "name": "Service group",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const phase = \"service_group\";\nconst gates = [\"outage\"];\nconst run = $input.first().json;\nconst approved = run.operator_gates || {};\nconst evidence = run.evidence_counts || {};\nconst missing = gates.filter((gate) => approved[gate] !== true);\nconst count = Number.isSafeInteger(evidence[phase]) && evidence[phase] > 0 ? evidence[phase] : 0;\nconst report = { phase, gates, evidence_count: count, status: 'blocked', notes: [] };\nif (run.single_writer !== true) report.notes.push('single-writer fence is not active');\nelse if (missing.length) report.notes.push(...missing.map((gate) => `operator gate required: ${gate}`));\nelse if (!count) report.notes.push('independent fixture evidence is required');\nelse report.status = 'ready';\nreturn [{ json: { ...run, reports: [...(run.reports || []), report] } }];\n"
+      }
+    },
+    {
+      "id": "e9ec1f58-ceed-57cf-b58f-7c8421a3369c",
+      "name": "Validate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const phase = \"validate\";\nconst gates = [];\nconst run = $input.first().json;\nconst approved = run.operator_gates || {};\nconst evidence = run.evidence_counts || {};\nconst missing = gates.filter((gate) => approved[gate] !== true);\nconst count = Number.isSafeInteger(evidence[phase]) && evidence[phase] > 0 ? evidence[phase] : 0;\nconst report = { phase, gates, evidence_count: count, status: 'blocked', notes: [] };\nif (run.single_writer !== true) report.notes.push('single-writer fence is not active');\nelse if (missing.length) report.notes.push(...missing.map((gate) => `operator gate required: ${gate}`));\nelse if (!count) report.notes.push('independent fixture evidence is required');\nelse report.status = 'ready';\nreturn [{ json: { ...run, reports: [...(run.reports || []), report] } }];\n"
+      }
+    },
+    {
+      "id": "eab7c673-7037-5d86-bad4-4d0944b2ffa5",
+      "name": "Rollback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const phase = \"rollback\";\nconst gates = [\"rollback\"];\nconst run = $input.first().json;\nconst approved = run.operator_gates || {};\nconst evidence = run.evidence_counts || {};\nconst missing = gates.filter((gate) => approved[gate] !== true);\nconst count = Number.isSafeInteger(evidence[phase]) && evidence[phase] > 0 ? evidence[phase] : 0;\nconst report = { phase, gates, evidence_count: count, status: 'blocked', notes: [] };\nif (run.single_writer !== true) report.notes.push('single-writer fence is not active');\nelse if (missing.length) report.notes.push(...missing.map((gate) => `operator gate required: ${gate}`));\nelse if (!count) report.notes.push('independent fixture evidence is required');\nelse report.status = 'ready';\nreturn [{ json: { ...run, reports: [...(run.reports || []), report] } }];\n"
+      }
+    },
+    {
+      "id": "1c522c1e-6dce-53f8-8d4c-ba3a3899eee3",
+      "name": "Cutover",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const phase = \"cutover\";\nconst gates = [\"cutover\"];\nconst run = $input.first().json;\nconst approved = run.operator_gates || {};\nconst evidence = run.evidence_counts || {};\nconst missing = gates.filter((gate) => approved[gate] !== true);\nconst count = Number.isSafeInteger(evidence[phase]) && evidence[phase] > 0 ? evidence[phase] : 0;\nconst report = { phase, gates, evidence_count: count, status: 'blocked', notes: [] };\nif (run.single_writer !== true) report.notes.push('single-writer fence is not active');\nelse if (missing.length) report.notes.push(...missing.map((gate) => `operator gate required: ${gate}`));\nelse if (!count) report.notes.push('independent fixture evidence is required');\nelse report.status = 'ready';\nreturn [{ json: { ...run, reports: [...(run.reports || []), report] } }];\n"
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inventory": {
+      "main": [
+        [
+          {
+            "node": "Capacity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capacity": {
+      "main": [
+        [
+          {
+            "node": "Archives",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archives": {
+      "main": [
+        [
+          {
+            "node": "Backup rehearsal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Backup rehearsal": {
+      "main": [
+        [
+          {
+            "node": "Service group",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Service group": {
+      "main": [
+        [
+          {
+            "node": "Validate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate": {
+      "main": [
+        [
+          {
+            "node": "Rollback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rollback": {
+      "main": [
+        [
+          {
+            "node": "Cutover",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

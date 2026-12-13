@@ -1,0 +1,14 @@
+{
+  "source": "BATI Windows/WSL",
+  "target": "Dad's Ubuntu 26.04",
+  "binds_gib": 13,
+  "docker_storage_gb": 18,
+  "installed_planning_gib": 30,
+  "target_free_gib_latest_check": 68,
+  "ssh_fingerprint_verified": true,
+  "ssh_key_authorized": false,
+  "finance_auth_paths": ["fixture/finance", "fixture/auth"],
+  "service_groups": ["infrastructure", "agent-bridge", "finance", "observability"],
+  "peak_measurements": null,
+  "single_writer": false
+}
