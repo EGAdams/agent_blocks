@@ -14,9 +14,16 @@ const evidence = run.evidence_counts || {};
 const missing = gates.filter((gate) => approved[gate] !== true);
 const count = Number.isSafeInteger(evidence[phase]) && evidence[phase] > 0 ? evidence[phase] : 0;
 const report = { phase, gates, evidence_count: count, status: 'blocked', notes: [] };
+const measured = run.capacity || {};
+const fits = (free, peak, margin) => [free, peak, margin].every((v) => Number.isFinite(v) && v > 0)
+  && free >= peak + margin;
 if (run.single_writer !== true) report.notes.push('single-writer fence is not active');
 else if (missing.length) report.notes.push(...missing.map((gate) => `operator gate required: ${gate}`));
 else if (!count) report.notes.push('independent fixture evidence is required');
+else if (phase === 'capacity' && !(
+  fits(measured.target_free_gib, measured.target_peak_gib, measured.target_margin_gib) &&
+  fits(measured.archive_free_gib, measured.archive_peak_gib, measured.archive_margin_gib)
+)) report.notes.push('measured target and archive capacity with margin is required');
 else report.status = 'ready';
 return [{ json: { ...run, reports: [...(run.reports || []), report] } }];
 """

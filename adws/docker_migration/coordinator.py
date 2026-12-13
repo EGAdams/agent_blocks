@@ -28,13 +28,11 @@ class MigrationCoordinator:
             report.status, report.notes = "blocked", [f"operator gate required: {gate}" for gate in missing]
         elif not evidence:
             report.status, report.notes = "blocked", ["independent fixture evidence is required"]
+        elif phase == "capacity" and (run.capacity is None or not run.capacity.sufficient()):
+            report.status, report.notes = "blocked", ["measured target and archive capacity with margin is required"]
         else:
             report.status, report.notes = "ready", []
         return report
 
     def approve(self, run: MigrationRun, gate: Gate) -> None:
         run.operator_gates[gate] = True
-
-    def require_independent_capacity(self, run: MigrationRun) -> None:
-        if self.plan.target_free_gib <= self.plan.installed_planning_gib:
-            run.operator_gates["capacity"] = False

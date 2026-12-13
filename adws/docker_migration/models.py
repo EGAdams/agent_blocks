@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from math import isfinite
 from typing import Literal
 
 Gate = Literal["inventory", "capacity", "backup", "transfer", "outage", "cutover", "rollback"]
@@ -31,9 +32,30 @@ class PhaseReport:
     evidence: list[Evidence] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
+
+@dataclass(frozen=True)
+class CapacityMeasurement:
+    target_free_gib: float
+    target_peak_gib: float
+    target_margin_gib: float
+    archive_free_gib: float
+    archive_peak_gib: float
+    archive_margin_gib: float
+
+    def sufficient(self) -> bool:
+        return all(self._fits(free, peak, margin) for free, peak, margin in (
+            (self.target_free_gib, self.target_peak_gib, self.target_margin_gib),
+            (self.archive_free_gib, self.archive_peak_gib, self.archive_margin_gib)))
+
+    @staticmethod
+    def _fits(free: float, peak: float, margin: float) -> bool:
+        return all(isfinite(value) and value > 0 for value in (free, peak, margin)) and free >= peak + margin
+
+
 @dataclass
 class MigrationRun:
     plan: MigrationPlan
     phases: list[PhaseReport] = field(default_factory=list)
     operator_gates: dict[Gate, bool] = field(default_factory=dict)
     single_writer: bool = False
+    capacity: CapacityMeasurement | None = None

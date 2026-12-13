@@ -3,9 +3,11 @@ import json
 import shutil
 import subprocess
 import unittest
+from dataclasses import asdict
 from pathlib import Path
 from adws.docker_migration.adws import ADWS, fixture_evidence
 from adws.docker_migration.coordinator import PHASES, MigrationCoordinator
+from adws.docker_migration.models import CapacityMeasurement
 from adws.docker_migration.n8n_export import workflow
 
 class MigrationTests(unittest.TestCase):
@@ -20,6 +22,9 @@ class MigrationTests(unittest.TestCase):
         report = coordinator.admit(run, "capacity", [fixture_evidence("free", "68 GiB")])
         self.assertEqual(report.status, "blocked")
         coordinator.approve(run, "capacity")
+        report = coordinator.admit(run, "capacity", [fixture_evidence("peak", "fixture")])
+        self.assertEqual(report.status, "blocked")
+        run.capacity = CapacityMeasurement(68, 30, 8, 80, 50, 10)
         report = coordinator.admit(run, "capacity", [fixture_evidence("peak", "fixture")])
         self.assertEqual(report.status, "ready")
         self.assertEqual(report.notes, [])
@@ -54,13 +59,18 @@ while (next in last) {
 console.log(JSON.stringify(run.reports));
 """
         coordinator = MigrationCoordinator()
-        cases = [coordinator.start(), coordinator.start(), coordinator.start()]
-        cases[1].single_writer = cases[2].single_writer = True
-        for gate in ("inventory", "capacity", "transfer", "backup", "outage", "rollback", "cutover"):
-            coordinator.approve(cases[2], gate)
+        cases = [coordinator.start() for _ in range(4)]
+        for run in cases[1:]:
+            run.single_writer = True
+        for run in cases[2:]:
+            for gate in ("inventory", "capacity", "transfer", "backup", "outage", "rollback", "cutover"):
+                coordinator.approve(run, gate)
+        cases[2].capacity = CapacityMeasurement(68, 30, 8, 60, 57, 5)
+        cases[3].capacity = CapacityMeasurement(68, 30, 8, 80, 50, 10)
         for run in cases:
             evidence = {phase: [fixture_evidence("sample", phase)] for phase in PHASES[:-1]}
             inputs = {"single_writer": run.single_writer, "operator_gates": run.operator_gates,
+                      "capacity": asdict(run.capacity) if run.capacity else None,
                       "evidence_counts": {phase: len(items) for phase, items in evidence.items()}}
             result = subprocess.check_output(["node", "-e", script], text=True,
                 input=json.dumps({"workflow": exported, "run": inputs}))
