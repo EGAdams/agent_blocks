@@ -495,7 +495,7 @@ def build_machine_application( base_url: str, worker_id: str, hooks: Any = None 
     workdir.mkdir( mode=0o700, parents=True, exist_ok=True )
     # Cashy inherits the interop socket and Windows PATH from its worker. BATI's desktop ADW discovers its
     # own socket when it needs Windows, so an interop failure cannot delay the shared Sheila queue.
-    if machine.agent.startswith( "cashy-" ):
+    if machine.agent.startswith( "cashy-" ) or machine.cashy_agent:
         from browser_control.link import WslInteropLink
         windows_ok, why = WslInteropLink().ensure()
         if not windows_ok:
@@ -522,6 +522,12 @@ def build_machine_application( base_url: str, worker_id: str, hooks: Any = None 
         caps[ machine.notes_agent ]     = { "inspect": False }      # a read: no workspace, no store is written
         workdirs[ machine.notes_agent ] = _HERE / "adw_data" / f"{ machine.notes_agent.replace( '-', '_' )}_bridge" / "workspace"
         workdirs[ machine.notes_agent ].mkdir( mode=0o700, parents=True, exist_ok=True )
+    if machine.cashy_agent:                                          # Cashy alongside this machine's primary agent (BATI)
+        cashy_machine = machine.model_copy( update={ "agent": machine.cashy_agent })
+        agents[ machine.cashy_agent ]   = machine_agent( cashy_machine, clock )
+        caps[ machine.cashy_agent ]     = { "inspect": False, "implement": True }
+        workdirs[ machine.cashy_agent ] = _HERE / "adw_data" / f"{ machine.cashy_agent.replace( '-', '_' )}_bridge" / "workspace"
+        workdirs[ machine.cashy_agent ].mkdir( mode=0o700, parents=True, exist_ok=True )
     events: Any = NoEvents()
     if machine.post_office_agents:
         events = machine_post_office_agents( machine, gateway, clock, agents, caps, workdirs )

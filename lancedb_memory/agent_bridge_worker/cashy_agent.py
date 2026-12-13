@@ -78,6 +78,10 @@ class Machine( BaseModel ):
     post_office_agents: tuple[ str, ... ] = ()
     #: the read-only notes agent this machine's lane also serves (`dad-notes` on Dad's computer); "" for none
     notes_agent: str = ""
+    #: a second, Cashy-named agent this machine's lane also serves alongside its primary `agent` (`cashy-bati`
+    #: alongside `bati-desktop`); "" for none. Its name must start with `cashy-` so `machine_agent()` builds it
+    #: the same way as a machine whose only agent is Cashy.
+    cashy_agent: str = ""
     #: the loopback DevTools port Cashy drives: 9222 is her own debug Chrome, 9223 the everyday-Chrome relay (R46)
     chrome_port: int = 9222
     #: start the debug Chrome when nothing answers; off where the port is the relay, so she never falls back to
@@ -106,6 +110,8 @@ class Machine( BaseModel ):
                 names.update( str( n ) for n in entry.get( "post_office_agents", []))
                 if entry.get( "notes_agent" ):
                     names.add( str( entry[ "notes_agent" ]))
+                if entry.get( "cashy_agent" ):
+                    names.add( str( entry[ "cashy_agent" ]))
         return frozenset( names - { "" })
 
 
