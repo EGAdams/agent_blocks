@@ -4,10 +4,12 @@ from __future__ import annotations
 import os
 import re
 import stat
+from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .runtime import child_env, run
+from .workspace_borg import BorgWorkspaceStore
 
 REQUEST_ID = re.compile(r"rq_[0-9a-f]{24}")
 
@@ -15,6 +17,7 @@ REQUEST_ID = re.compile(r"rq_[0-9a-f]{24}")
 class WorkspaceArchive:
     def __init__(self, work: Path, archive: Path) -> None:
         self.work, self._archive = work, archive
+        self.borg = BorgWorkspaceStore(archive)
 
     def folders(self) -> list[Path]:
         if not self.work.is_dir() or self.work.is_symlink():
@@ -23,35 +26,74 @@ class WorkspaceArchive:
                       and not folder.is_symlink() and folder.is_dir())
 
     def location(self, request_id: str) -> Path | None:
-        if not REQUEST_ID.fullmatch(request_id):
+        if not REQUEST_ID.fullmatch(request_id) or self._archive.is_symlink():
             return None
+        return self.borg.location(request_id) or self._legacy(request_id)
+
+    def _legacy(self, request_id: str) -> Path | None:
         path = self._archive / f"{request_id}.tar.gz"
-        return path if path.is_file() and not path.is_symlink() and not self._archive.is_symlink() else None
+        return path if path.is_file() and not path.is_symlink() else None
 
     def archive(self, folder: Path, untouched_since: float) -> Path | None:
         """Caller holds the request lock. Leave recently changed trees and special files in place."""
         before = self._snapshot(folder)
         if any(max(entry[-2:]) > untouched_since * 1_000_000_000 for entry in before.values()):
             return None
+        self._ensure_private()
+
+        def verify_source() -> None:
+            if before != self._snapshot(folder):
+                raise RuntimeError("workspace changed during archival")
+
+        if self.borg.repository.exists() or self.borg.repository.is_symlink():
+            target = self.borg.store(folder, verify_source)
+        else:
+            target = self._save_tar(folder, verify_source)
+        # Rename first. An interrupted removal can only leave a hidden retired copy beside the verified archive.
+        with TemporaryDirectory(prefix=f".retired-{folder.name}-", dir=self.work) as retired:
+            folder.rename(Path(retired) / folder.name)
+            self._sync_directory(self.work)
+        return target
+
+    def _ensure_private(self) -> None:
         self._archive.mkdir(mode=0o700, parents=True, exist_ok=True)
         if self._archive.is_symlink() or self._archive.stat().st_mode & 0o077:
             raise RuntimeError("workspace archive directory must be private")
+
+    def _save_tar(self, folder: Path, verify_source: Callable[[], None]) -> Path:
         target = self._archive / f"{folder.name}.tar.gz"
         with TemporaryDirectory(dir=self._archive, prefix=f".{folder.name}.") as temporary:
             path = Path(temporary) / target.name
             self._tar(path, "--create", self.work, folder.name)
             self._tar(path, "--compare", self.work)
-            if before != self._snapshot(folder):
-                raise RuntimeError("workspace changed during archival")
+            verify_source()
             with path.open("rb") as stream:
                 os.fchmod(stream.fileno(), 0o600)
                 os.fsync(stream.fileno())
             os.replace(path, target)
             self._sync_directory(self._archive)
-        # Rename first. An interrupted removal can only leave a hidden retired copy beside the verified archive.
-        with TemporaryDirectory(prefix=f".retired-{folder.name}-", dir=self.work) as retired:
-            folder.rename(Path(retired) / folder.name)
-            self._sync_directory(self.work)
+        return target
+
+    def compact_legacy(self, request_id: str) -> Path | None:
+        """Caller holds the request lock. Replace a tar only after a verified Borg restore."""
+        if not REQUEST_ID.fullmatch(request_id):
+            return None
+        self._ensure_private()
+        source = self._legacy(request_id)
+        if source is None:
+            return None
+        with TemporaryDirectory(dir=self._archive, prefix=".convert-") as staging:
+            root = Path(staging)
+            self._tar(source, "--extract", root, "--", request_id)
+            target = self.borg.location(request_id)
+            if target:
+                with TemporaryDirectory(dir=self._archive, prefix=".verify-") as restored:
+                    self.borg.restore(target, Path(restored))
+                    self._tar(source, "--compare", Path(restored))
+            else:
+                target = self.borg.store(root / request_id, lambda: self._tar(source, "--compare", root))
+        source.unlink()
+        self._sync_directory(self._archive)
         return target
 
     def restore(self, request_id: str) -> Path | None:
@@ -69,8 +111,13 @@ class WorkspaceArchive:
         self.work.mkdir(mode=0o700, parents=True, exist_ok=True)
         with TemporaryDirectory(prefix=f".restore-{request_id}-", dir=self.work) as staging:
             root = Path(staging)
-            self._tar(path, "--extract", root, "--", request_id)
-            self._tar(path, "--compare", root)
+            if path.suffix == ".borg":
+                self.borg.restore(path, root)
+            else:
+                self._tar(path, "--extract", root, "--", request_id)
+                self._tar(path, "--compare", root)
+            if not (root / request_id).is_dir() or (root / request_id).is_symlink():
+                raise RuntimeError("archive did not restore a request directory")
             (root / request_id).rename(folder)
             self._sync_directory(self.work)
         return folder

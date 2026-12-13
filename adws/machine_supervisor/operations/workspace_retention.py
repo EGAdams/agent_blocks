@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 from ..interfaces import IClock, IIdleRequests, ILock, IRunLog, IWorkspaceArchive
 from .locks import request_lock
 
-DORMANT = timedelta(days=7)
+DORMANT = timedelta(days=1)
 UNTOUCHED = timedelta(hours=1)
 TERMINAL = {"completed", "failed", "cancelled"}
 FINISHED_TASKS = {"succeeded", "failed", "cancelled"}

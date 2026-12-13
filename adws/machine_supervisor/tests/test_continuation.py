@@ -14,8 +14,8 @@ from machine_supervisor.adapters import continuation as adapters
 from machine_supervisor.adapters.continuation import Bubblewrap, CloneWorkspace, GatewayRequestDesk
 from machine_supervisor.adapters.stores import FileFollowUpLedger
 from machine_supervisor.guards.bash_guard import verdict
-from machine_supervisor.models import AgentReport, Machine, SavedPatch
-from machine_supervisor.operations.continuation import PER_REQUEST, Continuation
+from machine_supervisor.models import AgentReport, FollowUp, FollowUpLedger, Machine, SavedPatch
+from machine_supervisor.operations.continuation import PER_DAY, PER_REQUEST, Continuation
 
 
 def test_gateway_transport_retry_reuses_the_same_idempotent_submission(tmp_path, monkeypatch):
@@ -113,13 +113,14 @@ def make(tmp_path, source, desk=None, folders=None, agent=None):
                         FileFollowUpLedger(tmp_path / "c.json"), Lock(), Clock(), Log(), 1200)
 
 
-def test_takes_the_freshest_idle_request_only_and_reports_the_branch(tmp_path):
+def test_takes_the_oldest_eligible_request_only_and_reports_the_branch(tmp_path):
     desk = Desk()
-    source = Source(row("rq_old", quiet=9000), row("rq_new", quiet=90), row("rq_blocked", phase="blocked", quiet=70),
+    source = Source(row("rq_old", quiet=90), row("rq_new", quiet=9000), row("rq_blocked", phase="blocked", quiet=70),
                     row("rq_young", quiet=20), row("rq_busy", phase="recovering"))
     work = make(tmp_path, source, desk, Folders(["abc"]), Agent(diagnosis="Fixed it.", needs="Try it."))
     out = work.run()
     assert out.request_id == "rq_new" and out.idle == 2
+    assert out.blocked == 1
     assert desk.calls[0] == ("claim", "rq_new", 1380)
     assert "agent_blocks abc (applies on main def456)" in desk.calls[1][3]
     assert "Try it." in desk.calls[1][3]
@@ -188,7 +189,7 @@ def test_a_report_always_names_something_needed_and_a_stall_is_worked_once(tmp_p
     work = make(tmp_path, Source(row("rq_a")), desk, agent=Agent(diagnosis="Already done.", believes_fixed=True))
     work.run()
     assert desk.calls[1][3] == "Independently verify the result and attach the evidence."
-    assert work.run().note == "nothing to take up" and len(desk.calls) == 2
+    assert "1 checked" in work.run().note and len(desk.calls) == 2
 
 
 @pytest.mark.parametrize(("report", "changes"), [
@@ -237,12 +238,65 @@ def test_a_crash_releases_the_claim(tmp_path):
     with pytest.raises(RuntimeError):
         make(tmp_path, Source(row("rq_a")), desk, agent=Agent(boom=True)).run()
     assert desk.calls[-1][0] == "release"
+    assert FileFollowUpLedger(tmp_path / "c.json").load().records["rq_a@1000"].error == "RuntimeError: boom"
 
 
 def test_a_request_its_owner_just_moved_is_left_alone(tmp_path):
     desk = Desk(claims=False)
-    assert "moved" in make(tmp_path, Source(row("rq_a")), desk).run().note
+    assert "1 busy or moved" in make(tmp_path, Source(row("rq_a")), desk).run().note
     assert len(desk.calls) == 1
+
+
+def test_a_moved_request_does_not_starve_the_next_request(tmp_path):
+    class MovedDesk(Desk):
+        def claim(self, request_id, seconds):
+            super().claim(request_id, seconds)
+            return request_id != "rq_a"
+
+    work = make(tmp_path, Source(row("rq_a", quiet=100), row("rq_b", quiet=90)), MovedDesk())
+    assert work.run().request_id == "rq_b"
+
+
+def test_elapsed_attempts_at_the_same_stall_do_not_block_pickup(tmp_path):
+    desk = Desk()
+    work = make(tmp_path, Source(row("rq_a")), desk)
+    for _ in range(PER_REQUEST):
+        work.run()
+    assert "1 waiting for retry budget" in work.run().note
+    work._clock.at += timedelta(days=1, seconds=1)
+    assert work.run().request_id == "rq_a"
+    assert FileFollowUpLedger(tmp_path / "c.json").load().records["rq_a@1000"].attempts == 1
+
+
+def test_codex_can_pick_up_a_stall_after_legacy_claude_quota_refusals(tmp_path):
+    ledger = FileFollowUpLedger(tmp_path / "c.json")
+    rejected_at = Clock.at - timedelta(minutes=1)
+    ledger.save(FollowUpLedger(
+        runs=[Clock.at - timedelta(minutes=n) for n in range(1, PER_DAY + 1)],
+        records={"rq_a@1000": FollowUp(request_id="rq_a", title="rq_a", checked_at=rejected_at,
+            attempts=PER_REQUEST, error="You've hit your weekly limit · resets Dec 14, 3am (America/New_York)")}))
+    work = Continuation(Source(row("rq_a")), Desk(), Folders(), Agent(diagnosis="looked"),
+                        ledger, Lock(), Clock(), Log(), 1200, usage_provider="codex")
+    assert work.run().request_id == "rq_a"
+    latest = ledger.load()
+    assert latest.records["rq_a@1000"].provider == "codex"
+    assert rejected_at not in latest.runs and len(latest.runs) == PER_DAY
+
+
+def test_quota_refusal_preserves_run_budget_and_delays_the_provider(tmp_path):
+    class Quota:
+        def until(self, error, now):
+            assert error == "quota"
+            return now + timedelta(hours=1)
+
+    ledger = FileFollowUpLedger(tmp_path / "c.json")
+    desk = Desk()
+    work = Continuation(Source(row("rq_a")), desk, Folders(), Agent(error="quota"),
+                        ledger, Lock(), Clock(), Log(), 1200, usage_limit=Quota(), usage_provider="codex")
+    assert work.run().request_id == "rq_a"
+    saved = ledger.load()
+    assert saved.runs == [] and saved.records["rq_a@1000"].attempts == 0
+    assert work.run().state == "waiting" and len(desk.calls) == 2
 
 
 def test_the_boxed_guard_denies_reaching_out():

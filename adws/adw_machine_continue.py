@@ -109,7 +109,7 @@ def main() -> int:
             raise
         return finish(args.json_out, False, f"Bridge unavailable, retry on next pass: {error}", adw_id=adw_id,
                       as_json=args.reviews, state="unreachable", trace=kit.run_trace)
-    line = f"{outcome.idle} idle; {outcome.request_id or '-'} {outcome.note}"
+    line = f"{outcome.idle} idle, {outcome.blocked} blocked; {outcome.request_id or '-'} {outcome.note}"
     state = outcome.state or ("completed" if outcome.request_id else "no_work")
     return finish(None, True, line, outcome.model_dump(), adw_id, state=state, trace=kit.run_trace)
 

@@ -218,6 +218,11 @@ One request at a time, 12 agent runs a day, 2 per request a day. The network sta
 on the tailnet that need no token are kept out of reach only by `guards/bash_guard.py` (boxed mode) and the rules:
 that is not a sandbox. Test interpreter in the box: `~/supervisor_venv` (pytest, pydantic).
 
+The continuation records workspace and provider failures, and its timer reports blocked requests separately
+from idle requests waiting for their 24-hour retry budget. The oldest eligible stall goes first. A verified provider quota refusal defers that
+provider until its reset without charging a model run. A claim that races with another worker leaves the
+next eligible request available for pickup in the same pass.
+
 **Pause it** (EG, 2026-11-28: its "blocked" reports each raised a spoken alert):
 `touch ~/.config/machine_supervisor/continuation_paused` on SQMC; remove the file to resume. Do not stop the timer:
 the `request-continue` check sees that as a failure and a supervisor starts it again.
@@ -233,13 +238,16 @@ a Claude quota reset waits until it is due, with the original messages kept in t
 
 The timer checks workspace retention daily, even when the model is on cooldown. The sweep uses an exact Bridge
 request read and the same per-request lock as the work and follow-up passes. Closed requests qualify. Open
-requests qualify after seven days without progress in an inactive phase with no queued or running child task.
+requests qualify after 24 hours without progress in an inactive phase with no queued or running child task.
 Any work tree touched in the last hour stays in place. The timer archives up to four per pass while catching up.
 Missing requests and failed reads leave the workspace in place.
 
-Each retired tree, including private Git objects and untracked files, is compressed under
-`~/supervisor_work_archive/<request>.tar.gz`. The sweep compares the archive to the original before retiring
-the workspace. The next continuation restores it if work resumes. `--reviews` also lists the archive for a
+SQMC keeps retired trees in a private local Borg 1.4 repository under `~/supervisor_work_archive/borg`,
+including private Git objects and untracked files. Borg stores shared data once across requests. Each
+`<request>.borg` file records the request's current verified snapshot. The sweep restores the snapshot in
+scratch and compares it against the original before retiring the workspace. On a host without an initialized
+Borg repository, the sweep uses a verified tar archive. It can also restore existing tar archives. The next
+continuation restores archived work if it resumes. `--reviews` lists the archive reference for a
 pending review. From `~/agent_blocks`, `lancedb_memory/.venv/bin/python adws/adw_machine_continue.py
 --restore-workspace <request-id>` restores it for inspection. This keeps the compressed copy available.
 Run `--sweep-workspaces` for an immediate check. Create `~/.config/machine_supervisor/workspace_retention_paused`

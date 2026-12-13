@@ -257,6 +257,7 @@ class FollowUp(BaseModel):
     error: str = ""
     patches: list[SavedPatch] = Field(default_factory=list)
     review_owner: str = ""
+    provider: str = ""
 
 
 class FollowUpLedger(BaseModel):
@@ -277,6 +278,7 @@ class FollowUpOutcome(BaseModel):
 
 class ContinuationOutcome(BaseModel):
     idle: int = 0
+    blocked: int = 0
     state: str = ""                     # outcomes.STATES; busy when another pass held the lock
     request_id: str = ""                # the one taken up this pass, if any
     note: str = ""
