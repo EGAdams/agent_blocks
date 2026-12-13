@@ -24,6 +24,8 @@ sys.path.insert(0, str(_HERE))
 
 from machine_supervisor.adw import finish, start                         # noqa: E402
 from machine_supervisor.adapters.stores import write_atomic             # noqa: E402
+from machine_supervisor.adapters.workspace_archive import REQUEST_ID      # noqa: E402
+from machine_supervisor.operations.locks import request_lock           # noqa: E402
 
 
 def main() -> int:
@@ -35,9 +37,13 @@ def main() -> int:
     parser.add_argument("--json-out")
     parser.add_argument("--retry-refused", action="store_true", help="retry once after a pre-execution refusal was corrected")
     operation.add_argument("--reviews", action="store_true", help="list pending code reviews and their patch checks")
+    operation.add_argument("--sweep-workspaces", action="store_true", help="archive eligible workspaces now")
+    operation.add_argument("--restore-workspace", metavar="REQUEST_ID", help="restore one archived workspace")
     operation.add_argument("--provider", choices=["codex", "claude", "default", "status"],
                            help="select or show the local supervisor's model provider")
     args = parser.parse_args()
+    if args.restore_workspace and not REQUEST_ID.fullmatch(args.restore_workspace):
+        parser.error("--restore-workspace needs a Bridge request ID")
     if args.provider:
         adw_id, kit = start("continue provider", quiet=True)
         machine = kit.catalog.me()
@@ -60,13 +66,43 @@ def main() -> int:
         if not prompt or len(prompt) > 7800:
             parser.error("prompt must be 1 to 7800 characters")
         return dispatch_sheila(args.sheila_key, args.title, prompt, args.json_out, args.retry_refused)
-    adw_id, kit = start("continue reviews" if args.reviews else "continue", quiet=args.reviews)
+    activity = ("reviews" if args.reviews else "sweep workspaces" if args.sweep_workspaces else
+                "restore workspace" if args.restore_workspace else "")
+    adw_id, kit = start(f"continue {activity}".rstrip(), quiet=args.reviews)
     try:
         if args.reviews:
             reviews = kit.continuation.pending_reviews()
+            rows = []
+            for item in reviews:
+                row = item.model_dump(mode="json")
+                archive = kit.workspace_archive.location(item.request_id)
+                if archive and not (kit.workspace_archive.work / item.request_id).exists():
+                    row["workspace_archive"] = str(archive)
+                rows.append(row)
             return finish(args.json_out, True, f"{len(reviews)} requests waiting for code review",
-                          {"reviews": [item.model_dump(mode="json") for item in reviews]}, adw_id,
+                          {"reviews": rows}, adw_id,
                           as_json=True, trace=kit.run_trace)
+        if args.restore_workspace:
+            with kit.lock.hold(request_lock(args.restore_workspace)) as free:
+                if not free:
+                    return finish(args.json_out, False, "Request workspace is busy", adw_id=adw_id,
+                                  state="busy", trace=kit.run_trace)
+                try:
+                    folder = kit.workspace_archive.restore(args.restore_workspace)
+                except (OSError, RuntimeError) as error:
+                    return finish(args.json_out, False, str(error), adw_id=adw_id, trace=kit.run_trace)
+            return finish(args.json_out, folder is not None,
+                          f"Workspace ready at {folder}" if folder else "No archive for this request",
+                          adw_id=adw_id, trace=kit.run_trace)
+        if args.sweep_workspaces:
+            archived, errors = kit.workspace_retention.run(manual=True)
+            return finish(args.json_out, not errors, f"Archived {len(archived)} request workspaces",
+                          {"archived": archived, "errors": errors}, adw_id, trace=kit.run_trace)
+        if kit.catalog.me().name == "SQMC" and not kit.workspace_retention_paused.exists():
+            try:
+                kit.workspace_retention.run()
+            except (OSError, ValueError, RuntimeError) as error:
+                kit.log.line(f"workspace retention: sweep could not run: {error}")
         outcome = kit.continuation.run()
     except (URLError, TimeoutError) as error:
         if isinstance(error, HTTPError) and error.code not in (408, 429) and error.code < 500:

@@ -2,14 +2,13 @@
 from __future__ import annotations
 
 import json
-import shutil
 import urllib.error
 import urllib.request
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import sleep
 
-from ..interfaces import IBox, IBriefWriter, ICliFactory
+from ..interfaces import IBox, IBriefWriter, ICliFactory, IWorkspaceArchive
 from ..models import AgentReport, Machine, SavedPatch
 from .agent import to_report
 from .runtime import child_env, run
@@ -81,23 +80,31 @@ class Bubblewrap:
 
 
 class CloneWorkspace:
-    """IWorkspace: one folder per request holding a full clone of each source repository on a branch of its own.
+    """IWorkspace: an independent clone of each source repository with recent history on a branch of its own.
     Commits are made inside the box, so nothing the agent put in a clone's git config ever runs outside it."""
-    def __init__(self, root: Path, sources: list[Path], box: IBox, machine: Machine) -> None:
+    def __init__(self, root: Path, sources: list[Path], box: IBox, machine: Machine,
+                 storage: IWorkspaceArchive | None = None) -> None:
         self._root, self._sources, self._box, self._machine = root, sources, box, machine
+        self._storage = storage
 
     def prepare(self, request_id: str) -> Path:
         folder = self._root / request_id
+        if not folder.exists() and self._storage:
+            self._storage.restore(request_id)
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         for source in self._sources:
             clone = folder / source.name
             if clone.exists() or not (source / ".git").exists():
                 continue
-            done = run(["git", "clone", "--quiet", "--no-hardlinks", str(source), str(clone)], 600)
-            if done.code:
-                shutil.rmtree(clone, ignore_errors=True)
-                raise RuntimeError(f"could not clone {source.name}: {done.said[:300]}")
-            self._git(folder, clone, "checkout", "--quiet", "-B", BRANCH + request_id)
+            with TemporaryDirectory(prefix=f".{source.name}-", dir=folder) as staging:
+                pending = Path(staging) / source.name
+                done = run(["git", "-c", "pack.threads=1", "-c", "pack.windowMemory=32m", "clone",
+                            "--quiet", "--no-local", "--depth=20", "--single-branch", "--no-tags",
+                            str(source), str(pending)], 600)
+                if done.code:
+                    raise RuntimeError(f"could not clone {source.name}: {done.said[:300]}")
+                self._git(folder, pending, "checkout", "--quiet", "-B", BRANCH + request_id)
+                pending.rename(clone)
         return folder
 
     def keep(self, request_id: str) -> list[SavedPatch]:

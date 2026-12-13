@@ -202,8 +202,9 @@ A Bridge request whose last step finished with nothing following used to wait fo
 1. **Claim** it (`POST /requests/{id}/supervise`, the supervisor's own token, listed in the Gateway's
    `request_supervisors`). The Gateway records a recovery attempt, shows phase `recovering` and holds the stall alert
    for the length of the claim. A claim that lapses or is released brings the alert back.
-2. **Work** it: a Claude run inside `bwrap`, on fresh clones in `~/supervisor_work/<request>/`, branch
-   `supervisor/<request>`. The home folder in the box holds no Bridge or SSH keys; `/mnt` and `/run` are empty (no
+2. **Work** it: a boxed model run with independent Git clones in `~/supervisor_work/<request>/`, branch
+   `supervisor/<request>`. New clones keep the source branch's latest 20 commits and use no shared Git objects.
+   The home folder in the box holds no Bridge or SSH keys; `/mnt` and `/run` are empty (no
    Windows, printer or services). Changes are committed inside the box and never pushed or deployed.
 3. **Assign review**: record each saved revision and check whether its patch applies to the primary checkout's
    current `main` using a private Git index. This check does not run the patch. Record the review owner and the
@@ -227,6 +228,22 @@ on SQMC). The next supervisor invocation reads the local setting. Codex uses the
 The continuation's Codex tool profile grants writes inside the request workspace, reads of the required
 runtime paths, and no command network access. Gmail still uses its existing connector. A route that reports
 a Claude quota reset waits until it is due, with the original messages kept in the outbox.
+
+### Workspace retention on SQMC
+
+The timer checks workspace retention daily, even when the model is on cooldown. The sweep uses an exact Bridge
+request read and the same per-request lock as the work and follow-up passes. Closed requests qualify. Open
+requests qualify after seven days without progress in an inactive phase with no queued or running child task.
+Any work tree touched in the last hour stays in place. The timer archives up to four per pass while catching up.
+Missing requests and failed reads leave the workspace in place.
+
+Each retired tree, including private Git objects and untracked files, is compressed under
+`~/supervisor_work_archive/<request>.tar.gz`. The sweep compares the archive to the original before retiring
+the workspace. The next continuation restores it if work resumes. `--reviews` also lists the archive for a
+pending review. From `~/agent_blocks`, `lancedb_memory/.venv/bin/python adws/adw_machine_continue.py
+--restore-workspace <request-id>` restores it for inspection. This keeps the compressed copy available.
+Run `--sweep-workspaces` for an immediate check. Create `~/.config/machine_supervisor/workspace_retention_paused`
+to pause scheduled archival, and remove that marker to resume. Existing archives have no automatic expiry.
 
 ## Reliability and the Level-3 watchdog (2026-12-10)
 

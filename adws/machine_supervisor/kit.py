@@ -22,6 +22,7 @@ from .adapters.catalog import JsonMachineCatalog
 from .adapters.handoffs import FileHandoffBoxes
 from .adapters.codex_agent import CodexCli
 from .adapters.continuation import (BoxedContinuationAgent, Bubblewrap, CloneWorkspace, GatewayRequestDesk)
+from .adapters.workspace_archive import WorkspaceArchive
 from .adapters.connection import SocketConnection
 from .adapters.live import PostOfficeSteps
 from .adapters.mailer import ChainMailer, GmailConnectorMailer, NoConnectorMailer, QuotaAwareMailer, peer_mailers
@@ -37,6 +38,7 @@ from .adapters.usage_limit import ClaudeUsageLimit, CodexUsageLimit
 from .operations.alerting import AllMachinesAlerter
 from .operations.collect import Collector
 from .operations.continuation import Continuation
+from .operations.workspace_retention import WorkspaceRetention
 from .operations.courier import Courier
 from .operations.escalate import Escalation
 from .operations.escalation_mail import EscalationMail
@@ -147,6 +149,10 @@ class Kit:
         # Working idle requests: Claude machines only, and only with the supervisor's own Gateway token.
         home = Path.home()
         work = home / "supervisor_work"
+        self.workspace_archive = WorkspaceArchive(work, home / "supervisor_work_archive")
+        self.workspace_retention = WorkspaceRetention(requests, self.workspace_archive, root / "workspace_sweep",
+                                                      self.lock, self.clock, self.log)
+        self.workspace_retention_paused = home / ".config/machine_supervisor/workspace_retention_paused"
         box = Bubblewrap(home, [_ADWS / "machine_supervisor" / "guards", home / "agent_blocks/lancedb_memory/.venv",
                                 home / "supervisor_venv",     # pytest and pydantic for the agent's own tests
                                 home / ".local/share/uv", home / ".bun"],
@@ -161,7 +167,7 @@ class Kit:
         self.request_desk = GatewayRequestDesk("https://bridge.americansjewelry.com/api/agent-bridge/v1", desk_token)
         self.continuation = Continuation(
             requests, self.request_desk,
-            CloneWorkspace(work, [Path(machine.repo), home / "letta-code"], box, machine),
+            CloneWorkspace(work, [Path(machine.repo), home / "letta-code"], box, machine, self.workspace_archive),
             BoxedContinuationAgent(boxed, briefs, machine, policy.continue_timeout),
             FileFollowUpLedger(root / "continuation.json"), self.lock, self.clock, self.log, policy.continue_timeout,
             paused=(home / ".config/machine_supervisor/continuation_paused").exists,

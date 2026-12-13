@@ -159,10 +159,15 @@ def test_saved_patch_is_compared_with_current_main_and_recovered_on_replay(tmp_p
     commit(repo, "initial\n")
     git(repo, "config", "user.name", "Test")
     git(repo, "config", "user.email", "test@example.invalid")
+    for _ in range(20):
+        git(repo, "commit", "--allow-empty", "-qm", "past work")
     machine = Machine(name="SQMC", hostname="sqmc", ssh={"host": "localhost", "user": "test"},
                       python="/usr/bin/python3", repo=str(repo), claude="/bin/false")
     workspace = CloneWorkspace(tmp_path / "work", [repo], TestBox(), machine)
     clone = workspace.prepare("rq_review") / repo.name
+    assert git(clone, "rev-list", "--count", "HEAD") == "20"
+    assert git(clone, "rev-parse", "--is-shallow-repository") == "true"
+    assert not (clone / ".git/objects/info/alternates").exists()
     (clone / "example.txt").write_text("candidate\n")
     patch, = workspace.keep("rq_review")
     assert patch.check == "applies"
