@@ -11,10 +11,10 @@ from urllib.error import URLError
 import pytest
 
 from machine_supervisor.adapters import continuation as adapters
-from machine_supervisor.adapters.continuation import Bubblewrap, GatewayRequestDesk
+from machine_supervisor.adapters.continuation import Bubblewrap, CloneWorkspace, GatewayRequestDesk
 from machine_supervisor.adapters.stores import FileFollowUpLedger
 from machine_supervisor.guards.bash_guard import verdict
-from machine_supervisor.models import AgentReport
+from machine_supervisor.models import AgentReport, Machine, SavedPatch
 from machine_supervisor.operations.continuation import PER_REQUEST, Continuation
 
 
@@ -88,7 +88,8 @@ class Desk:
 
 class Folders:
     def __init__(self, changed=()):
-        self.changed = list(changed)
+        self.changed = [SavedPatch(repository="agent_blocks", revision=revision, branch="supervisor/rq_new",
+                                   workspace="SQMC:/w", main="def456", check="applies") for revision in changed]
 
     def prepare(self, request_id):
         return Path("/nowhere") / request_id
@@ -116,12 +117,65 @@ def test_takes_the_freshest_idle_request_only_and_reports_the_branch(tmp_path):
     desk = Desk()
     source = Source(row("rq_old", quiet=9000), row("rq_new", quiet=90), row("rq_blocked", phase="blocked", quiet=70),
                     row("rq_young", quiet=20), row("rq_busy", phase="recovering"))
-    out = make(tmp_path, source, desk, Folders(["commit abc on branch supervisor/rq_new in SQMC:/w"]),
-               Agent(diagnosis="Fixed it.", needs="Try it.")).run()
+    work = make(tmp_path, source, desk, Folders(["abc"]), Agent(diagnosis="Fixed it.", needs="Try it."))
+    out = work.run()
     assert out.request_id == "rq_new" and out.idle == 2
     assert desk.calls[0] == ("claim", "rq_new", 1380)
-    assert desk.calls[1][3] == "Review and release commit abc on branch supervisor/rq_new in SQMC:/w. Try it."
+    assert "agent_blocks abc (applies on main def456)" in desk.calls[1][3]
+    assert "Try it." in desk.calls[1][3]
     assert desk.calls[1][4] == "request owner" and len(desk.calls) == 2
+    source.rows[1]["phase"] = "blocked"
+    assignment, = work.pending_reviews()
+    assert assignment.request_id == "rq_new"
+    assert assignment.review_owner == "request owner"
+    assert assignment.patches[0].revision == "abc"
+    source.rows[1]["state"] = "completed"
+    assert work.pending_reviews() == []
+
+
+def test_a_saved_patch_still_gets_a_review_when_the_agent_stops_without_an_answer(tmp_path):
+    desk = Desk()
+    work = make(tmp_path, Source(row("rq_new")), desk, Folders(["abc"]), Agent(reached=False, error="timeout"))
+    work.run()
+    assert desk.calls[-1][0] == "report"
+    assert work.pending_reviews()[0].patches[0].revision == "abc"
+
+
+def test_saved_patch_is_compared_with_current_main_and_recovered_on_replay(tmp_path):
+    class TestBox:
+        def argv(self, folder, command):
+            return command
+
+    def git(repo, *argv):
+        return subprocess.check_output(["git", "-C", str(repo), *argv], text=True).strip()
+
+    def commit(repo, content):
+        (repo / "example.txt").write_text(content)
+        git(repo, "add", "example.txt")
+        git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "update example")
+
+    repo = tmp_path / "agent_blocks"
+    git(tmp_path, "init", "-b", "main", str(repo))
+    commit(repo, "initial\n")
+    git(repo, "config", "user.name", "Test")
+    git(repo, "config", "user.email", "test@example.invalid")
+    machine = Machine(name="SQMC", hostname="sqmc", ssh={"host": "localhost", "user": "test"},
+                      python="/usr/bin/python3", repo=str(repo), claude="/bin/false")
+    workspace = CloneWorkspace(tmp_path / "work", [repo], TestBox(), machine)
+    clone = workspace.prepare("rq_review") / repo.name
+    (clone / "example.txt").write_text("candidate\n")
+    patch, = workspace.keep("rq_review")
+    assert patch.check == "applies"
+    assert patch.main == git(repo, "rev-parse", "main")
+    # Simulate a pass interrupted after the commit was made.
+    assert workspace.keep("rq_review") == [patch]
+    commit(repo, "other work\n")
+    updated, = workspace.keep("rq_review")
+    assert updated.revision == patch.revision
+    assert updated.check == "needs rebase"
+    assert git(repo, "status", "--porcelain") == ""
+    commit(repo, "candidate\n")
+    assert workspace.keep("rq_review")[0].check == "already present"
 
 
 def test_a_report_always_names_something_needed_and_a_stall_is_worked_once(tmp_path):

@@ -22,7 +22,7 @@ ALWAYS = [
     (r"\bgit\b[^|;&]*\b(push|reset|commit|clean|rebase|checkout\s+--|restore|stash)\b", "git history or working tree change"),
     (r"\bwsl(\.exe)?\b[^|;&]*--(shutdown|terminate|unregister)", "shutting WSL down"),
     (r"\b(shutdown|reboot|poweroff|halt|init\s+[06])\b|Restart-Computer|Stop-Computer", "rebooting or powering off"),
-    (r"\.credentials\.json|\.ssh/id_|\.ssh/authorized_keys|/etc/shadow|\.env\b|bridge_token|\.config/startrek", "credential files"),
+    (r"\.credentials\.json|\.codex/auth\.json|\.ssh/id_|\.ssh/authorized_keys|/etc/shadow|\.env\b|bridge_token|\.config/startrek", "credential files"),
     (r"\b(mkfs|fdisk|parted|wipefs)\b|\bdd\s+[^|;&]*\bof=", "disk tools"),
     (r"\b(DROP|TRUNCATE)\s+(TABLE|DATABASE|SCHEMA)\b|\bDELETE\s+FROM\b", "destructive SQL"),
     (r"\bdocker\b[^|;&]*\b(rm|rmi|prune|down)\b|\bdocker\s+volume\b", "removing containers, images or volumes"),

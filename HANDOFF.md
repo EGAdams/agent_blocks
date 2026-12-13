@@ -1,3 +1,22 @@
+# SQMC supervisor and pending fixes — 2026-12-12
+
+- The local supervisor provider is selected by `adws/adw_machine_continue.py --provider`. Use `status` to
+  read it and `default` to return SQMC to Claude. The boxed Codex canary used the existing ChatGPT sign-in
+  and wrote only in its scratch workspace. Standalone sandbox checks denied out-of-workspace reads and
+  network connections.
+- `--reviews` lists review assignments for open requests, with exact commit, branch and workspace.
+  New assignments include a private-index applicability check against local main. Run the appropriate
+  tests and update the Bridge request before releasing a candidate.
+- Local source fixes include gateway request matching, Cashy bank host checks, optional BATI worker wiring,
+  mail quota backoff and Dad Home ADW failure finalization. Tested with 256 PHP gateway checks, 106 offline
+  Cashy checks, 33 Cashy worker checks, 242 supervisor checks and 44 Dad Home checks.
+- The SQMC Windows interop probe still saw dropped calls. Windows SSH from WSL timed out. Use an authorized
+  Windows-side restart window if four consecutive interop probes still fail. Keep held mail until the
+  connector becomes available. Dad's existing open run records had no matching process and were preserved.
+- The gateway production host and Dad's dirty checkout need separate release handling. BATI's Cashy route
+  still needs an approved relay choice and worker pin. No bank, printer, filing or permission change is
+  needed for the SQMC provider switch.
+
 # Star Trek Bridge repair — 2026-12-04 (not finished)
 
 - Live: the gateway's task stream and Bridge Live on SQMC wake the right

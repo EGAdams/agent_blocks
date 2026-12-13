@@ -7,9 +7,9 @@ from agent_comms.models import TaskStatus
 from machine_supervisor import envelopes
 from machine_supervisor.adapters.agent import PeerRepairAgent
 from machine_supervisor.adapters.usage_limit import ClaudeUsageLimit
-from machine_supervisor.adapters.mailer import ChainMailer, PeerMailer
+from machine_supervisor.adapters.mailer import ChainMailer, PeerMailer, QuotaAwareMailer
 from machine_supervisor.errors import Refused, Undelivered
-from machine_supervisor.models import AgentReport, Alert, Incident, Mail
+from machine_supervisor.models import AgentReport, Alert, Incident, Mail, MailReceipt
 from machine_supervisor.operations.alerting import AllMachinesAlerter
 from machine_supervisor.operations.courier import Courier
 from machine_supervisor.operations.handlers import AlertHandler, AskHandler, HelpHandler, MailHandler
@@ -19,6 +19,28 @@ from machine_supervisor.operations.todo import RESUMES, TodoPoster, TodoWorker, 
 
 from .fakes import (Counter, FakeAgent, FakeClock, FakeLock, FakeMailer, FakeProbe, FakeToast, Log, LoopCarrier,
                     Stores, catalog)
+
+
+def test_mail_route_waits_for_its_quota_reset_without_blocking_fallback(tmp_path):
+    class Limited:
+        calls = 0
+
+        def send(self, mail):
+            self.calls += 1
+            return MailReceipt(sent=False, via="SQMC gmail",
+                               detail="You've hit your weekly limit · resets Nov 16, 3am (America/New_York)")
+
+    clock, route = FakeClock(), Limited()
+    pending = tmp_path / "SQMC"
+    backup = FakeMailer(via="BATI gmail")
+    mail = Mail(subject="check", body="body")
+    for _ in range(2):
+        limited = QuotaAwareMailer(route, pending, clock, "SQMC gmail")
+        assert ChainMailer([limited, backup], Stores(tmp_path).outbox).send(mail).via == "BATI gmail"
+    assert route.calls == 1
+    clock.sleep(3 * 24 * 60 * 60)
+    QuotaAwareMailer(route, pending, clock, "SQMC gmail").send(mail)
+    assert route.calls == 2
 
 
 class Site:

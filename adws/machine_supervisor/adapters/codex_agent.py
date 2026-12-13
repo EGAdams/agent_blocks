@@ -56,22 +56,41 @@ def hook_setting(machine: Machine, guard: Path) -> str:
 
 
 class CodexCli:
-    def __init__(self, machine: Machine, policy: Policy, guard: Path, steps: IStepSink | None = None) -> None:
+    def __init__(self, machine: Machine, policy: Policy, guard: Path, steps: IStepSink | None = None,
+                 folder: Path | None = None) -> None:
         self._machine, self._policy, self._guard = machine, policy, guard
         self._steps = steps or NoSteps()
+        self._folder = folder
 
     def argv(self, last: Path) -> list[str]:
         disable = [arg for feature in DISABLED for arg in ("--disable", feature)]
+        sandbox = ["-s", "danger-full-access"] if self._folder is None else self._workspace_permissions()
         return [self._machine.codex, "exec", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config",
-                "--dangerously-bypass-hook-trust", "-s", "danger-full-access", "-c", 'approval_policy="never"',
+                "--dangerously-bypass-hook-trust", *sandbox, "-c", 'approval_policy="never"',
                 "-c", 'web_search="disabled"', *disable, "-c", hook_setting(self._machine, self._guard),
-                "-C", str(Path.home()), "--json", "-o", str(last), "-"]
+                "-C", str(self._folder or Path.home()), "--json", "-o", str(last), "-"]
+
+    def _workspace_permissions(self) -> list[str]:
+        home = Path.home()
+        access = {":minimal": "read", str(self._folder): "write", str(Path(self._machine.codex).resolve()): "read",
+                  str(self._guard.parent): "read", str(Path(self._machine.python).parent.parent): "read",
+                  str(home / "supervisor_venv"): "read", str(home / ".local/share/uv"): "read",
+                  str(home / ".bun"): "read"}
+        rules = ", ".join(f"{json.dumps(path)}={json.dumps(mode)}" for path, mode in access.items())
+        return ["-c", 'default_permissions="supervisor-work"',
+                "-c", f"permissions.supervisor-work.filesystem={{{rules}}}",
+                "-c", "permissions.supervisor-work.network.enabled=false"]
 
     def ask(self, prompt: str, rules: str, timeout: int, incident: str = "", look_only: bool = False,
             no_talk: bool = False, task: str = "") -> tuple[str, float | None, str]:
         """(what it said, None, error). Never raises."""
         extra = {"MACHINE_SUPERVISOR_INCIDENT": incident, "MACHINE_SUPERVISOR_LOOK_ONLY": "1" if look_only else "",
                  "MACHINE_SUPERVISOR_NO_TALK": "1" if no_talk else ""}
+        if self._folder is None:
+            env = child_env(extra)
+        else:
+            env = {"HOME": str(Path.home()), "PATH": child_env()["PATH"], "LANG": "C.UTF-8",
+                   "TMPDIR": str(self._folder), "MACHINE_SUPERVISOR_BOXED": "1", **extra}
         key, failures = task or incident, []
 
         def on_line(line: str) -> None:
@@ -91,7 +110,7 @@ class CodexCli:
             last = Path(scratch) / "last_message.txt"
             self._steps.step(key, "started", f"codex started for {self._machine.agent}")
             ran = stream(self.argv(last), timeout, on_line, stdin=f"{rules}\n\n---\n\n{prompt}",
-                         env=child_env(extra), cwd=str(Path.home()))
+                         env=env, cwd=str(self._folder or Path.home()))
             self._steps.step(key, "finished", f"codex exited {ran.code}")
             try:
                 text = last.read_text(encoding="utf-8").strip()

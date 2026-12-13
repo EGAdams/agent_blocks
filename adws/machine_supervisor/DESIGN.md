@@ -205,7 +205,13 @@ A Bridge request whose last step finished with nothing following used to wait fo
 2. **Work** it: a Claude run inside `bwrap`, on fresh clones in `~/supervisor_work/<request>/`, branch
    `supervisor/<request>`. The home folder in the box holds no Bridge or SSH keys; `/mnt` and `/run` are empty (no
    Windows, printer or services). Changes are committed inside the box and never pushed or deployed.
-3. **Report**: what it found, what it needs, owner EG. It cannot close a request. The request shows as blocked.
+3. **Assign review**: record each saved revision and check whether its patch applies to the primary checkout's
+   current `main` using a private Git index. This check does not run the patch. Record the review owner and the
+   result on the original request, even when the work agent failed to answer. On SQMC,
+   `lancedb_memory/.venv/bin/python adws/adw_machine_continue.py --reviews` lists the open review assignments
+   with exact branches and workspace paths, including earlier commits recorded in supervisor handoffs.
+   The owner runs the appropriate tests and records the evidence before release.
+4. **Report**: return findings and prerequisites to the request. The continuation cannot close the request.
 
 One request at a time, 12 agent runs a day, 2 per request a day. The network stays open for the model, so services
 on the tailnet that need no token are kept out of reach only by `guards/bash_guard.py` (boxed mode) and the rules:
@@ -214,6 +220,13 @@ that is not a sandbox. Test interpreter in the box: `~/supervisor_venv` (pytest,
 **Pause it** (EG, 2026-11-28: its "blocked" reports each raised a spoken alert):
 `touch ~/.config/machine_supervisor/continuation_paused` on SQMC; remove the file to resume. Do not stop the timer:
 the `request-continue` check sees that as a failure and a supervisor starts it again.
+
+**Switch the model on SQMC** with `lancedb_memory/.venv/bin/python adws/adw_machine_continue.py --provider codex`.
+Use `--provider status` to check the selection or `--provider default` to return to the machine default (Claude
+on SQMC). The next supervisor invocation reads the local setting. Codex uses the existing ChatGPT sign-in.
+The continuation's Codex tool profile grants writes inside the request workspace, reads of the required
+runtime paths, and no command network access. Gmail still uses its existing connector. A route that reports
+a Claude quota reset waits until it is due, with the original messages kept in the outbox.
 
 ## Reliability and the Level-3 watchdog (2026-12-10)
 

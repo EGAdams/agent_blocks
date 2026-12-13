@@ -6,12 +6,13 @@ import shutil
 import urllib.error
 import urllib.request
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import sleep
 
 from ..interfaces import IBox, IBriefWriter, ICliFactory
-from ..models import AgentReport, Machine
+from ..models import AgentReport, Machine, SavedPatch
 from .agent import to_report
-from .runtime import run
+from .runtime import child_env, run
 
 BRANCH = "supervisor/"
 
@@ -99,18 +100,52 @@ class CloneWorkspace:
             self._git(folder, clone, "checkout", "--quiet", "-B", BRANCH + request_id)
         return folder
 
-    def keep(self, request_id: str) -> list[str]:
+    def keep(self, request_id: str) -> list[SavedPatch]:
         folder, kept = self._root / request_id, []
         for source in self._sources:
             clone = folder / source.name
-            if not clone.exists() or not self._git(folder, clone, "status", "--porcelain").strip():
+            if not clone.exists():
                 continue
-            self._git(folder, clone, "add", "-A")
-            self._git(folder, clone, "-c", "user.name=Request Supervisor", "-c", "user.email=supervisor@localhost",
-                      "commit", "--quiet", "--no-verify", "-m", f"Request supervisor: work on {request_id}")
-            head = self._git(folder, clone, "rev-parse", "--short", "HEAD").strip()
-            kept.append(f"commit {head} on branch {BRANCH}{request_id} in {self._machine.name}:{clone}")
+            branch = BRANCH + request_id
+            if self._git(folder, clone, "branch", "--show-current").strip() != branch:
+                raise RuntimeError(f"expected {branch} in {clone.name}")
+            if self._git(folder, clone, "status", "--porcelain").strip():
+                self._git(folder, clone, "add", "-A")
+                self._git(folder, clone, "-c", "user.name=Request Supervisor", "-c", "user.email=supervisor@localhost",
+                          "commit", "--quiet", "--no-verify", "-m", f"Request supervisor: work on {request_id}")
+            head, author, subject = self._git(folder, clone, "log", "-1", "--format=%H%x00%ae%x00%s").strip().split("\0")
+            if author != "supervisor@localhost" or subject != f"Request supervisor: work on {request_id}":
+                continue
+            saved = SavedPatch(repository=source.name, revision=head, branch=branch,
+                               workspace=f"{self._machine.name}:{clone}")
+            kept.append(self._check_against_main(folder, clone, source, saved))
         return kept
+
+    def _check_against_main(self, folder: Path, clone: Path, source: Path, saved: SavedPatch) -> SavedPatch:
+        git = ["/usr/bin/git", "-C", str(source)]
+        main = run([*git, "rev-parse", "--verify", "refs/heads/main"], 10)
+        if not main.ok:
+            return saved
+        saved.main = main.out.strip()
+        if run([*git, "merge-base", "--is-ancestor", saved.revision, saved.main], 10).ok:
+            saved.check = "already present"
+            return saved
+        # Read the candidate inside the same box that created it. Apply checks use a private
+        # index seeded from the current main tree and never check out or execute candidate code.
+        patch = self._git(folder, clone, "show", "--format=", "--binary", "--no-ext-diff", "--no-textconv",
+                          saved.revision)
+        with TemporaryDirectory(prefix="supervisor-review-") as scratch:
+            env = child_env({"GIT_INDEX_FILE": str(Path(scratch) / "index")})
+            if not run([*git, "read-tree", saved.main], 30, env=env).ok:
+                return saved
+            check = [*git, "apply", "--cached", "--check"]
+            if run([*check, "-"], 30, stdin=patch, env=env).ok:
+                saved.check = "applies"
+            elif run([*check, "--reverse", "-"], 30, stdin=patch, env=env).ok:
+                saved.check = "already present"
+            else:
+                saved.check = "needs rebase"
+        return saved
 
     def _git(self, folder: Path, clone: Path, *args: str) -> str:
         done = run(self._box.argv(folder, ["/usr/bin/git", "-C", str(clone), *args]), 120)
