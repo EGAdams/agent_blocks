@@ -10,6 +10,7 @@ See README.md for the full design.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
@@ -205,13 +206,22 @@ class Alert( BaseModel ):
     recipient:  str                          # who was asked to do the work
     task_type:  str
     error:      str
+    adw_id:     str = ""
+    n8n_execution_id: str = ""
     attempts:   int = 0
     raised_at:  datetime = Field( default_factory=utc_now )
 
     def spoken( self ) -> str:
-        return ( f"Task { self.task_id.split( '_' )[ 1 ] if '_' in self.task_id else self.task_id } "
-                 f"failed: the { self.task_type } I sent to { self.recipient } did not run. "
-                 f"{ _sentence( self.error[ :300 ])}" )
+        match = re.fullmatch( r"(?:t_|adw-)?([0-9a-f]{6,24})", self.task_id )
+        subject = f"Task { match[ 1 ][ :6 ] }" if match else "A task"
+        error = self.error.lower()
+        if "not making progress" in error or "no recorded task progress" in error:
+            return f"{ subject } stalled."
+        if "does not support this model" in error:
+            return f"{ subject } failed because its model is unavailable."
+        if "not logged in" in error or "authentication" in error:
+            return f"{ subject } failed because authentication was unavailable."
+        return f"{ subject } failed."
 
 
 class Masks( BaseModel ):

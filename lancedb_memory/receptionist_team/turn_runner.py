@@ -188,7 +188,7 @@ class _TurnRunner:
             return
         failed = " ".join(a["spoken"] for a in state["alerts"] if a.get("kind") != "bridge_finished")
         finished = " ".join(a["spoken"] for a in state["alerts"] if a.get("kind") == "bridge_finished")
-        parts = ([f"Before I answer, something went wrong. {failed}"] if failed else []) + \
+        parts = ([failed] if failed else []) + \
                 ([f"Before I answer, a Star Trek Bridge task finished. {finished}"] if finished else [])
         outbox.put(TurnRecord(kind="acknowledgment", text=" ".join(parts)))
         self.acknowledge_alerts([alert["id"] for alert in state["alerts"]])

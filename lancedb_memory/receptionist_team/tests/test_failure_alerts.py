@@ -37,7 +37,7 @@ class _Inbox:
         return before - len(self.alerts)
 
 
-_ALERT = {"id": "t1", "spoken": "Task 20bf19be failed: the plan I sent to Opus did not run. Refused."}
+_ALERT = {"id": "t1", "spoken": "Task 20bf19 failed."}
 
 
 def _with_inbox(inbox):
@@ -50,7 +50,7 @@ async def test_a_pending_failure_is_spoken_before_the_answer_and_then_marked_hea
     inbox = _Inbox([_ALERT])
     records = _drain(_with_inbox(inbox), "what's next?")
     assert [r.kind for r in records] == ["acknowledgment", "reply", "result"], [r.kind for r in records]
-    assert "went wrong" in records[0].text and "20bf19be" in records[0].text
+    assert records[0].text == _ALERT["spoken"]
     assert inbox.acked == [["t1"]] and inbox.alerts == []
 
 
@@ -87,7 +87,8 @@ async def test_post_office_alerts_reads_the_real_board():
         assert kit.sweeper(grace_seconds=-1).sweep()       # a build is failed, not re-run
         pending = inbox.pending()
         assert [a["task_id"] for a in pending] == [build.task_id], pending
-        assert "build I sent to Sonnet did not run" in pending[0]["spoken"]
+        assert pending[0]["spoken"].endswith("failed.")
+        assert pending[0]["diagnostics"] == pending[0]["error"]
         assert inbox.acknowledge() == 1 and inbox.pending() == []
     finally:
         shutil.rmtree(root, ignore_errors=True)
