@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import socket
 import subprocess
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -50,6 +52,19 @@ class GatewayRequestSource:
         request = urllib.request.Request( self._base_url + path, headers = {
             "Authorization": "Bearer " + self._token_file.read_text().strip(),
             "Accept": "application/json", "User-Agent": "supervisor-audit/1" })
+        try:
+            return self._read( request )
+        except urllib.error.HTTPError as error:
+            if error.code not in ( 408, 502, 503, 504 ):
+                raise
+        except ( urllib.error.URLError, TimeoutError ):
+            pass
+        # Reads can safely recover from a brief route loss without waiting for the next pass.
+        time.sleep( 1 )
+        return self._read( request )
+
+    @staticmethod
+    def _read( request: urllib.request.Request ) -> dict:
         with urllib.request.urlopen( request, timeout = 30 ) as response:
             return json.load( response )
 
