@@ -48,7 +48,9 @@ def run_steps(steps: Sequence[Step], args: dict) -> Answer:
         for step in steps:
             executor.execute(run, StepPhase(step, context, log))
     except Exception as error:                  # the phase is already recorded as failed, in red
-        return Answer(ok=False, line=f"{type(error).__name__}: {error}"[:800], adw_id=run.adw_id)
+        line = f"{type(error).__name__}: {error}"[:800]
+        run.finish(accepted=False, reason=line)
+        return Answer(ok=False, line=line, adw_id=run.adw_id)
     run.finish()
     return Answer(ok=True, line=context.get("line", "done"), data=context.get("data", {}), adw_id=run.adw_id)
 
