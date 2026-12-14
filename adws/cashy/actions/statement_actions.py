@@ -11,11 +11,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from browser_workflows.errors import BrowserWorkflowError
 from browser_workflows.models import Period
 
 from ..banks.directory import goal_vocabulary
 from ..documents.folder import sha256
 from ..models import CashyTask, DownloadRecord, Intent, Question
+from ..navigation.bofa_statements import statement_download as bofa_statement_download
 from ..page.ranker import ACTIONABLE
 from .common import ensure_signed_in
 from .page_actions import describe
@@ -46,13 +48,11 @@ class GetStatementAction:
         s.task = task
         bank   = turn.bank
         key    = f"{ period.year }-{ period.month:02d}"
-        if not intent.again:
-            have = turn.services.ledger.find( bank.key, task.account, key )
-            if have and Path( have.path ).is_file():
-                turn.say( f"I already downloaded the { bank.title } statement for { key } ({ have.at[ :10 ]}): "
-                          f"{ have.path }. Say 'download it again' if you want a fresh copy." )
-                task.status = "completed"
-                return
+        if not intent.again and _already_downloaded( turn, key ):
+            return
+        if bank.key == "bank_of_america":
+            _download_bofa( turn, period, key, intent.again )
+            return
         before = turn.services.watcher.before()
         workflow = turn.services.workflows.resolve( bank.key, GOAL )
         if workflow and ( workflow.source == "hand-made" or any( n in PERIOD_BLANK for n in workflow.version.needs )):
@@ -80,6 +80,55 @@ class GetStatementAction:
             task.status = "waiting"
             return
         _download( turn, period, key, before )
+
+
+def _already_downloaded( turn: "Turn", key: str ) -> bool:
+    task, bank = turn.session.task, turn.bank
+    have = turn.services.ledger.find( bank.key, task.account, key )
+    if not have or not Path( have.path ).is_file():
+        return False
+    turn.say( f"I already downloaded the { bank.title } statement for { key } ({ have.at[ :10 ]}): "
+              f"{ have.path }. Say 'download it again' if you want a fresh copy." )
+    task.status, task.detail = "completed", have.path
+    return True
+
+
+def _download_bofa( turn: "Turn", period: Period, key: str, again: bool ) -> None:
+    task, services = turn.session.task, turn.services
+    option = bofa_statement_download( turn, period )
+    if option is None:
+        task.status = "waiting" if turn.ok else "failed"
+        return
+    if not again and _already_downloaded( turn, key ):
+        return
+    directory = services.download_directory()
+    browser = turn.browser()
+    try:
+        staged = services.stage_download( directory )
+        try:
+            browser.configure_downloads( staged.chrome_dir )
+            before = staged.before()
+            turn.event( "downloading", key )
+            if not services.clicker.press( turn, option ):
+                task.status = "waiting" if turn.ok else "failed"
+                return
+            files = staged.wait_new( before, 45.0 )
+            if len( files ) != 1 or files[ 0 ].suffix.casefold() != ".pdf" or services.verifier.problem( files[ 0 ]):
+                task.status = "failed"
+                turn.fail( f"I couldn't verify a single new PDF for { key }." )
+                return
+            [ kept ] = staged.keep( files )
+        finally:
+            try:
+                browser.configure_downloads( directory )
+            except BrowserWorkflowError:
+                pass
+            staged.finish()
+    except OSError as exc:
+        task.status = "failed"
+        turn.fail( f"I couldn't save the statement PDF in the download folder ({ exc.strerror })." )
+        return
+    _finish( turn, Path( kept.path ), key )
 
 
 def _download( turn: "Turn", period: Period, key: str, before: set[ str ]) -> None:

@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 from browser_workflows.interfaces.locating import IElementResolver
 from browser_workflows.interfaces.templating import IPeriodVocabulary
+from browser_workflows.playback.downloads import StagedDownload
 
 from .interfaces.banks import IBankDirectory
 from .interfaces.browser import IBrowserConnection, ICashyBrowser, ISignInScreenshots
@@ -40,7 +41,7 @@ class CashyServices:
                   statements: IStatementLocator, watcher: IDownloadWatcher, verifier: IDownloadVerifier,
                   ledger: IDownloadLedger, transfers: ITransferRecords, accounts: IAccountBanks,
                   reporter: IFailureReporter, observers: list[ ICashyObserver ], periods: IPeriodVocabulary,
-                  download_directory: Callable[[], str ], port: int,
+                  download_directory: Callable[[], str ], stage_download: Callable[[str], StagedDownload], port: int,
                   account_reader: IAccountReader, account_chooser: IAccountChooser,
                   transaction_reader: ITransactionReader, screenshots: ISignInScreenshots | None = None,
                   notices: INoticeDismisser | None = None ) -> None:
@@ -70,6 +71,7 @@ class CashyServices:
         self.observers  = observers
         self.periods    = periods
         self.download_directory = download_directory
+        self.stage_download = stage_download
         self.port       = port
         self.account_reader     = account_reader
         self.account_chooser    = account_chooser

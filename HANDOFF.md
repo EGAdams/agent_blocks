@@ -1,3 +1,227 @@
+# Cashy BofA statement download works end to end (BATI) — 2026-12-14
+
+- n8n executions 31-35 of `CsBofaStmtBATI01` ended at **Statement Failed** ("I couldn't verify one download for
+  February 2026 on account ending 1729"). Cause, read from the live page: the bank's Statements accordion finishes
+  opening on animation frames, which a background tab never runs. Cashy's click flipped `aria-expanded` to `true`
+  while `.panel-content` stayed `hidden`, so no card was displayed and the card search timed out. Cashy only
+  brought the tab forward *after* that search.
+- Fix (`adws/cashy/navigation/bofa_statements.py`, `_open_panel`): bring the tab forward first, then open the
+  accordion and judge success by the panel body being displayed, not by `aria-expanded`; a click that leaves it
+  closed is pressed again, at most three times, then the run fails with a plain message. Two offline regression
+  tests added to `cashy/tests/test_cashy_accounts.py`; Cashy suite 110 passed, 4 skipped.
+- Live: the same `/get-statement` call (session `bati-bofa`, February 2026, account 1729) now returns ADW
+  `2b3d2c78`, `ok: true`, `eStmt_2026-02-06.pdf` (252,973 bytes) in `/mnt/c/Users/NewUser/Downloads/BrowserRecorder/`.
+  Its first page names account ending 1729, statement period January 10 to February 6, 2026. Nothing was
+  imported into the books. Not yet re-run from the n8n form itself (the call went straight to the :5682 step).
+
+# Cashy Bank of America account and statement routing (BATI) — 2026-12-14
+
+- n8n execution 30 was on `/accounts-home/`. Cashy's saved DOM included
+  **Adv Plus Banking - 1729**. The generic statement ranker instead showed
+  promotional links based on shared words. Cashy now recognizes the bank's
+  account-details link and verifies the selected account and statement date
+  before pressing **Download PDF**. Weak matches cannot become statement
+  choices.
+- BATI n8n workflow `CsBofaStmtBATI01` now sends account ending 1729 with the
+  chosen month. The same personal project and workflow ID were verified after
+  import. Backup `database-20261214T143218Z-before-bofa-account-route.sqlite`.
+- The bank repeats the same download link ID across cards. Cashy scopes the
+  link to the dated card, brings the bank tab forward, and opens the card before
+  pressing its download link. Chrome saves
+  into a separate staging folder and Cashy checks the file before filing it.
+- Reproduced in a live browser. The first page of the retrieved PDF names
+  account ending 1729 and February 2026. The Cashy suite had 109 passes and
+  three skips. The focused account regressions and all 67 n8n
+  adapter and contract tests passed. Source changes are uncommitted.
+
+# Cashy Bank of America statement workflow (BATI) — 2026-12-14
+
+- New n8n workflow **Cashy Bank of America Statement (BATI)** (`CsBofaStmtBATI01`, inactive, EG's personal
+  project) downloads one month's statement PDF after the login workflow. It follows the login workflow's
+  shape: n8n calls `adw_cashy_login.py` on :5682, which runs Cashy's existing `adw_cashy_get_statement.py` and
+  `adw_cashy_click_number.py` (no new ADW). Code, tests and docs are in
+  `~/ai-agents-sales-lead-enrichment/n8n/` (`cashy-bofa-statement.json`, `ADW.md`), **uncommitted** there.
+- Adapter: request bodies are Pydantic models (`REQUESTS`), steps are a handler table plus `SHAPERS`, and two
+  new steps `/still-signed-in` (read-only look at the bank tab), `/get-statement`, `/choose-statement`. adapter
+  and workflow-contract tests pass under `lancedb_memory/.venv/bin/python` (system Python has no pydantic).
+- Live: `adw-cashy-login` restarted with the new code; bad bodies were refused with 400 and `/still-signed-in`
+  answered `unclear` on BofA's post-login offers page (`secure-offers-saso`), which is why `unclear` goes on
+  rather than stopping. n8n DB backed up to `~/.n8n/backups/database-20261214T135646Z-before-cashy-statement.sqlite`
+  before the import.
+- Start: an n8n Form Trigger `Pick Month` (replaced the manual trigger). Execute workflow opens a form with a
+  **Month** dropdown, the last 24 months newest first, built from `$now` so it moves with the date; the chosen
+  month goes into `Statement Request`. 67 tests pass. Re-imported over the same id (no executions were running;
+  no fresh DB backup for this import, the one above predates it).
+- **Not verified:** no statement has been downloaded yet, and the workflow has not been executed in n8n. That
+  includes the dropdown itself: its options are `$now` expressions, so check they render when the form first opens. Cashy has
+  no learned BofA route, so the first run explores to "Statements & Documents" and may need guiding once in her chat.
+- The live login workflow in n8n still uses the "Wait for Person" form; the repo export `cashy-bofa-login.json`
+  uses `wait_signed_in`. They differ; not touched.
+- Object Debugger: `CsBofaStmtBATI01` is now in the `n8n_history.py` allowlist on BATI and SQMC and in SQMC's
+  `~/.config/n8n-object-trace/BATI.env` (backups `*.bak-20261214`); executions 28 and 29 show as `n8n:bati:28` and
+  `:29`. `Execution.workflow_id` and `NodeRun.outcome` now validate against `ALLOWED` / `OUTCOMES`, so a new
+  workflow is one dict line plus the env argument. 34 object_trace tests pass on BATI. Execution 29 is waiting at
+  "Which Statement?" for a choice.
+
+# n8n mouse navigation on BATI — 2026-12-14
+
+- The local n8n editor now pans on left-drag over empty canvas and zooms
+  around the pointer on wheel scroll. Shift-drag box-selects. The BATI
+  `canvas-mouse.conf` user service drop-in applies the patch to
+  `n8n-editor-ui` 2.50.6 before startup. Update the patch when upgrading the
+  editor package. The original asset is under
+  `~/.local/share/n8n/canvas-mouse-backup.frqnz6vt/`.
+- BATI n8n and its bridge are active. The live editor serves the exact
+  patched asset verified in Chrome against an isolated copy of the RSI
+  workflow. Left-drag, wheel zoom in and out, middle-drag, and Shift-drag
+  passed. All 20 node positions matched after the gestures, and all 32
+  bridge tests passed. The live test tab redirected to sign-in after the
+  n8n restart. Hard-refresh an already open editor to load the new asset.
+
+# Cashy and n8n in the shared Object Debugger — 2026-12-14
+
+- Cashy execution 19 ran on BATI and recorded `open_bank` as ADW
+  `cf41f0eb`. The shared SQMC Inspector previously read only its local
+  trace store. Cashy's Chrome check and workflow branches had no shared
+  trace. SQMC now imports the allowlisted n8n lifecycle records using the
+  existing SSH route from SQMC to BATI.
+- The existing sequence diagram rendered Cashy runs `n8n:bati:19` and
+  `n8n:bati:16` in Chrome, including the Chrome check, wait, decisions
+  and sign-in confirmation. The same trace is enabled for the RSI demo
+  on both machines and for Mazda intake and batch on SQMC. The mirror
+  passes node names, statuses, timestamps and returned ADW IDs.
+- The BATI n8n editor now has the RSI demo at
+  `http://localhost:5678/workflow/rsiManualDemo001`, in the same personal
+  project and browser session as Cashy. n8n scopes its sign-in cookie to
+  the hostname, so the earlier `127.0.0.1` link prompted a separate sign-in.
+  The BATI bridge uses n8n's default callback origin
+  `http://localhost:5678`. BATI n8n execution 21 passed all 14 ADW phases
+  and reached Improvement Report, ADW `41e26681`. SQMC also showed
+  execution 22 while Snapshot Current Prompt was waiting and captured
+  all 19 nodes after the report.
+- SQMC units `n8n-object-trace@BATI`, `n8n-object-trace@SQMC`, and
+  `object-inspector` were verified active. All 32 object-trace tests passed.
+  Source changes are uncommitted.
+
+# Recursive self-improvement in n8n — 2026-12-14
+
+- Installed **Recursive Self-Improvement / Manual Demo** (`rsiManualDemo001`)
+  in the SQMC n8n editor. Click **Execute workflow** and open **Improvement
+  Report**. The workflow starts the existing RSI engine through the ADW bridge.
+- Generation one activates a tested prompt patch in memory. Generation two
+  starts from that revision and stops at `no_deficiency`. The synthetic worker
+  uses a separate RSI database per run and makes no provider or Bridge calls.
+- An isolated n8n manual execution completed all nodes. SQMC n8n execution
+  `13` started from the same Manual Trigger via the CLI and reached the final
+  report (ADW `93f8b343`, all 14 phases, 15 events delivered). Failed training
+  checks fell from 3 to 0 with zero regressions and all eight gates passing.
+  All 54 improvement engine and n8n bridge tests passed. Source edits on BATI
+  and SQMC are uncommitted.
+
+# Main dashboard outage — 2026-12-12, 17:19 Eastern
+
+- Confirmed on DESKTOP-2OBSQMC over Windows SSH. At 17:18:58, Windows
+  VHDMP events 126 and 11 logged `0xC000007F` (`STATUS_DISK_FULL`) and
+  detached Ubuntu-26.04's `ext4.vhdx` after a failed write. The same
+  failure recurred during recovery. Windows C: had 302 MiB free at the check.
+- WSL reported I/O errors launching `/bin/bash`. Ubuntu's Tailscale node
+  went offline and both direct port 8765 and the dashboard's tailnet HTTPS
+  route timed out from BATI. The automatic recovery attempts failed.
+- Diagnostics were read-only. To recover, free space on SQMC's Windows
+  C: drive, then verify Ubuntu boots and the dashboard returns HTTP 200.
+
+# Supervisor account profiles
+
+- Named per-job routes for EG, Mom, and Dad now resolve to the existing
+  supervisor ADWs and preserve the actual mailbox on the receipt.
+  Local todo and mailbox ADWs accept `--profile`. All 16 Bridge adapter
+  tests passed.
+- Docs: `agent_bridge/docs/SUPERVISOR_PROFILES.md`. The named Bridge
+  profile syntax is a source change pending worker release. The existing
+  explicit R46 route remains the verified live switch.
+
+# Temporary Claude routing — 2026-12-12
+
+- Use the existing R46 Claude machine-supervisor route for eligible work
+  during the two-day primary account interruption. Confirm machine and result
+  through the correlated mailbox. Generic Sonnet and Opus Bridge cards are
+  documented on SQMC.
+- Priority 1 task `t_13e524f5f29c5f4740a9f1f0` ran on Rosemary46 and its
+  completed mailbox reply was read by `t_f7bdcda63cd53d84d9b223e2`.
+  R46 confirmed the worker and watchdog are active and the target release
+  preserves the same Catherine SDK pin. The clean-tree deployment is pending.
+
+# Request follow-through check — 2026-12-12
+
+- Priority 1 remains blocked on the R46 and Dad rollouts and terminal todo
+  acceptance. Recorded independent SQMC Inspector ADW `60627ac8`.
+- Of the five idle requests from the previous audit, visual parity is assigned
+  to Codex Writer. Plan for Today accordion work now names its missing release
+  checks. Dashboard recovery has live evidence and needs ledger reconciliation.
+- Sheila readiness check `t_557afad5734f4bfc94d7bd95` is linked to the existing
+  BATI acceptance request and reported ready at `fdfd857`. The Sheila self-test
+  `t_571da78a0e50a1d225a16feb` exited 0 and the Post Office probe
+  `t_5a468886d76ee1b4ed3da2ca` returned a correlated reply. The existing
+  request still needs its cross-session recall and debugger evidence. The
+  current Bridge account could read Dad's trace request summary but could
+  not access its result or update the request.
+- No request was closed or duplicated.
+
+# Supervisor reliability follow-up — 2026-12-12, BATI
+
+- Priority request `rq_a3bc2ec25098a743e86c7550` remains open. Independent
+  reviews passed for the scoped changes. The prior audit request
+  `rq_3db6f3a751608072c1522069` was already closed by the gateway on task evidence.
+- Published `cf60394` (outcomes, mailbox recovery and deduplication, acceptance
+  evidence, backlog pagination and blocker alerts), `543c259` (weekly provider
+  reset date), and `fdfd857` (native Inspector traces and persisted request links
+  on replay). `origin/main` and the BATI and SQMC checkouts are at `fdfd857`.
+  BATI's pre-existing handoff edit was restored after every deployment.
+- Deployment ADWs, in release order: SQMC `764a16a2`, `9291eba9`, `052bafee`;
+  BATI `26fb3782`, `5835f104`, `79a81a6b`; gateway staged releases
+  `098e3f30` and `a5aff7e2`. The last two machine rollouts needed no service
+  restart. Gateway installed hashes matched the reviewed source, TLS health
+  returned 200, and live replay returned `t_7244203b6ed066605240ef15` with
+  the original request ID and declared link without duplicating work.
+- Final gates: 844 Python tests plus 13 subtests, 255 PHP tests on the gateway
+  host, and 244 supervisor tests in each final machine Deployment ADW.
+  Independent live readback confirmed running worker processes, the four-machine
+  dashboard feed and queue counters. Final live status ADWs `a81962d3`
+  (BATI) and `beee67da` (SQMC) each showed one durable todo and zero ready.
+  Both run objects were retrieved from the live SQMC Inspector with
+  their original Bridge task IDs.
+- The paged inventory (`bf935cf7`) saw 73 open requests, 68 blocked and
+  five without active follow-up. The visual parity request's NOT READY review
+  was reassigned to Codex Writer. No backlog request was closed by this work.
+- R46 remains at `72f2250` with a pending Catherine SDK checkout change. Dad
+  remains at `e0bc0ca` with 52 local paths, including active worker source.
+  Both machine watchdog timers were present and both workers active. Preserve
+  their work and use a clean reviewed rollout. Dad's direct Bridge assignment
+  was refused under the existing request scope.
+- The two existing model-backed fixtures wait on Claude's weekly quota. The
+  provider stated December 14 at 03:00 Eastern. The original envelopes still
+  hold the earlier timestamp until the next attempt updates it. Re-read the
+  same IDs after reset, without resubmitting:
+  BATI `20261212T125431Z_7f95fb22_from_chatgpt-bridge` should complete its
+  hostname check. SQMC `20261212T125425Z_8fc5f92c_from_chatgpt-bridge` should
+  fail with the synthetic unresolved prerequisite.
+- Remaining work includes R46 and Dad deployment, native SSSF sequence coverage
+  for the supervisor ADWs, actual machine/WSL restart acceptance, and SQMC's
+  stale finance-intake run `5db57e21` and 73 held mails plus Dad's stale Notes
+  run `296b8595`. The latest SQMC status no longer showed a WSL interop
+  failure. No production outage was injected.
+- Source changes and release record:
+  `agent_bridge/docs/SUPERVISOR_RELIABILITY_FOLLOWUP_2026-12-12.md`.
+
+# Main dashboard work summary — 2026-12-07
+
+- Updated What We're Working On on SQMC and in BATI's dashboard source.
+  The dated summary covers the Sheila supervisor repair, Dad SSH and verified
+  image transfer, R46 terminal acceptance, and Scala/Cashy diagnostic results.
+  It sits above the existing live request ledger. No request state changed.
+- Verified the summary in the live HTML from both BATI and SQMC; the Bridge
+  request feed remained available. No dashboard restart or commit.
+
 # Star Trek Bridge repair — 2026-12-04 (not finished)
 
 - Live: the gateway's task stream and Bridge Live on SQMC wake the right

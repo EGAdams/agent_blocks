@@ -11,6 +11,7 @@ from pathlib import Path
 
 from browser_session.models import DebugEndpoint
 from browser_workflows.kit import DEFAULT_DB_PATH, WorkflowKit
+from browser_workflows.playback.downloads import DownloadFiler
 from browser_workflows.normalizing.consequences import KeywordConsequenceClassifier
 from browser_workflows.operations.catalog import operations as workflow_operations
 from browser_workflows.presenting.terminal import TerminalConsole
@@ -133,6 +134,7 @@ class CashyKit:
             ledger=self.ledger(), transfers=TextTransferRecords( self._transfers ),
             accounts=SqliteAccountBanks( self._db ), reporter=CaseFileReporter( self.data_dir / "mechanic" ),
             observers=self._observers, periods=wk.period_vocabulary(), download_directory=wk.download_directory,
+            stage_download=DownloadFiler().stage,
             port=self.port, account_reader=TileAccountReader(), account_chooser=NamedAccountChooser(),
             transaction_reader=DomTransactionReader(),
             screenshots=FolderSignInScreenshots( self.data_dir / "sign_in_screenshots" ),

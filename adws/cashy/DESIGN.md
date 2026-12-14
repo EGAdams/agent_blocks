@@ -156,6 +156,11 @@ sequenceDiagram
     Note over L: a later successful run marks vN+1 verified; vN is kept
 ```
 
+Bank of America uses the account details link from the overview. Cashy opens
+Statements & Documents, selects the year, and checks the account and date on
+the statement card. Cashy opens the card to reveal its download controls, then
+verifies the PDF in its own staging folder.
+
 ## Safety, and where each rule is enforced
 
 - **No pictures.** `CdpWorkflowBrowser.screenshot()` always returns False,
@@ -260,3 +265,7 @@ cd adws && CDP_TEST_PORT=9333 uv run --quiet --with pydantic --with pytest --wit
 `tests/fake_bank.py` is a local bank site with a sign-in page, statements,
 "Pay & transfer", transfer activity and payment buttons. The acceptance
 conversation in `test_cashy_live.py` runs against it.
+
+Bank of America's Statements accordion only finishes opening in a foreground tab (its animation runs on frames):
+`navigation/bofa_statements.py` brings the tab forward before touching it and treats the panel body being
+displayed, not `aria-expanded`, as "open" (execution 35, 2026-12-14).

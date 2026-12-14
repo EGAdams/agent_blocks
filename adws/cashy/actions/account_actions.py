@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import time
+from urllib.parse import urljoin
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -333,13 +334,15 @@ def ensure_accounts_page( turn: "Turn" ) -> PageSnapshot | None:
         return None
     if turn.services.account_reader.accounts( page.options ):
         return page
-    nav = [ o for o in page.options if o.text.strip().lower() in ACCOUNTS_NAV and o.kind in ( "link", "button", "other" ) ]
+    bank = turn.bank
+    known_links = [ o for o in page.options if o.kind == "link" and o.href and bank and bank.accounts_url
+                    and urljoin( page.url, o.href ).rstrip( "/" ) == bank.accounts_url.rstrip( "/" ) ]
+    nav = known_links or [ o for o in page.options if o.text.strip().lower() in ACCOUNTS_NAV and o.kind in ACTIONABLE ]
     if len( nav ) == 1:                    # one plainly named way back to the list (a menu entry): press it, nothing else
         if not turn.services.clicker.press( turn, nav[ 0 ] ):
             return None
         return _final( turn )
-    bank = turn.bank
-    if bank and bank.accounts_url and any( h in turn.browser().current_url for h in bank.hosts ):
+    if bank and bank.accounts_url and turn.services.banks.for_url( turn.browser().current_url ) == bank:
         turn.browser().navigate( bank.accounts_url )       # the bank's own accounts address, only while inside the bank's site
         return _final( turn )
     if not arrive( turn, "accounts" ):

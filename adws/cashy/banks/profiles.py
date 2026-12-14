@@ -44,6 +44,7 @@ BANK_OF_AMERICA = BankProfile(
     key="bank_of_america", title="Bank of America", names=[ "bank of america", "bofa", "boa", "b of a" ],
     login_url="https://secure.bankofamerica.com/login/sign-in/signOnV2Screen.go",
     hosts=[ "bankofamerica.com" ],
+    accounts_url="https://secure.bankofamerica.com/accounts-home/",
 )
 
 FNBO = BankProfile(

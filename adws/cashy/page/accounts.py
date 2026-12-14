@@ -8,11 +8,13 @@ not be able to press something that moves money.
 from __future__ import annotations
 
 import re
+from urllib.parse import parse_qs, urlsplit
 
 from ..models import AccountChoice, BankAccount, PageOption
 from .ranker import tokens
 
 _TILE   = re.compile( r"^(?P<name>.+?)\s+(?:x{1,}|\*{1,}|•{1,}|\.{3})(?P<last4>\d{4})\b", re.IGNORECASE )
+_BOFA_TILE = re.compile( r"^(?P<name>.+?)\s+-\s+(?P<last4>\d{4})$" )
 _LAST4  = re.compile( r"(?<!\d)(\d{4})(?!\d)" )
 #: Words that make a caption something to do, not somewhere to look. Never an account.
 ACTION_WORDS = frozenset({ "pay", "payment", "payments", "transfer", "send", "zelle", "deposit", "withdraw", "wire",
@@ -22,6 +24,16 @@ FILLER = frozenset({ "account", "accounts", "ending", "in", "number", "with", "l
                      "select", "choose", "open", "x" })
 
 
+def bofa_account_link( option: PageOption ) -> bool:
+    if option.kind != "link":
+        return False
+    link = urlsplit( option.href )
+    return ( not link.netloc and not link.scheme or
+             link.scheme == "https" and link.hostname == "secure.bankofamerica.com" ) \
+        and link.path == "/myaccounts/brain/redirect.go" \
+        and parse_qs( link.query ).get( "target" ) == [ "acctDetails" ]
+
+
 class TileAccountReader:
     def accounts( self, options: list[ PageOption ]) -> list[ BankAccount ]:
         found: list[ BankAccount ] = []
@@ -29,7 +41,8 @@ class TileAccountReader:
         for option in options:
             if option.kind not in ( "link", "button", "other" ):
                 continue
-            match = _TILE.match( " ".join( option.text.split()))
+            text = " ".join( option.text.split())
+            match = _BOFA_TILE.fullmatch( text ) if bofa_account_link( option ) else _TILE.match( text )
             if match is None:
                 continue
             name = match.group( "name" ).strip()

@@ -39,6 +39,7 @@ class GuidedExplorer:
             here    = snapshot.url.split( "#" )[ 0 ]
             ranked  = [ r for r in turn.services.ranker.rank( snapshot.options, vocabulary.words )
                         if r.option.css not in turn.session.task.tried
+                        and ( goal != "statements" or r.score > 1.0 )
                         and ( not r.option.href or r.option.href.split( "#" )[ 0 ] != here )]
             if not ranked:
                 return "lost"

@@ -6,6 +6,7 @@ Fifth Third's page uses; the account tiles are options as `DomPageReader` produc
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -43,6 +44,100 @@ def test_tiles_become_accounts_with_only_a_name_and_four_digits() -> None:
 def test_an_action_is_never_an_account() -> None:
     names = [ a.name for a in TileAccountReader().accounts( TILES )]
     assert not any( n.lower().startswith(( "pay", "send" )) for n in names )
+
+
+def test_bofa_account_details_link_accepts_dash_but_excludes_other_dash_links() -> None:
+    path = "/myaccounts/brain/redirect.go"
+    caption = "Adv Plus Banking - 1729"
+    options = [
+        _tile( 1, caption ).model_copy( update={ "href": path + "?source=overview&target=acctDetails&adx=fixture" }),
+        _tile( 2, "Open an Account - 1234" ).model_copy( update={ "href": path + "?target=acctDetails" }),
+        _tile( 3, "Other Bank - 9999" ).model_copy(
+            update={ "href": "https://other.example" + path + "?target=acctDetails" } ),
+        _tile( 4, "Credit Offer - 5555" ).model_copy( update={ "href": path + "?target=offers" }),
+    ]
+    [ account ] = TileAccountReader().accounts( options )
+    assert account.last4 == "1729"
+    assert account.option == options[ 0 ]
+
+
+def test_bofa_statement_links_are_matched_by_account_and_card_date( monkeypatch ) -> None:
+    from browser_workflows.models import Period
+    from cashy.navigation import bofa_statements
+
+    panel = "#stmt-panel .block-grid > .card"
+    fixture = [
+        ( "Feb 01, 2025", "Download PDF for February Statement for Adv Plus Banking - 1729" ),
+        ( "Feb 01, 2026", "Download PDF for February Statement for Another Account - 8888" ),
+        ( "Feb 06, 2026", "Download PDF for February Statement for Adv Plus Banking - 1729" ),
+    ]
+    opened = []
+
+    def element( text ):
+        return SimpleNamespace( text=text, is_displayed=lambda: True,
+                                get_attribute=lambda key: "downloadPDFLink" if key == "id" else "#" )
+
+    def find( css ):
+        if css == panel:
+            return [ element( "" ) for _ in fixture ]
+        if css == f"{ panel }:nth-child(3 of .card).show-overlay":
+            return [ element( "" ) ] if opened else []
+        for number, ( date, label ) in enumerate( fixture, 1 ):
+            card = f"{ panel }:nth-child({ number } of .card)"
+            if css == f"{ card } .availableTillDate":
+                return [ element( date ) ]
+            if css == f"{ card } a.download-pdf-link":
+                return [ element( label ) ]
+        return []
+
+    browser = SimpleNamespace( current_url="https://secure.bankofamerica.com/mycomm-acc-stmts-docs/", find=find,
+                               bring_to_front=lambda: True )
+
+    def press( turn, option ):
+        opened.append( option.css )
+        return True
+
+    turn = SimpleNamespace( browser=lambda: browser, fail=pytest.fail,
+                            services=SimpleNamespace( clicker=SimpleNamespace( press=press )))
+    monkeypatch.setattr( bofa_statements, "_account_documents", lambda turn: "1729" )
+    monkeypatch.setattr( bofa_statements, "_statement_controls", lambda turn, period: "stmt-panel" )
+    selection = bofa_statements.statement_download( turn, Period( year=2026, month=2 ))
+    assert selection is not None
+    assert opened == [ f"{ panel }:nth-child(3 of .card) .front" ]
+    assert selection.css == f"{ panel }:nth-child(3 of .card) a.download-pdf-link"
+
+
+def test_bofa_statements_accordion_is_opened_by_its_body_not_by_aria_expanded( monkeypatch ) -> None:
+    """Execution 35: a click in a background tab flipped aria-expanded while the panel body stayed hidden."""
+    from cashy.navigation import bofa_statements
+
+    state = SimpleNamespace( front=False, shown=False, clicks=0 )
+
+    def click():
+        state.clicks += 1
+        state.shown = state.front and state.clicks >= 2     # the first press only half-opens it; the next one lands
+
+    body = SimpleNamespace( is_displayed=lambda: state.shown )
+    browser = SimpleNamespace( find=lambda css: [ body ] if css == "#panel0 > .panel-content" else [],
+                               bring_to_front=lambda: setattr( state, "front", True ) or True )
+    turn = SimpleNamespace( browser=lambda: browser, event=lambda *a: None )
+    monkeypatch.setattr( bofa_statements, "_wait", lambda turn, ready, seconds=0: ready())
+    section = SimpleNamespace( click=click )
+    assert bofa_statements._open_panel( turn, section, "panel0" )
+    assert state.front and state.clicks == 2
+    assert bofa_statements._open_panel( turn, section, "panel0" ) and state.clicks == 2   # already open: no click
+
+
+def test_bofa_statements_accordion_gives_up_when_the_panel_never_opens( monkeypatch ) -> None:
+    from cashy.navigation import bofa_statements
+
+    body = SimpleNamespace( is_displayed=lambda: False )
+    clicks = []
+    browser = SimpleNamespace( find=lambda css: [ body ], bring_to_front=lambda: True )
+    turn = SimpleNamespace( browser=lambda: browser, event=lambda *a: None )
+    monkeypatch.setattr( bofa_statements, "_wait", lambda turn, ready, seconds=0: ready())
+    assert not bofa_statements._open_panel( turn, SimpleNamespace( click=lambda: clicks.append( 1 )), "panel0" )
+    assert len( clicks ) == 3
 
 
 @pytest.mark.parametrize( "words, last4", [
