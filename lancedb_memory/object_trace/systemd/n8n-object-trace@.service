@@ -1,0 +1,13 @@
+[Unit]
+Description=Mirror %i n8n execution steps into the Object Debugger
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/agent_blocks/lancedb_memory
+EnvironmentFile=%h/.config/n8n-object-trace/%i.env
+ExecStart=%h/agent_blocks/lancedb_memory/.venv/bin/python -m object_trace.n8n_sync sync --source %i $N8N_TRACE_ARGUMENTS
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

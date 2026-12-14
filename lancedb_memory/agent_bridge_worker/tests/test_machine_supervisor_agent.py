@@ -104,7 +104,7 @@ def test_a_todo_sent_under_the_wrong_key_is_refused_with_the_prompt_that_works()
     assert "todo does not take: todo; it takes machine, text" in out.summary
     assert '{"supervisor": "todo", "machine": "SQMC", "text": "<what to do>"}' in out.summary
     status = run( MachineSupervisorAgent( c, FakeClock()), task({ "supervisor": "status", "box": "new" }, "inspect" ))
-    assert "it takes machine, e.g." in status.summary and c.calls == []
+    assert "it takes machine, profile, e.g." in status.summary and c.calls == []
 
 
 def test_bad_values_never_reach_the_adw():
@@ -166,6 +166,45 @@ def test_argv_picks_the_adw_and_is_flag_equals_value():
         "/uv", "run", "--quiet", "/box.py", "mailbox", "--box=new", "--machine=BATI", "--json-out=/r" ]
     assert commands.argv( "todo", { "machine": "R46", "text": "--work now" }, "/r" ) == [
         "/uv", "run", "--quiet", "/todo.py", "--machine=R46", "--text=--work now", "--json-out=/r" ]
+
+
+def test_profiles_select_the_enrolled_account_and_keep_the_concrete_mailbox():
+    for name, machine, provider in (("eg", "SQMC", "claude"), ("mom", "R46", "claude"), ("dad", "DAD", "codex")):
+        commands = Commands(ans(id=MESSAGE, machine=machine))
+        result = run(MachineSupervisorAgent(commands, FakeClock()),
+                     task({"supervisor": "todo", "profile": name, "text": "Read-only diagnostic"}))
+        assert result.kind == OutcomeKind.SUCCEEDED
+        assert commands.calls[0][1]["machine"] == machine
+        assert "profile" not in commands.calls[0][1]
+        assert result.details["profile"] == name
+        assert result.details["configured_provider"] == provider
+        assert result.details["handoff"]["prompt"]["machine"] == machine
+
+
+def test_bad_or_ambiguous_profiles_never_launch_a_supervisor():
+    for extra in ({"profile": "unknown"}, {"profile": False}, {"profile": "mom", "machine": "SQMC"},
+                  {"profile": "mom", "acceptance_check": "worker"}):
+        commands = Commands(ans())
+        result = run(MachineSupervisorAgent(commands, FakeClock()),
+                     task({"supervisor": "todo", "text": "Read-only diagnostic", **extra}))
+        assert result.kind == OutcomeKind.REFUSED
+        assert commands.calls == []
+
+
+def test_a_profile_rejects_an_acknowledgement_from_a_different_machine():
+    commands = Commands(ans(id=MESSAGE, machine="SQMC"))
+    result = run(MachineSupervisorAgent(commands, FakeClock()),
+                 task({"supervisor": "todo", "profile": "mom", "text": "Read-only diagnostic"}))
+    assert result.kind == OutcomeKind.FAILED and not result.retryable
+    assert "handoff" not in result.details
+
+
+def test_reading_status_by_profile_keeps_the_read_only_operation():
+    commands = Commands(ans(machine="R46"))
+    result = run(MachineSupervisorAgent(commands, FakeClock()),
+                 task({"supervisor": "status", "profile": "mom"}, "inspect"))
+    assert result.kind == OutcomeKind.SUCCEEDED
+    assert commands.calls[0][0:2] == ("status", {"machine": "R46", "task-id": TASK_ID, "client": "eg-chatgpt"})
 
 
 if __name__ == "__main__":

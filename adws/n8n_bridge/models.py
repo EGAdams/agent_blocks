@@ -38,7 +38,7 @@ class AdwSpec( BaseModel ):
     agent:             str
     phases:            list[ str ]
     params:            dict[ str, ParamSpec ]
-    content_param:     str                     # the file whose hash makes two runs "the same work"
+    content_param:     str | None = None        # file used for deduplication, when the ADW takes one
     result_flag:       str = "--result-out"
     adw_id_flag:       str = "--adw-id"
     timeout_seconds:   int = 3600
@@ -63,6 +63,21 @@ class PhaseState( BaseModel ):
     ended_at:   str | None = None
 
 
+class ImprovementDemoSummary( BaseModel ):
+    """The synthetic demo's lineage, revision checks and verdicts for the n8n report."""
+    first_cycle_id:             str
+    first_outcome:              Literal[ "activated" ]
+    follow_up_cycle_id:         str
+    follow_up_outcome:          Literal[ "no_deficiency" ]
+    baseline_revision:          str
+    activated_revision:         str
+    follow_up_baseline_revision: str
+    baseline_training_failures: int = Field( ge=0 )
+    follow_up_training_failures: int = Field( ge=0 )
+    regressions:                 int = Field( ge=0 )
+    gates:                       dict[ str, Literal[ "allow", "block", "needs_human" ]]
+
+
 class RunSummary( BaseModel ):
     """What the ADW's result file may tell n8n: outcomes and counts, no values."""
     accepted:          bool = False
@@ -74,6 +89,7 @@ class RunSummary( BaseModel ):
     review_pending:    bool = False
     problem_count:     int = 0
     replayed:          bool = False         # the finance journal had already done this work
+    improvement:       ImprovementDemoSummary | None = None
 
 
 class RunRecord( BaseModel ):

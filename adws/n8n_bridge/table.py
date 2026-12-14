@@ -74,6 +74,8 @@ def inbox_file( text: str, inbox: Path ) -> Path:
 
 def content_sha256( spec: AdwSpec, argv: list[ str ]) -> str:
     """The hash of the content parameter's file: two runs of the same file are the same work."""
+    if spec.content_param is None:
+        return ""
     flag = spec.params[ spec.content_param ].flag
     path = Path( argv[ argv.index( flag ) + 1 ])
     digest = hashlib.sha256()

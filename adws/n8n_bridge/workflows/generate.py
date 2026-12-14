@@ -182,9 +182,64 @@ def batch_workflow() -> dict:
              "meta": { "generatedBy": "adws/n8n_bridge/workflows/generate.py" }, "tags": []}
 
 
+def improvement_demo_workflow() -> dict:
+    spec = load_table()[ "improvement_demo" ]
+    nodes = [
+        _node( "Manual Trigger", "n8n-nodes-base.manualTrigger", 1, 0, 0, {},
+               "Run both generations with a synthetic Sydney worker and a scratch prompt." ),
+        _node( "Start Improvement Demo", "n8n-nodes-base.httpRequest", 4.2, 220, 0, {
+               "method": "POST", "url": f"{ BRIDGE }/runs", "sendBody": True, "specifyBody": "json",
+               "jsonBody": "={{ JSON.stringify({ adw: 'improvement_demo', correlation_id: 'rsi-demo-' + $execution.id,"
+                           " resume_url: $execution.resumeUrl, n8n_execution_id: $execution.id,"
+                           " n8n_workflow_id: $workflow.id }) }}",
+               "options": { "timeout": 10000 }},
+               "Starts the existing improvement engine with a fixed fixture and a fresh run directory." ),
+    ]
+    phase_labels = {
+        "resolve_target": "Snapshot Current Prompt",
+        "gather_evidence": "Gather Evidence",
+        "evaluate_baseline": "Judge Baseline",
+        "propose_improvement": "Propose Prompt Change",
+        "prepare_candidate": "Prepare Candidate",
+        "run_experiment": "Compare Both Revisions",
+        "apply_gates": "Check Promotion Gates",
+        "activate_and_verify": "Activate and Verify",
+        "reject_or_roll_back": "Settle or Roll Back",
+        "record_and_report": "Report First Generation",
+        "follow_up_resolve_target": "Use Activated Revision",
+        "follow_up_gather_evidence": "Read Parent Evidence",
+        "follow_up_evaluate_baseline": "Judge Follow-Up Baseline",
+        "follow_up_record_and_report": "Report Follow-Up",
+    }
+    for index, phase in enumerate( spec.phases ):
+        follow_up = phase.startswith( "follow_up_" )
+        x = ( 13 - index if follow_up else index ) * 235 + 455
+        nodes.append( _wait( phase_labels[ phase ], phase, x, 240 if follow_up else 0, 1, "" ))
+    nodes.extend([
+        _wait( "Read Demo Result", "result", 235, 240, 1, "" ),
+        _if( "Demo Passed?", 0, 240, "={{ $json.body?.accepted === true }}", "boolean", "true" ),
+        _node( "Improvement Report", "n8n-nodes-base.set", 3.4, 0, 460, {
+               "mode": "raw", "jsonOutput": "={{ JSON.stringify({ adw_id: $json.body.adw_id, ...$json.body.improvement }) }}",
+               "options": {}}, "The follow-up starts from the revision activated by the first generation." ),
+        _node( "Demo Failed", "n8n-nodes-base.stopAndError", 1, 235, 460, {
+               "errorType": "errorMessage", "errorMessage": "={{ $json.body?.error ?? 'No demo result arrived before the time limit' }}" }),
+    ])
+    order = [ node[ "name" ] for node in nodes[ :-1 ]]
+    connections = { a: { "main": [[{ "node": b, "type": "main", "index": 0 }]]}
+                    for a, b in zip( order, order[ 1: ])}
+    connections[ "Demo Passed?" ][ "main" ].append([{ "node": "Demo Failed", "type": "main", "index": 0 }])
+    return { "id": "rsiManualDemo001", "name": "Recursive Self-Improvement / Manual Demo", "nodes": nodes,
+             "connections": connections, "active": False, "pinData": {},
+             "settings": { "executionOrder": "v1", "saveManualExecutions": True,
+                           "saveDataSuccessExecution": "all", "saveDataErrorExecution": "all",
+                           "executionTimeout": 120, "callerPolicy": "none" },
+             "meta": { "generatedBy": "adws/n8n_bridge/workflows/generate.py" }, "tags": []}
+
+
 def main() -> int:
     for name, workflow in (( "mazda-finance-intake.json", intake_workflow()),
-                           ( "mazda-finance-intake-batch.json", batch_workflow())):
+                           ( "mazda-finance-intake-batch.json", batch_workflow()),
+                           ( "recursive-self-improvement-demo.json", improvement_demo_workflow())):
         ( HERE / name ).write_text( json.dumps( workflow, indent=2 ) + "\n" )
         print( HERE / name )
     return 0

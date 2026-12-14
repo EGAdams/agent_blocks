@@ -46,6 +46,7 @@ from agent_comms.live_output import ENV_SECRET
 from .coverage import adw_coverage
 from .adapters.dashboard_sequence_feed import DashboardSequenceFeed
 from .adapters.inotify_signal import InotifySignal
+from .adapters.n8n_trace import sequence_page as n8n_sequence_page
 from .adapters.sqlite_store import SqliteTraceStore
 from .adapters.sssf_reader import SssfReader
 from .factory import CHECKOUT, SSSF_DB, trace_db_path
@@ -145,7 +146,13 @@ class InspectionApp:
         return LiveStream( Inspector( store, self.clock, self.sssf ).changes, store.bounds, signal, self.build ), store
 
     def _sequence_page( self, run_id: str, after: int | None ) -> dict:
-        page = self.sequence.run( run_id, after )
+        if run_id.startswith( "n8n:" ):
+            with closing( SqliteTraceStore( self.db, read_only=True )) as store:
+                page = n8n_sequence_page( store, run_id, after, self.clock.now() )
+            if page is None:
+                return { "ok": False, "error": "Unknown n8n execution", "runs": [], "events": [] }
+        else:
+            page = self.sequence.run( run_id, after )
         if not page.get( "ok" ):
             return page
         scanner, redactor = SecretScanner(), BoundedRedactor()

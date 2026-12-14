@@ -22,12 +22,15 @@ _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 
 from machine_supervisor.adw import finish, start                         # noqa: E402
+from agent_bridge_worker.supervisor_profiles import SUPERVISOR_PROFILES   # noqa: E402
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Read a supervisor's mailbox or state.")
     parser.add_argument("operation", choices=["machines", "mailbox", "read", "status"])
-    parser.add_argument("--machine")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--machine")
+    target.add_argument("--profile", choices=SUPERVISOR_PROFILES)
     parser.add_argument("--box", default="all")
     parser.add_argument("--id", default="")
     parser.add_argument("--json", action="store_true")
@@ -36,7 +39,7 @@ def main() -> int:
     parser.add_argument("--client")
     args = parser.parse_args()
     adw_id, kit = start(f"mailbox {args.operation}", quiet=args.json, task_id=args.task_id)
-    machine = args.machine or kit.catalog.me().name
+    machine = SUPERVISOR_PROFILES[args.profile].machine if args.profile else args.machine or kit.catalog.me().name
     try:
         if args.operation == "machines":
             ok, line, data = kit.mailboxes.machines()

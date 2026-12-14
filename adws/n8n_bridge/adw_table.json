@@ -18,5 +18,19 @@
       "org_id":   {"flag": "--org-id", "kind": "int", "default": 1, "choices": ["1", "2", "3"]}
     },
     "timeout_seconds": 3600
+  },
+  "improvement_demo": {
+    "name": "improvement_demo",
+    "script": "adws/adw_improvement_demo.py",
+    "python": "~/agent_blocks/lancedb_memory/.venv/bin/python",
+    "cwd": "~/agent_blocks",
+    "prompt": "n8n: demonstrate two generations of recursive self-improvement",
+    "agent": "sydney-demo",
+    "phases": ["resolve_target", "gather_evidence", "evaluate_baseline", "propose_improvement",
+               "prepare_candidate", "run_experiment", "apply_gates", "activate_and_verify",
+               "reject_or_roll_back", "record_and_report", "follow_up_resolve_target",
+               "follow_up_gather_evidence", "follow_up_evaluate_baseline", "follow_up_record_and_report"],
+    "params": {},
+    "timeout_seconds": 60
   }
 }

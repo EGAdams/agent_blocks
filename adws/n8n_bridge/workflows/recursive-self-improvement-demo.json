@@ -1,0 +1,672 @@
+{
+  "id": "rsiManualDemo001",
+  "name": "Recursive Self-Improvement / Manual Demo",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Manual Trigger",
+      "id": "e0d95d33-e8c9-59cf-af97-bb405850cf70",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "Run both generations with a synthetic Sydney worker and a scratch prompt.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5683/runs",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ adw: 'improvement_demo', correlation_id: 'rsi-demo-' + $execution.id, resume_url: $execution.resumeUrl, n8n_execution_id: $execution.id, n8n_workflow_id: $workflow.id }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "name": "Start Improvement Demo",
+      "id": "7b58561a-14e8-5dd6-9896-216ef90409f2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "notes": "Starts the existing improvement engine with a fixed fixture and a fresh run directory.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "resolve_target"
+        }
+      },
+      "name": "Snapshot Current Prompt",
+      "id": "ccbcd1d5-ab96-5ad9-b3f5-e1b03cf711f0",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        455,
+        0
+      ],
+      "webhookId": "a51b23f3-498c-5603-9d33-1f209192f52f"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "gather_evidence"
+        }
+      },
+      "name": "Gather Evidence",
+      "id": "cddcac4a-5a1b-5e5b-8d05-f1f205e3ff87",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        690,
+        0
+      ],
+      "webhookId": "aaf2cd7c-3a13-550c-84ce-89fb33e3c606"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "evaluate_baseline"
+        }
+      },
+      "name": "Judge Baseline",
+      "id": "d13bf407-bae3-50a0-9cc1-2caf81d38b1b",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        925,
+        0
+      ],
+      "webhookId": "ce1c693b-57e1-5899-a669-a1b3eba05aae"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "propose_improvement"
+        }
+      },
+      "name": "Propose Prompt Change",
+      "id": "8993ee8d-becd-56a7-8071-3a4967031745",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1160,
+        0
+      ],
+      "webhookId": "69971c84-d28a-5f43-9275-db3d78943729"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "prepare_candidate"
+        }
+      },
+      "name": "Prepare Candidate",
+      "id": "abdb544b-0778-54bc-9532-b1b692e8e232",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1395,
+        0
+      ],
+      "webhookId": "36e872e0-0c7c-52d9-a4d1-46230a958def"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "run_experiment"
+        }
+      },
+      "name": "Compare Both Revisions",
+      "id": "9cfb43ae-42fa-524c-a128-09eb2ba5dd53",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1630,
+        0
+      ],
+      "webhookId": "4ed7460b-9c55-5f05-bec4-62449f81d368"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "apply_gates"
+        }
+      },
+      "name": "Check Promotion Gates",
+      "id": "43b44a71-9963-52db-810e-b3881693db2e",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1865,
+        0
+      ],
+      "webhookId": "1fbb1643-10d9-5fa5-a0ee-cee755774c9b"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "activate_and_verify"
+        }
+      },
+      "name": "Activate and Verify",
+      "id": "358514e5-7e20-5873-9676-0df7458b8093",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2100,
+        0
+      ],
+      "webhookId": "0b526cc4-48cf-53e4-842f-381128f5ba76"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "reject_or_roll_back"
+        }
+      },
+      "name": "Settle or Roll Back",
+      "id": "5578699f-8ad3-509a-b9bb-5f17b710070b",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2335,
+        0
+      ],
+      "webhookId": "c33a126c-7b25-59d2-92fc-6a8092883406"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "record_and_report"
+        }
+      },
+      "name": "Report First Generation",
+      "id": "9e96470c-35e6-5cab-891f-6032a426db1a",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2570,
+        0
+      ],
+      "webhookId": "2bee54e8-680d-5098-a4f4-5cc21c5d1749"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "follow_up_resolve_target"
+        }
+      },
+      "name": "Use Activated Revision",
+      "id": "b770c194-17c1-5e4f-ba33-093f3e87b51c",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1160,
+        240
+      ],
+      "webhookId": "d401368a-f56d-5a0f-bb1d-74150cb959ba"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "follow_up_gather_evidence"
+        }
+      },
+      "name": "Read Parent Evidence",
+      "id": "0b3327c9-cd02-5982-8aa0-03bd5dfde31c",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        925,
+        240
+      ],
+      "webhookId": "aa117a66-8ef2-56c1-866e-8213effaf77e"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "follow_up_evaluate_baseline"
+        }
+      },
+      "name": "Judge Follow-Up Baseline",
+      "id": "47340499-b0b2-50e4-9fda-0f8b6138f50c",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        690,
+        240
+      ],
+      "webhookId": "0e7b3356-3052-5877-8934-a43a686e3d9a"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "follow_up_record_and_report"
+        }
+      },
+      "name": "Report Follow-Up",
+      "id": "28254c9a-b71a-55de-bcd5-7d187026855d",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        455,
+        240
+      ],
+      "webhookId": "2f42aed6-e3eb-59e1-8ec6-8f3b4be6ccd9"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "result"
+        }
+      },
+      "name": "Read Demo Result",
+      "id": "a2b49391-b039-54b6-8423-cdc774a672f4",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        235,
+        240
+      ],
+      "webhookId": "2d726af6-d30b-5926-9f89-4dc6da57f887"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "deaca3fb-1f96-5dd7-aaa2-f63cecbdf617",
+              "leftValue": "={{ $json.body?.accepted === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Demo Passed?",
+      "id": "46c3ba89-4417-54cc-9339-e8dc08427550",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify({ adw_id: $json.body.adw_id, ...$json.body.improvement }) }}",
+        "options": {}
+      },
+      "name": "Improvement Report",
+      "id": "87a9d18b-3b41-54f9-b02e-d2ec49c35504",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        460
+      ],
+      "notes": "The follow-up starts from the revision activated by the first generation.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ $json.body?.error ?? 'No demo result arrived before the time limit' }}"
+      },
+      "name": "Demo Failed",
+      "id": "2f4cf6f9-3b73-59e8-b127-75a3cc575cff",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        235,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Start Improvement Demo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Improvement Demo": {
+      "main": [
+        [
+          {
+            "node": "Snapshot Current Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Snapshot Current Prompt": {
+      "main": [
+        [
+          {
+            "node": "Gather Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gather Evidence": {
+      "main": [
+        [
+          {
+            "node": "Judge Baseline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge Baseline": {
+      "main": [
+        [
+          {
+            "node": "Propose Prompt Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Propose Prompt Change": {
+      "main": [
+        [
+          {
+            "node": "Prepare Candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Candidate": {
+      "main": [
+        [
+          {
+            "node": "Compare Both Revisions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Both Revisions": {
+      "main": [
+        [
+          {
+            "node": "Check Promotion Gates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Promotion Gates": {
+      "main": [
+        [
+          {
+            "node": "Activate and Verify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Activate and Verify": {
+      "main": [
+        [
+          {
+            "node": "Settle or Roll Back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settle or Roll Back": {
+      "main": [
+        [
+          {
+            "node": "Report First Generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report First Generation": {
+      "main": [
+        [
+          {
+            "node": "Use Activated Revision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Activated Revision": {
+      "main": [
+        [
+          {
+            "node": "Read Parent Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Parent Evidence": {
+      "main": [
+        [
+          {
+            "node": "Judge Follow-Up Baseline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge Follow-Up Baseline": {
+      "main": [
+        [
+          {
+            "node": "Report Follow-Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Follow-Up": {
+      "main": [
+        [
+          {
+            "node": "Read Demo Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Demo Result": {
+      "main": [
+        [
+          {
+            "node": "Demo Passed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demo Passed?": {
+      "main": [
+        [
+          {
+            "node": "Improvement Report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Demo Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "executionTimeout": 120,
+    "callerPolicy": "none"
+  },
+  "meta": {
+    "generatedBy": "adws/n8n_bridge/workflows/generate.py"
+  },
+  "tags": []
+}

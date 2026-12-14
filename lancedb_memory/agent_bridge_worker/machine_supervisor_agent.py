@@ -10,6 +10,8 @@ The prompt is JSON written by code (`submit_agent_task` to agent and workspace `
     {"supervisor": "todo", "machine": "R46", "text": "Find out why the scanner service restarted last night."}
 
     inspect    read_only        machines | status | mailbox | read
+    {"supervisor": "todo", "profile": "mom", "text": "Check the scanner worker."}
+
     implement  workspace_write  todo                       (resume_safe=true permits one interrupted retry)
 
 A todo's task succeeds when the todo is *queued*, not done, so its result carries `details.handoff`: the read
@@ -35,6 +37,7 @@ from typing import Protocol
 from .deploy_agent import DeployCommandFailed, IRunningDeployCommand
 from .models import AgentOutcome, ClaimedTask, OutcomeKind
 from .ports import IClock, Signal
+from .supervisor_profiles import SUPERVISOR_PROFILES
 
 PERFORMER = "machine_supervisor_adw"
 READS     = frozenset({ "machines", "status", "mailbox", "read" })
@@ -47,8 +50,9 @@ FLAGS     = { "machine": ( "machine", r"[A-Za-z0-9][A-Za-z0-9_-]{0,40}" ),
               "id":      ( "id", r"[0-9]{8}T[0-9]{6}Z_[0-9a-f]{8}_from_[a-z][a-z0-9-]{0,60}" )}
 NEEDS     = { "machines": (), "status": ( "machine", ), "mailbox": ( "machine", ), "read": ( "machine", "id" ),
               "todo": ( "machine", "text" )}
-ALLOWS    = { "machines": (), "status": ( "machine", ), "mailbox": ( "machine", "box" ), "read": ( "machine", "id" ),
-              "todo": ( "machine", "text", "resume_safe", "acceptance_check" )}
+ALLOWS    = { "machines": (), "status": ( "machine", "profile" ), "mailbox": ( "machine", "box", "profile" ),
+              "read": ( "machine", "id", "profile" ),
+              "todo": ( "machine", "text", "resume_safe", "acceptance_check", "profile" )}
 
 
 class IMachineSupervisorCommands( Protocol ):
@@ -96,6 +100,15 @@ class MachineSupervisorAgent:
                     return self._refused( "resume_safe must be a boolean" )
                 if request[ "resume_safe" ]:
                     flags[ "resume-safe" ] = "true"
+        profile = None
+        if "profile" in request:
+            name = request[ "profile" ]
+            if not isinstance( name, str ) or name not in SUPERVISOR_PROFILES:
+                return self._refused( "profile must be eg, mom or dad" )
+            if "machine" in request or "acceptance_check" in request:
+                return self._refused( "use either profile or machine; declared acceptance checks require machine" )
+            profile = SUPERVISOR_PROFILES[ name ]
+            flags[ "machine" ] = profile.machine
         missing = [ k for k in NEEDS[ what ] if FLAGS.get( k, ( k, ))[ 0 ] not in flags ]
         if missing:
             return self._refused( f"{ what } needs " + ", ".join( missing ))
@@ -114,6 +127,10 @@ class MachineSupervisorAgent:
         if signal == "cancel" and what in READS:
             return AgentOutcome( kind=OutcomeKind.CANCELLED, performer=PERFORMER, summary="cancelled before it finished" )
         outcome = self._outcome( answer, what )
+        if profile is not None:
+            outcome = outcome.model_copy( update={ "details": {
+                **( outcome.details or {}), "profile": name, "configured_provider": profile.provider, "machine": profile.machine,
+            }})
         if what in WRITES and outcome.kind == OutcomeKind.SUCCEEDED:
             outcome = self._handed_over( outcome, answer, flags[ "machine" ])
         return outcome

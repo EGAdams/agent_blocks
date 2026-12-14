@@ -13,6 +13,17 @@ WORKFLOWS = Path( generate.__file__ ).resolve().parent
 def test_checked_in_files_match_the_generator() -> None:
     assert json.loads(( WORKFLOWS / "mazda-finance-intake.json" ).read_text()) == generate.intake_workflow()
     assert json.loads(( WORKFLOWS / "mazda-finance-intake-batch.json" ).read_text()) == generate.batch_workflow()
+    assert json.loads(( WORKFLOWS / "recursive-self-improvement-demo.json" ).read_text()) == generate.improvement_demo_workflow()
+
+
+def test_improvement_demo_is_manual_and_shows_both_generations() -> None:
+    workflow = generate.improvement_demo_workflow()
+    triggers = [ n[ "type" ] for n in workflow[ "nodes" ] if n[ "type" ].lower().endswith( "trigger" )]
+    assert triggers == [ "n8n-nodes-base.manualTrigger" ]
+    waits = [ n[ "parameters" ][ "options" ][ "webhookSuffix" ] for n in workflow[ "nodes" ]
+              if n[ "type" ] == "n8n-nodes-base.wait" ]
+    assert waits == [ *load_table()[ "improvement_demo" ].phases, "result" ]
+    assert any( phase.startswith( "follow_up_" ) for phase in waits )
 
 
 def test_one_wait_per_phase_in_the_adws_order_then_the_result() -> None:

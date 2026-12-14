@@ -26,13 +26,17 @@ class ResultFileSummary:
         if not isinstance( raw, dict ) or not isinstance( raw.get( "outcome" ), str ):
             return None
         outcome = raw[ "outcome" ]
-        return RunSummary(
-            accepted=outcome not in NOT_ACCEPTED,
-            outcome=outcome,
-            doc_kind=str( raw.get( "doc_kind" ) or "" ),
-            judgment_calls=int( raw.get( "judgment_calls" ) or 0 ),
-            stored_count=len( raw.get( "expense_ids" ) or []),
-            matched_count=len( raw.get( "duplicate_expense_ids" ) or []),
-            review_pending=bool( raw.get( "review_id" )) or outcome in WAITING_ON_A_PERSON,
-            problem_count=len( raw.get( "problems" ) or []),
-            replayed=bool( raw.get( "replayed" )))
+        try:
+            return RunSummary(
+                accepted=outcome not in NOT_ACCEPTED,
+                outcome=outcome,
+                doc_kind=str( raw.get( "doc_kind" ) or "" ),
+                judgment_calls=int( raw.get( "judgment_calls" ) or 0 ),
+                stored_count=len( raw.get( "expense_ids" ) or []),
+                matched_count=len( raw.get( "duplicate_expense_ids" ) or []),
+                review_pending=bool( raw.get( "review_id" )) or outcome in WAITING_ON_A_PERSON,
+                problem_count=len( raw.get( "problems" ) or []),
+                replayed=bool( raw.get( "replayed" )),
+                improvement=raw.get( "improvement" ))
+        except ( TypeError, ValueError ):
+            return None

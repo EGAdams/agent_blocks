@@ -72,7 +72,7 @@ class AdwBridge:
                 return self._again( existing, request ), True
             argv = build_argv( spec, request.params, self._inbox )
             digest = content_sha256( spec, argv )
-            running = self._store.active_for_content( spec.name, digest )
+            running = self._store.active_for_content( spec.name, digest ) if digest else None
             if running is not None:
                 raise RunConflict( running )
             now = self._clock.now()
@@ -245,7 +245,7 @@ def outbox( record: RunRecord, spec: AdwSpec | None ) -> list[ OutboxEvent ]:
             "phase": name, "seq": state.seq, "status": state.status,
             "started_at": state.started_at, "ended_at": state.ended_at }))
     if not record.active and len( events ) == len( spec.phases if spec else []):
-        summary = record.summary.model_dump() if record.summary else {}
+        summary = record.summary.model_dump( exclude_none=True ) if record.summary else {}
         events.append( OutboxEvent( suffix="result", body={
             "kind": "result", "correlation_id": record.correlation_id,
             "parent_correlation_id": record.parent_correlation_id, "adw_id": record.adw_id,
