@@ -21,6 +21,7 @@ ALLOWED = {
     "mazdaFinIntake01": "Mazda Finance Intake",
     "mazdaFinBatch001": "Mazda Finance Intake Batch",
     "CsBofaStmtBATI01": "Cashy Bank of America Statement (BATI)",
+    "AdwObserverBATI1": "ADW Diagnostic Observer (BATI)",
 }
 ADW_ID = re.compile(r"[a-f0-9]{8}")
 OUTCOMES = {"connected", "needs_allow", "ready", "awaiting_user_login", "awaiting_user_input", "signed_in",

@@ -78,6 +78,7 @@ def test_every_listed_workflow_is_accepted_and_an_unlisted_one_is_refused():
     from object_trace.adapters.n8n_history import ALLOWED, Execution
 
     assert "CsBofaStmtBATI01" in ALLOWED
+    assert "AdwObserverBATI1" in ALLOWED
     for workflow in ALLOWED:
         Execution(execution_id=1, workflow_id=workflow, started=1.0, state="succeeded", nodes=[])
     with pytest.raises(ValidationError):
@@ -93,3 +94,20 @@ def test_a_statement_download_shows_its_task_status_as_the_outcome(tmp_path):
             "af2eebd8", "signed_in", "completed", "/private/statement.pdf"]
     node, = _saved_nodes(json.dumps(flat))
     assert (node.adw_id, node.outcome) == ("af2eebd8", "completed")
+
+
+def test_a_manual_observer_run_stuck_in_its_trigger_shows_as_a_running_step(tmp_path):
+    workflow = "AdwObserverBATI1"
+    with closing(sqlite3.connect(tmp_path / "database.sqlite")) as db:
+        db.executescript("""
+            CREATE TABLE execution_entity (id, workflowId, startedAt, stoppedAt, status, deletedAt);
+            CREATE TABLE execution_data (executionId, data);
+        """)
+        db.execute("INSERT INTO execution_entity VALUES (602, ?, ?, NULL, 'running', NULL)", (workflow, START))
+        db.commit()
+    log(tmp_path, "ADW metadata", "started", 5.01, "sseTrigger", workflow=workflow)
+    path = tmp_path / "n8nEventLog.log"
+    path.write_text(path.read_text().replace('"executionId": "19"', '"executionId": "602"'))
+    execution, = read_executions(tmp_path, [workflow], 0)
+    assert execution.state == "running"
+    assert [(node.name, node.state, node.ended) for node in execution.nodes] == [("ADW metadata", "running", None)]
