@@ -479,6 +479,24 @@
       "capabilities": []
     },
     {
+      "name": "cashy-dad",
+      "display_name": "Cashy on Dad’s computer",
+      "runtime": "adw",
+      "settings": {
+        "script": "adws/adw_cashy_dad.py",
+        "command": [ "/home/adamsl/.local/share/cashy-dad/venv/bin/python" ],
+        "write_workdir": "/home/adamsl/.local/share/cashy-dad/workspace",
+        "request_stdin": true,
+        "timeout_seconds": 40,
+        "safe_failure": "Cashy Dad did not return a diagnostic verdict."
+      },
+      "accepts_from": [ "dad-chatgpt-bridge" ],
+      "capabilities": [
+        { "task_type": "inspect", "description": "Check isolated Chrome availability or run a synthetic page probe on Dad’s computer",
+          "writes": false, "idempotent": true }
+      ]
+    },
+    {
       "name": "dad-email",
       "display_name": "Dad's Email",
       "runtime": "adw",

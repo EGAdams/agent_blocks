@@ -267,6 +267,7 @@ def test_command_builder_is_immutable_and_refuses_an_incomplete_command():
     one  = base.debugging_port( 9222 ).url( "https://a.example/" ).build()
     assert one == [ "chrome.exe", "--remote-debugging-port=9222", r"--user-data-dir=C:\p",
                     "--no-first-run", "https://a.example/" ]
+    assert "--remote-debugging-port=0" in base.debugging_port( 0 ).url( "about:blank" ).build()
     with pytest.raises( ValueError, match="debugging_port, url" ):
         base.build()                                 # the base was not changed by building `one`
 

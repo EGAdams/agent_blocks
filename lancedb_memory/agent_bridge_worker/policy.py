@@ -93,6 +93,8 @@ class ScopedPolicy:
         allowed = frozenset({ private_sender }) if private_sender else APPROVED_BRIDGE_SENDERS
         if task.sender not in allowed and not is_supervisor_inspection( task ):
             return "gateway sender is not approved"
+        if private_sender and task.workspace != task.agent:
+            return "private agent requires its own workspace"
         expected = MODE_FOR.get( task.operation )
         if expected is None:
             return f"operation { task.operation } is not one this worker runs"

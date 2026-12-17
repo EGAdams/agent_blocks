@@ -476,6 +476,10 @@ class NoEvents:
         return []
 
 
+# These agents use Dad's private Bridge principal, including for Post Office dispatch.
+DAD_PRIVATE_AGENTS = frozenset({ "dad-email", "cashy-dad" })
+
+
 def build_machine_application( base_url: str, worker_id: str, hooks: Any = None,
                                event_claim: bool = False ) -> BridgeTaskRun:
     """The machine lane's composition root: only this machine's own agents (Cashy on R46; the desktop Chrome and
@@ -552,7 +556,7 @@ def build_machine_application( base_url: str, worker_id: str, hooks: Any = None,
     # Agent and workspace share one name (see the chatgpt-relay note in build_application).
     lane   = frozenset( agents )
     from agent_bridge_worker.senders import DAD_EMAIL_SENDER
-    private_senders = { "dad-email": DAD_EMAIL_SENDER } if "dad-email" in lane else {}
+    private_senders = { name: DAD_EMAIL_SENDER for name in lane & DAD_PRIVATE_AGENTS }
     policy = ScopedPolicy( caps, lane, private_senders=private_senders )
     return BridgeTaskRun( gateway, policy, StaticWorkspaces( workdirs ), agents, events, clock,
                           worker_id, writes=None, self_contained=lane, claim_next=gateway.claim_next if event_claim else None )
@@ -580,10 +584,11 @@ def machine_post_office_agents( machine: Any, gateway: Any, clock: Any, agents: 
     kit     = kit or build_post_office( forward_failures_to_mechanic=False )
     events  = None
     for name in machine.post_office_agents:
-        sender = DAD_EMAIL_SENDER if name == "dad-email" else SENDER
-        if name == "dad-email" and machine.hostname != "dadscomputer":
-            raise RuntimeError( "Dad Email is pinned to dadscomputer" )
-        accepted = frozenset({ sender }) if name == "dad-email" else APPROVED_BRIDGE_SENDERS
+        private = name in DAD_PRIVATE_AGENTS
+        if private and machine.hostname != "dadscomputer":
+            raise RuntimeError( f"{ name } is pinned to dadscomputer" )
+        sender = DAD_EMAIL_SENDER if private else SENDER
+        accepted = frozenset({ sender }) if private else APPROVED_BRIDGE_SENDERS
         offered = scoped_operations( kit.registry, sender )
         card = kit.registry.card( name )
         if card is None or name not in offered:

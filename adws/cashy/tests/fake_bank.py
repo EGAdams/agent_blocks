@@ -22,7 +22,7 @@ NAV = """<nav><a href="/accounts">Accounts</a> <a href="/documents">Statements &
 SIGNED_IN = {
     "/dashboard": _page( "Overview", NAV + """<h1>Account overview</h1>
         <p>Checking ...6285</p><button id="pay-now">Make a payment</button>""" ),
-    "/accounts":  _page( "Accounts", NAV + "<h1>Accounts</h1><p>Checking ...6285</p>" ),
+    "/accounts":  _page( "Accounts", NAV + "<h1>Accounts</h1><a href=\"/accounts\">Checking ...6285</a>" ),
     "/documents": _page( "Statements", NAV + """<h1>Statements</h1><ul>
         <li><a href="/statement/2025-08.pdf">August 2025</a></li>
         <li><a href="/statement/2025-09.pdf">September 2025</a></li>

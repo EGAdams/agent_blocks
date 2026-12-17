@@ -34,8 +34,9 @@ class ChromeCommandBuilder( BaseModel ):
         return self.model_copy( update={ "target": url })
 
     def build( self ) -> list[ str ]:
-        missing = [ n for n, v in (( "executable", self.exe ), ( "debugging_port", self.port ),
-                                   ( "profile", self.profile_dir ), ( "url", self.target )) if not v ]
+        required = (( "executable", bool( self.exe )), ( "debugging_port", self.port is not None ),
+                    ( "profile", bool( self.profile_dir )), ( "url", bool( self.target )))
+        missing = [ name for name, present in required if not present ]
         if missing:
             raise ValueError( f"chrome command is missing: { ', '.join( missing )}" )
         return [ self.exe, f"--remote-debugging-port={ self.port }",
