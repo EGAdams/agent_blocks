@@ -324,3 +324,16 @@ test('bridge_alerts lists open and resolved alerts and worker contact, and is ex
     eq(true, tool($w, 'bridge_alert_acknowledge', ['alert_id' => 'nope'])['isError']);
     eq(true, tool($w, 'bridge_alert_acknowledge', ['alert_id' => 'al_ffffffffffffffffffffffff'])['isError']);
 });
+
+test('Dad terminal queue and stall alerts use diagnostic deadlines only', function () {
+    $policy = new QueueWatchPolicy();
+    $task = ['id' => 'demo', 'agent' => 'dad-computer', 'operation' => 'inspect', 'attempts' => 1,
+             'created_at' => 100, 'claimed_at' => 110, 'state' => 'queued', 'prompt' => '{"computer":"diagnostic"}'];
+    eq([], $policy->evaluate([$task], [], [], [], 109));
+    ok(isset($policy->evaluate([$task], [], [], [], 110)['queued:demo']), 'queue delay');
+    $task['state'] = 'running';
+    eq([], $policy->evaluate([$task], [], [], [], 114));
+    ok(isset($policy->evaluate([$task], [], [], [], 115)['running:demo']), 'stalled');
+    $task['prompt'] = '{"computer":"status"}';
+    eq([], $policy->evaluate([$task], [], [], [], 115));
+});

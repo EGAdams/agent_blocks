@@ -507,6 +507,12 @@ def build_machine_application( base_url: str, worker_id: str, hooks: Any = None,
         os.environ[ "PATH" ] = os.environ.get( "PATH", "" ) + ":/mnt/c/Windows/System32"
     clock    = SystemClock()
     agents   = { machine.agent: machine_agent( machine, clock )}
+    if (machine.hostname == "dadscomputer" and machine.agent == "dad-computer"
+            and os.environ.get( "DAD_TTY_DIAGNOSTICS" ) == "1"):
+        from dad_diagnostics import DadDiagnostics
+        from dad_terminal import exchange, ENABLED
+        if ENABLED.is_file():
+            agents[ machine.agent ] = DadDiagnostics( agents[ machine.agent ], load_worker_token(), exchange, gateway.event )
     caps     = { machine.agent: { "inspect": False, "implement": True }}
     if machine.agent.endswith( "-computer" ):
         caps = { machine.agent: { "inspect": False }}                # status only: nothing on that machine is written

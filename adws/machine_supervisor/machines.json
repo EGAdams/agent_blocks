@@ -172,6 +172,9 @@
       "codex": "/home/adamsl/.local/bin/codex",
       "peers": [],
       "checks": [
+        {"name": "dad-terminal", "kind": "command", "timeout": 3, "threshold": 3,
+         "argv": ["/home/adamsl/agent_blocks/lancedb_memory/.venv/bin/python", "/home/adamsl/agent_blocks/adws/dad_terminal.py", "health"],
+         "about": "Optional Dad terminal display. Ask Dad to check the dedicated recovery window on tty2. Never send keys, switch windows, restart tmux or interrupt recovery."},
         {"name": "agent-bridge-worker-machine", "kind": "unit", "target": "agent-bridge-worker-machine.service", "about": "The Bridge worker on Dad's computer (read-only status agent dad-computer). journalctl --user -u agent-bridge-worker-machine -n 80, then systemctl --user restart agent-bridge-worker-machine (safe). Exit status 78 means the gateway rejected its token: that is EG's to fix, put it in needs. Never copy another machine's token."},
         {"name": "tailscaled", "kind": "unit", "scope": "system", "target": "tailscaled.service", "about": "Tailscale. Without it no machine can reach this one. sudo needs a password here, so a system unit cannot be restarted: say so in needs."},
         {"name": "ssh", "kind": "unit", "scope": "system", "target": "ssh.service", "about": "sshd. Without it no machine can reach this one. sudo needs a password here."},

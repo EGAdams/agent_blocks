@@ -9,6 +9,7 @@ use AgentBridge\AlertViewers;
 function isolationWorld(): World
 {
     $agents = [];
+    $dadAgents = ['dad-computer', 'dad-codex', 'dad-notes'];
     $operations = ['inspect', 'explain', 'search_memory', 'implement', 'scan', 'print', 'print_cancel', 'print_status', 'print_discover'];
     foreach (['codex' => 'agent_blocks', 'dad-computer' => 'dad-computer', 'dad-codex' => 'dad-codex',
               'browser' => 'browser', 'chatgpt-relay' => 'chatgpt-relay', 'notes' => 'notes',
@@ -32,9 +33,9 @@ function isolationWorld(): World
     $worker = $w->pdo->query("SELECT id FROM api_tokens WHERE role = 'worker'")->fetchColumn();
     $owner = $w->pdo->query("SELECT id FROM api_tokens WHERE label = 'test client'")->fetchColumn();
     $w->rebuild(['client_scopes' => [$owner => ['sender' => 'chatgpt-bridge'], $id => ['sender' => 'chatgpt-bridge',
-        'agents' => ['dad-computer', 'dad-codex', 'dad-notes'], 'workspaces' => ['dad-computer', 'dad-codex', 'dad-notes'],
-        'operations' => ['inspect', 'implement']]], 'worker_pins' => [$worker => ['dad-computer', 'dad-codex', 'dad-notes']],
-        'protected_agents' => ['notes', 'dad-computer', 'dad-codex', 'dad-notes'],
+        'agents' => $dadAgents, 'workspaces' => $dadAgents,
+        'operations' => ['inspect', 'implement']]], 'worker_pins' => [$worker => $dadAgents],
+        'protected_agents' => array_merge(['notes'], $dadAgents),
         'alert_viewers' => [$owner]]);   // as live: owners named by id
     return $w;
 }
@@ -144,7 +145,7 @@ test('isolation: Dad reads his own notes as inspect on dad-notes, and nothing el
 test('isolation: every MCP family refuses direct forbidden calls even with wildcard device grants', function () {
     $w = isolationWorld();
     $ownerTools = toolNames($w);
-    $allowed = ['submit_agent_task', 'get_agent_task_status', 'get_agent_task_result', 'list_available_agents',
+    $allowed = ['dad_terminal_diagnostic', 'submit_agent_task', 'get_agent_task_status', 'get_agent_task_result', 'list_available_agents',
                 'bridge_alerts', 'bridge_alert_acknowledge', 'request_open', 'request_update', 'request_status', 'request_list', 'request_close'];
     $before = (int) $w->pdo->query('SELECT COUNT(*) FROM tasks')->fetchColumn();
     $tested = [];
@@ -264,4 +265,20 @@ test('isolation: request evidence cannot correlate a different account task or f
     $rows = (new SqliteRequestStore($w->pdo))->tasks($request);
     eq([$task], array_column($rows, 'id'), 'foreign child link accepted');
     eq(null, $rows[0]['check_details'], 'cross-account print status evidence leaked');
+});
+
+test('Dad diagnostic uses the scoped inspect lane and refuses arbitrary commands', function () {
+    $w = isolationWorld();
+    $name = 'dad_terminal_diagnostic';
+    ok(in_array($name, toolNames($w, $w->client2), true), 'diagnostic listed');
+    foreach ([[], ['command' => 'df -h; id'], ['command' => ['uptime']], ['command' => 'uptime', 'argv' => []]] as $args) {
+        eq(true, tool($w, $name, $args, $w->client2)['isError']);
+    }
+    foreach (\AgentBridge\DadDiagnosticTools::COMMANDS as $command) {
+        $result = tool($w, $name, ['command' => $command], $w->client2);
+        eq(false, $result['isError']);
+        eq('queued', $result['structuredContent']['state']);
+        ok(isset($result['structuredContent']['task_id']), 'dispatch receipt');
+        eq(false, $result['structuredContent']['ready']);
+    }
 });

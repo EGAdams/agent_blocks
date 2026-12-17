@@ -125,6 +125,7 @@ final class QueueWatchPolicy
     public static function defaults(): array
     {
         return ['worker_silent_seconds' => 1200, 'queued_device_seconds' => 300, 'queued_seconds' => 600,
+                'terminal_queue_seconds' => 10, 'terminal_running_seconds' => 5,
                 'running_seconds' => 3600, 'lease_lapsed_seconds' => 120, 'print_unconfirmed_seconds' => 900, 'failure_lookback_seconds' => 86400];
     }
 
@@ -169,11 +170,13 @@ final class QueueWatchPolicy
 
     private function stalled(array $task, array $contacts, int $now, array &$out): void
     {
+        $terminal = $task['agent'] === 'dad-computer'
+            && (self::json($task['prompt'] ?? null)['computer'] ?? null) === 'diagnostic';
         $age    = $now - (int) $task['created_at'];
         $device = in_array($task['agent'], self::DEVICE_AGENTS, true);
         $what   = self::describe($task);
         if ($task['state'] === TaskState::QUEUED) {
-            $limit = $this->threshold($device ? 'queued_device_seconds' : 'queued_seconds');
+            $limit = $this->threshold($terminal ? 'terminal_queue_seconds' : ($device ? 'queued_device_seconds' : 'queued_seconds'));
             if ($age < $limit) {
                 return;
             }
@@ -196,7 +199,7 @@ final class QueueWatchPolicy
                 (int) $task['lease_expires_at'], ['agent' => $task['agent'], 'operation' => $task['operation'],
                                                   'attempts' => (int) $task['attempts']]);
         } elseif ($task['state'] === TaskState::RUNNING
-                  && $now - ($ran = (int) ($task['claimed_at'] ?? $task['updated_at'])) >= $this->threshold('running_seconds')) {
+                  && $now - ($ran = (int) ($task['claimed_at'] ?? $task['updated_at'])) >= $this->threshold($terminal ? 'terminal_running_seconds' : 'running_seconds')) {
             $out['running:' . $task['id']] = self::candidate('task_running_too_long', false, $task['id'],
                 "$what has been running for " . self::span($now - $ran) . ' (its worker is still holding the lease).',
                 'Look at its recent events with get_agent_task_status; cancel it if it is stuck. Do not resubmit.',
