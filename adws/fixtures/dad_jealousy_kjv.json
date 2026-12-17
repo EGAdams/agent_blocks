@@ -1,0 +1,49 @@
+{
+  "topic": "Jealousy",
+  "translation": "KJV",
+  "label": "Offline KJV fixture",
+  "verses": [
+    {
+      "reference": "Proverbs 6:34",
+      "text": "For jealousy is the rage of a man: therefore he will not spare in the day of vengeance.",
+      "match": "direct keyword",
+      "context": "In a warning about adultery, a betrayed husband's jealousy leads to rage and vengeance.",
+      "source": "https://www.biblegateway.com/passage/?search=Proverbs+6%3A34&version=KJV"
+    },
+    {
+      "reference": "Exodus 34:14",
+      "text": "For thou shalt worship no other god: for the Lord, whose name is Jealous, is a jealous God:",
+      "match": "direct keyword",
+      "context": "In the renewed covenant, God's jealousy expresses his claim to Israel's exclusive worship. It differs from sinful human envy.",
+      "source": "https://www.biblegateway.com/passage/?search=Exodus+34%3A14&version=KJV"
+    },
+    {
+      "reference": "Proverbs 27:4",
+      "text": "Wrath is cruel, and anger is outrageous; but who is able to stand before envy?",
+      "match": "related concept",
+      "context": "The proverb compares envy with wrath and anger, showing how especially destructive envy can be.",
+      "source": "https://www.biblegateway.com/passage/?search=Proverbs+27%3A4&version=KJV"
+    },
+    {
+      "reference": "James 3:16",
+      "text": "For where envying and strife is, there is confusion and every evil work.",
+      "match": "related concept",
+      "context": "James contrasts selfish rivalry with wisdom from above. Envy fosters conflict and disorder.",
+      "source": "https://www.biblegateway.com/passage/?search=James+3%3A16&version=KJV"
+    },
+    {
+      "reference": "1 Corinthians 13:4",
+      "text": "Charity suffereth long, and is kind; charity envieth not; charity vaunteth not itself, is not puffed up,",
+      "match": "related concept",
+      "context": "Paul describes love as patient and kind. Love refuses envy and self-promotion.",
+      "source": "https://www.biblegateway.com/passage/?search=1+Corinthians+13%3A4&version=KJV"
+    },
+    {
+      "reference": "Romans 13:13",
+      "text": "Let us walk honestly, as in the day; not in rioting and drunkenness, not in chambering and wantonness, not in strife and envying.",
+      "match": "related concept",
+      "context": "Paul urges believers to live honorably and includes strife and envy among the habits to leave behind.",
+      "source": "https://www.biblegateway.com/passage/?search=Romans+13%3A13&version=KJV"
+    }
+  ]
+}
