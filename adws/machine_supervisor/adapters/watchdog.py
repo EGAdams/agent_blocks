@@ -17,11 +17,12 @@ from .runtime import run
 class SystemdUserUnits:
     """IUnitControl over `systemctl --user`."""
     def look(self, unit: str) -> UnitStatus:
-        ran = run(["systemctl", "--user", "show", unit, "-p", "LoadState,ActiveState,Result,ExecMainStatus,UnitFileState"],
+        ran = run(["systemctl", "--user", "show", unit, "-p", "LoadState,ActiveState,Result,ExecMainStatus,UnitFileState,MainPID"],
                   20)
         fields = dict(line.split("=", 1) for line in ran.out.splitlines() if "=" in line)
         status = fields.get("ExecMainStatus", "0")
-        return UnitStatus(unit=unit, active=fields.get("ActiveState") or "unknown", result=fields.get("Result", ""),
+        pid = fields.get("MainPID", "0")
+        return UnitStatus(unit=unit, pid=int(pid) if pid.isdigit() else 0, active=fields.get("ActiveState") or "unknown", result=fields.get("Result", ""),
                           exit_status=int(status) if status.isdigit() else 0, enabled=fields.get("UnitFileState", ""),
                           loaded=fields.get("LoadState") or "loaded")
 

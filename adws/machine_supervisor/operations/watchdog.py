@@ -14,8 +14,8 @@ Each run does three things, in this order, and keeps what it did in watchdog_sta
           descendants. No other lock, request or task is touched.
   units   a unit in `watchdog.units` that systemd reports *failed* is reset and restarted, then looked at again
           after `settle_seconds`. Exit status 78 is a worker refusing its configuration: restarting cannot fix
-          it, so it is left alone and reported. A unit stopped cleanly (inactive) is somebody's choice: left
-          alone and reported once.
+          it, so it is left alone and reported. Dad also checks poll and task heartbeats.
+          A unit stopped cleanly (inactive) is somebody's choice: left alone and reported once.
   watch   the cron watch finished longer ago than `watch_minutes`: run it once here and look again. A crontab
           without its line is reported with the exact line; the watchdog never edits a crontab.
 
@@ -32,6 +32,10 @@ from __future__ import annotations
 import hashlib
 import os
 from datetime import timedelta
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ..adapters.bridge_health import BridgeHealth
 
 from ..interfaces import (IClock, ILock, ILockHolders, INudge, IOutbox, IProcesses, IRunLog, IUnitControl,
                           IWatchdogState, IWatchFreshness)
@@ -44,7 +48,8 @@ CONFIG_REFUSED = 78                     # EX_CONFIG: the worker's own "do not re
 class Watchdog:
     def __init__(self, machine: Machine, units: IUnitControl, holders: ILockHolders, processes: IProcesses,
                  state: IWatchdogState, watch: IWatchFreshness, outbox: IOutbox, flush: INudge, lock: ILock,
-                 clock: IClock, log: IRunLog, cron_line: str = "") -> None:
+                 clock: IClock, log: IRunLog, cron_line: str = "", bridge: BridgeHealth | None = None) -> None:
+        self._bridge = bridge
         self._machine, self._spec = machine, machine.watchdog
         self._units, self._holders, self._processes = units, holders, processes
         self._state, self._watch, self._outbox, self._flush = state, watch, outbox, flush
@@ -133,6 +138,13 @@ class Watchdog:
             return WatchdogFinding(target=target, state="left_alone",
                                    detail="no such user unit is installed here; install it, or take it out of this "
                                           "machine's watchdog.units in machines.json")
+        monitored = self._bridge is not None and unit == self._bridge.lane.unit
+        if monitored and self._bridge.hold.exists():
+            return WatchdogFinding(target=target, state="left_alone", detail="supervisor_hold set")
+        if monitored and status.active == "active":
+            return self._bridge_finding(unit, status.pid, state)
+        if monitored and status.active in RUNNING:
+            return WatchdogFinding(target=target, state="recovering", detail=status.active)
         if status.active in RUNNING:
             return WatchdogFinding(target=target, state="healthy", detail=status.active)
         if status.active == "inactive":
@@ -142,7 +154,12 @@ class Watchdog:
             return WatchdogFinding(target=target, state="failed", detail=f"systemd says {status.active!r}")
         if status.exit_status == CONFIG_REFUSED:
             return WatchdogFinding(target=target, state="left_alone",
-                                   detail="exited 78: it refused its configuration; a restart cannot fix that")
+                                   detail="exited 78: EG must verify the configured worker token and gateway pin before restart")
+        if monitored:
+            if status.result == "start-limit-hit":
+                return WatchdogFinding(target=target, state="failed",
+                                       detail="EG: inspect machine worker crash loop before resetting systemd start limit")
+            return self._bridge_finding(unit, status.pid, state, crashed=True)
         if not self._spend(target, state):
             return self._exhausted(target, state, f"failed ({status.result}, exit {status.exit_status})")
         ran = self._units.restart(unit)
@@ -155,6 +172,50 @@ class Watchdog:
         return WatchdogFinding(target=target, state="failed",
                                detail=f"failed ({status.result}, exit {status.exit_status}); restart "
                                       f"{'ran' if ran.ok else 'refused: ' + ran.said[:120]}, still {after.active}")
+
+    def _bridge_finding(self, unit: str, pid: int, state: WatchdogState, crashed: bool = False) -> WatchdogFinding:
+        monitor = self._bridge
+        target = f"unit:{unit}"
+
+        def finding(status, detail):
+            return WatchdogFinding(target=target, state=status, detail=detail)
+
+        if not crashed:
+            first = monitor.check(pid, self._clock.now())
+            if not first.restart:
+                return finding("failed" if first.failed else "recovering" if first.pending or first.retrying else "healthy", first.detail)
+        # Serialize with the entire claim-through-publish interval and recheck
+        # both PID and evidence before charging the persistent restart budget.
+        try:
+            with monitor.gate() as mine:
+                if not mine:
+                    return finding("recovering", "task drain holds the claim lock, retry next pass")
+                current = self._units.look(unit)
+                if (current.pid != pid or current.active != ("failed" if crashed else "active")
+                        or current.exit_status == CONFIG_REFUSED or monitor.hold.exists()):
+                    return finding("recovering", "worker changed or held, restart deferred")
+                reason = f"worker failed ({current.result}, exit {current.exit_status})"
+                if not crashed:
+                    check = monitor.check(pid, self._clock.now())
+                    if not check.restart:
+                        return finding("recovering", f"poll changed, restart deferred: {check.detail}")
+                    reason = check.detail
+                if not self._spend(target, state):
+                    return self._exhausted(target, state, reason + ". EG: inspect worker journal and registration")
+                self._log.line(f"watchdog: {target} restarting: {reason}")
+                ran = self._units.restart(unit)
+        except OSError as exc:
+            return finding("failed", f"EG: verify machine claim lock and cache permissions ({type(exc).__name__})")
+        self._clock.sleep(self._spec.settle_seconds)
+        after = self._units.look(unit)
+        if not ran.ok or after.active != "active" or not after.pid or after.pid == pid:
+            return finding("failed", f"{reason}. Restart unverified ({after.active}, exit {after.exit_status}). "
+                           "EG: inspect journalctl --user -u agent-bridge-worker-machine")
+        proof = monitor.check(after.pid, self._clock.now())
+        if proof.restart or proof.failed or proof.pending or proof.retrying:
+            return finding("recovering" if proof.pending else "failed",
+                           f"{reason}. Restart awaiting proof: {proof.detail}. EG: check worker journal if persistent")
+        return finding("recovered", f"{reason}. New heartbeat: {proof.detail}")
 
     # -- the cron watch ------------------------------------------------------------------------------------------
     def _watch_finding(self, state: WatchdogState) -> WatchdogFinding:

@@ -601,6 +601,10 @@ def build_watcher( base_url: str, settings_path: Path, run_work: Callable[[], in
     say      = lambda line: print( f"{ datetime.now():%Y-%m-%d %H:%M:%S} watch: { line }", flush=True )  # noqa: E731
     waiter = SignalWaiter()
     observer = JsonPollStateFile( lane.poll_state_path )
+    if lane.pinned and socket.gethostname() == "dadscomputer" and not wake_url:
+        from agent_bridge_worker.adapters.machine_poll import GuardedMachinePoll
+        observer = GuardedMachinePoll( lane.poll_state_path )
+        run_work = observer.protect( run_work )
     if wake_url:
         from agent_bridge_worker.live.wake_watch import WakeWatch
         from agent_bridge_worker.live.websocket_wake import WebSocketWake
@@ -682,16 +686,22 @@ def one_run( args: argparse.Namespace, cfg: Any, boot: ILifecycleLog ) -> RunRep
                 svc.close()            # a write task's workspace lock, whatever happened
     report = svc.report
     # A failed or refused task is a failed run, as the gateway says. The worker itself did its job, so nothing is raised.
-    run.finish( accepted=report.outcome not in ( OutcomeKind.FAILED, OutcomeKind.REFUSED ), reason=( report.summary or "done" )[ :300 ])
+    run.finish( accepted=report.outcome not in ( OutcomeKind.FAILED, OutcomeKind.REFUSED ), reason=( log_summary( report ) or "done" )[ :300 ])
     _settled()
     return report
+
+
+def log_summary( report: RunReport ) -> str:
+    # Mail results may include draft approval tokens. Keep them in the authorized
+    # gateway result, out of the worker journal and the ADW finish reason.
+    return "private mail result withheld" if report.agent == "dad-email" else report.summary
 
 
 def describe( report: RunReport ) -> str:
     if report.task_id is None:
         return report.summary or "nothing queued"
     outcome = report.outcome.value if report.outcome else "unknown"
-    return f"{ report.task_id } ({ report.agent }): { outcome }, gateway state { report.state or '-' } -- { report.summary }"
+    return f"{ report.task_id } ({ report.agent }): { outcome }, gateway state { report.state or '-' } -- { log_summary( report ) }"
 
 
 def main( argv: list[ str ] | None = None ) -> int:

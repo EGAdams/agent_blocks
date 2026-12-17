@@ -66,6 +66,7 @@ class WatchdogState(BaseModel):
 
 class UnitStatus(BaseModel):
     unit: str
+    pid: int = 0
     active: str = "unknown"              # systemd ActiveState
     result: str = ""                     # systemd Result: success, exit-code, signal, start-limit-hit...
     exit_status: int = 0                 # ExecMainStatus

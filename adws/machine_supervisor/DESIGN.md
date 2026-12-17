@@ -290,6 +290,24 @@ watchdog is the only thing that does, and only the units listed. The `watchdog` 
 has not finished a run in 20 minutes, so Level 1 watches Level 3. Install with `adw_machine_watchdog.py --install`;
 read with `--status`.
 
+## Dad machine worker health (2026-12-12)
+
+The active polling service writes a PID-stamped machine poll record. The
+cron unit probe and Level-3 watchdog read it. During a drain, successful
+task lease renewals from object_trace.db establish liveness. Silence beyond
+180 seconds during a task escalates for inspection. The watchdog never
+restarts a working task. No task payload is needed.
+
+Two consecutive errors or a poll more than 180 seconds overdue qualify
+for recovery. The watchdog acquires the same file lock used around the
+entire drain, then rechecks the PID and finding. It saves the budget before
+acting and needs a new poll or lease heartbeat before reporting recovery.
+Exit 78, hold, clean stops, unknown state, and gateway backoff do not trigger
+active recovery. A failed repair appears in watchdog_state.json and run.log
+and uses the existing deduplicated outbox. Dad has no outbound alert route.
+The guard is for polling mode. Add equivalent liveness evidence before
+enabling the staged WebSocket mode.
+
 ## Seen in n8n (2026-12-16)
 
 Each machine's n8n shows its supervisor's ADW runs as executions of "Machine Supervisor · <machine>", red when a run

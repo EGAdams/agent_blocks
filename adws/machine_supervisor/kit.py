@@ -30,6 +30,7 @@ from .adapters.probes import CommandProbe, HttpProbe, ProbeRegistry, TcpProbe, U
 from .adapters.runtime import child_env
 from .adapters.self_probes import (AdwLogProbe, DiskProbe, StalledAdwProbe, HeartbeatProbe, HeldMailProbe, TodoAgeProbe,
                                   WatchdogProbe)
+from .adapters.bridge_health import BridgeHealth, MonitoredUnitProbe
 from .adapters.watchdog import CronWatch, FileWatchdogState, LockFileHolders, PosixProcesses, SystemdUserUnits
 from .adapters.stores import (DetachedNudge, DetachedWaker, FileEscalationLedger, FileFollowUpLedger, FileIncidentStore, FileOutbox,
                               FileRunLog, FileWatchState, FlockLock, SystemClock)
@@ -73,8 +74,11 @@ class Kit:
         self.incidents = FileIncidentStore(root / "incidents")
         self.outbox = FileOutbox(root / "mail_outbox")
         self.boxes = FileHandoffBoxes(root / "handoffs")
+        units = SystemdUserUnits()
+        bridge = BridgeHealth(_ADWS / "adw_data/object_trace.db") if machine.hostname == "dadscomputer" else None
+        probe = MonitoredUnitProbe(UnitProbe(), units, bridge, self.clock) if bridge else UnitProbe()
         self.probe = (ProbeRegistry().register("http", HttpProbe()).register("tcp", TcpProbe())
-                      .register("unit", UnitProbe()).register("command", CommandProbe())
+                      .register("unit", probe).register("command", CommandProbe())
                       # the supervisor's own machinery: no model until one of these keeps failing
                       .register("todos", TodoAgeProbe(self.boxes, self.clock, policy.agent_timeout))
                       .register("held-mail", HeldMailProbe(self.outbox, self.clock))
@@ -175,9 +179,10 @@ class Kit:
         # Level 3: code only, on a systemd timer, watching the cron watch, the locks and the worker units.
         watch_argv = [machine.python, script("adw_machine_watch.py"), "--json"]
         self.cron_line = f"*/2 * * * * {machine.python} {script('adw_machine_watch.py')} >> {root / 'cron.log'} 2>&1"
-        self.watchdog = Watchdog(machine, SystemdUserUnits(), LockFileHolders(root / "locks"), PosixProcesses(),
+        self.watchdog = Watchdog(machine, units, LockFileHolders(root / "locks"), PosixProcesses(),
                                  FileWatchdogState(root / "watchdog_state.json"),
                                  CronWatch(root / "watch_state.json", watch_argv), self.outbox, flush_mail,
-                                 self.lock, self.clock, self.log, self.cron_line)
+                                 self.lock, self.clock, self.log, self.cron_line,
+                                 bridge=bridge)
         self.mailboxes = Mailboxes(self.catalog, self.boxes, self.remote, self.probe, self.state, self.lock,
                                    self.outbox, self.clock, FileWatchdogState(root / "watchdog_state.json"))

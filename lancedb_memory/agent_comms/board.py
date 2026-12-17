@@ -28,7 +28,7 @@ class MailboxTaskBoard:
         return found[ 2 ] if found else None
 
     def task_for_bridge( self, agent: str, sender: str, bridge_task_id: str ) -> Envelope | None:
-        for box in ( "new", "in_process", "completed", "failed" ):
+        for box in ( "new", "in_process", "completed", "failed", "cancelled" ):
             for envelope in self._transport.box( agent, box ):
                 if ( envelope.kind is MessageKind.REQUEST and envelope.sender == sender
                      and envelope.context.get( "bridge_task_id" ) == bridge_task_id ):

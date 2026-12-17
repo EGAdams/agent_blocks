@@ -96,9 +96,12 @@ class PostOfficeAgent:
         supervisor_inspection = is_supervisor_inspection( task )
         if sender not in self._allowed_senders and not supervisor_inspection:
             return AgentOutcome( kind=OutcomeKind.REFUSED, summary="gateway sender is not approved" )
-        previous = self._board.task_for_bridge( task.agent, sender, task.task_id ) if supervisor_inspection and task.attempt > 1 else None
+        reattach = supervisor_inspection or task.agent == "dad-codex"
+        previous = self._board.task_for_bridge( task.agent, sender, task.task_id ) if reattach and task.attempt > 1 else None
         if previous is not None:
             local = previous.id
+            if previous.status.value == "cancelled":
+                return AgentOutcome( kind=OutcomeKind.CANCELLED, local_task_id=local, summary="cancelled on this machine" )
             if self._wake is not None and previous.status.value == "queued":
                 self._wake( task.agent )
         else:
