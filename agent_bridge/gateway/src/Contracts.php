@@ -78,7 +78,8 @@ interface ITaskLeaseManager
      */
     public function next(array $skip = [], ?array $only = null, array $exclude = []): ?array;
     public function claim(string $id, string $workerId, int $leaseSeconds): ?array;
-    public function heartbeat(string $id, string $leaseToken, int $leaseSeconds): ?array;
+    public function claimNext(array $workspaces, string $workerId, int $leaseSeconds, string $token): ?array;
+    public function heartbeat(string $id, string $leaseToken, int $leaseSeconds, bool $confirm = false): ?array;
     public function complete(string $id, string $leaseToken, array $result): bool;
     /** Returns the state the task ended in, or null if the lease was not valid. */
     public function fail(string $id, string $leaseToken, string $reason, bool $retryable, bool $cancelled): ?string;

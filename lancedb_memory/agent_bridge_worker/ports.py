@@ -29,6 +29,7 @@ class ITaskGatewayClient( Protocol ):
 
     def claim( self, task_id: str, worker_id: str ) -> ClaimedTask | None: ...   # None: someone else got it
 
+    def claim_next( self, worker_id: str ) -> ClaimedTask | None: ...     # atomic selection and claim on the Dad lane
     def heartbeat( self, task: ClaimedTask ) -> Beat: ...                 # GatewayError 409 when the lease is gone
 
     def event( self, task: ClaimedTask, kind: str, message: str ) -> None: ...

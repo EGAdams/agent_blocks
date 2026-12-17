@@ -59,7 +59,12 @@ class TracingGateway:
         return self._inner.supports_pins()
 
     def claim( self, task_id: str, worker_id: str ) -> ClaimedTask | None:
-        task = self._inner.claim( task_id, worker_id )
+        return self._trace_claim( self._inner.claim( task_id, worker_id ), worker_id )
+
+    def claim_next( self, worker_id: str ) -> ClaimedTask | None:
+        return self._trace_claim( self._inner.claim_next( worker_id ), worker_id )
+
+    def _trace_claim( self, task: ClaimedTask | None, worker_id: str ) -> ClaimedTask | None:
         if task is not None:
             self.trace = self._tracer.begin(
                 "bridge.task_run", f"bridge.task_run:{ task.task_id }:{ task.attempt }", interface="ITaskGatewayClient",

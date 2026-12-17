@@ -45,3 +45,63 @@ worker token is offered the task (`worker_pins`), and an answer carrying a login
 On Dad's computer: `systemctl --user disable --now agent-bridge-worker-machine`. On the gateway: revoke the token
 (`php bin/issue_token.php --revoke k_1a5a1a35d3b9530782e631c1 ~/agent_bridge_data/bridge.php`), restore
 `bridge.php` from the backup (mode 600) and run `bin/migrate.php`.
+
+## WebSocket wake delivery
+
+The workspace implementation is opt-in through `BRIDGE_TASK_WAKE_URL` or
+`--task-wake-url` on the existing `--watch --lane machine` command. The
+connection drains the entire Dad pin set, including any saver work queued to
+that lane. The existing worker token authenticates both the connection and
+the HTTP claim endpoint. The socket sends only `ready`, `task_available`,
+and `beat`. A ready or task event starts a serial drain. A beat updates
+liveness. Disconnects back off from 250 ms to 30 s, and every successful
+reconnection drains any tasks queued while away.
+
+The PHP gateway subscribes to the existing Unix datagram signal before
+sending `ready` and filters queued transitions to the token's pinned
+workspaces. The existing monitor relay has its own listener slots. Claims
+through `POST /worker/tasks/claim-next` select a task and acquire its lease
+in one SQLite transaction. A retried request can recover its active lease, and a replay after settlement leaves the queue alone.
+An expired unconfirmed claim goes back on the queue without spending an
+execution attempt. A confirmed write lease retains the existing single-attempt
+rule, because a crashed Codex process may have made external changes.
+The gateway checks lease deadlines even if the queue stays idle. The
+PHP stream rotates after ten minutes, so reconnection also recovers a
+committed task if a submit process died before it could signal.
+
+### Activation requires a separate deployment
+
+1. The Bridge gateway owner, with access to the `tinman72` gateway account
+   described in [DEPLOY.md](DEPLOY.md), applies migration
+   `014_worker_claim_pending.sql` before replacing the PHP sources.
+   Keep the existing database and pin configuration. Check the Dad worker
+   bearer can open `GET /worker/task-wakes` through the configured proxy
+   without response buffering, and that other worker bearers get 403.
+2. On an approved WebSocket-capable host, the gateway or proxy operator runs
+   the relay on loopback. It forwards the bearer to the fixed HTTPS
+   gateway, so the host and TLS terminator must be trusted with that bearer.
+   Install `aiohttp` (3.12 or newer) and `pydantic` in the relay environment.
+   Forward `/worker/task-available` from a TLS endpoint to the relay with
+   WebSocket upgrades and the Authorization header enabled. Do not log
+   Authorization headers. Keep the existing PHP and SQMC monitor routes.
+
+   ```bash
+   PYTHONPATH=lancedb_memory python -m agent_bridge_worker.live.websocket_relay \
+     --gateway https://bridge.americansjewelry.com/api/agent-bridge/v1 --port 8098
+   ```
+
+3. Dad's worker operator adds `aiohttp` to the existing worker virtual
+   environment, sets `BRIDGE_TASK_WAKE_URL=wss://<approved-host>/worker/task-available`
+   on Dad's machine-lane unit only, then restarts that unit when authorized.
+   Verify that an idle synthetic task is claimed in under one second and
+   supervisor contact continues during an idle period. To roll back the
+   worker, remove the variable and restart it once. Leave migration 014
+   in place so the database retains its history.
+
+Local acceptance uses an isolated PHP gateway, relay and worker watcher.
+Run from `lancedb_memory/` with PHP CLI and PDO SQLite installed.
+
+```bash
+BRIDGE_TEST_PHP="$(command -v php)" python -m pytest -q -s \
+  agent_bridge_worker/tests/test_websocket_wake.py
+```

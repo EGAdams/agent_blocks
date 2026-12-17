@@ -42,7 +42,7 @@ class IPollObserver( Protocol ):
 class IWaiter( Protocol ):
     """Sleeps, but wakes early when asked to stop (SIGTERM from systemd)."""
 
-    def wait( self, seconds: float ) -> bool: ...     # True: stop was requested
+    def wait( self, seconds: float | None ) -> bool: ...     # True: stop was requested
 
     @property
     def stopping( self ) -> bool: ...

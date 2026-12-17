@@ -146,7 +146,7 @@ final class Bootstrap
         $fetcher = isset($config['upload_fetcher']) && $config['upload_fetcher'] instanceof IUrlFetcher
                  ? $config['upload_fetcher'] : new CurlUrlFetcher((int) $config['upload_fetch_seconds']);
         $worker = new WorkerTasks($store, $store, $audit, (int) $config['lease_seconds'], (int) $config['max_details'], $clientScopes,
-                                  new WorkerPins((array) ($config['worker_pins'] ?? [])));
+                                  new WorkerPins((array) ($config['worker_pins'] ?? [])), $signal);
         $mcp    = new McpEndpoint($auth, $client, (string) $config['memory_agent'], (string) $config['memory_workspace'],
                                   $settings->challenge(), $grants,
                                   new ScannerTools($client, $store, $scanStore, $blobs, $scopes, $audit,
@@ -177,7 +177,10 @@ final class Bootstrap
                                                                    new WorkerPins((array) ($config['worker_pins'] ?? []))), $watch,
                                                 new TaskStream(new TaskFeed($pdo, new WorkerPins((array) ($config['worker_pins'] ?? []))),
                                                                $signal),
-                                                new FailureFeed($pdo, $watchPolicy, $clock)), $signal);
+                                                new FailureFeed($pdo, $watchPolicy, $clock)), $signal,
+                              $signal instanceof SocketTaskSignal
+                                  ? new WorkerWakeStream(new TaskFeed($pdo, new WorkerPins()), $signal, $store, $clock)
+                                  : null);
     }
 
     /** Applies each migrations/*.sql once, then seeds the agent registry. Returns applied file names. */

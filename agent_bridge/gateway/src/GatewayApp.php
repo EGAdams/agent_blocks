@@ -143,10 +143,13 @@ final class WorkerTasks
     /** @var int */               private $maxDetails;
     private $clientScopes;
     /** @var WorkerPins */ private $pins;
+    /** @var ITaskSignal|null */ private $signal;
 
     public function __construct(ITaskLeaseManager $leases, ITaskRepository $tasks, IAuditLogger $audit, int $leaseSeconds,
-                                int $maxDetails = 131072, ?ClientScopes $clientScopes = null, ?WorkerPins $pins = null)
+                                int $maxDetails = 131072, ?ClientScopes $clientScopes = null, ?WorkerPins $pins = null,
+                                ?ITaskSignal $signal = null)
     {
+        $this->signal       = $signal;
         $this->pins         = $pins ?: new WorkerPins();
         $this->leases       = $leases;
         $this->tasks        = $tasks;
@@ -162,20 +165,32 @@ final class WorkerTasks
      */
     public function next(array $skip = [], ?Principal $who = null): ?array
     {
-        $this->leases->recoverExpired();
+        $this->recoverExpired();
         $own  = $who === null ? null : $this->pins->workspacesFor($who);
         $task = $this->leases->next($skip, $own, $own === null ? $this->pins->pinned() : []);
         return $task === null ? null : ['task_id' => $task['id']];
     }
 
+    private function recoverExpired(): void
+    {
+        if ($this->leases->recoverExpired() > 0 && $this->signal !== null) {
+            $this->signal->notify();
+        }
+    }
+
     public function pinned(Principal $who): bool
     {
-        return $this->pins->workspacesFor($who) !== null;
+        return $this->workspaces($who) !== null;
+    }
+
+    public function workspaces(Principal $who): ?array
+    {
+        return $this->pins->workspacesFor($who);
     }
 
     public function claim(Principal $who, string $id, array $body): array
     {
-        $this->leases->recoverExpired();
+        $this->recoverExpired();
         $workerId = self::text($body, 'worker_id', '/^[A-Za-z0-9._-]{1,64}$/');
         $found    = $this->tasks->find($id);
         if ($found !== null && !$this->pins->mayRun($who, (string) $found['workspace'])) {
@@ -187,6 +202,21 @@ final class WorkerTasks
             $this->audit->record($who->id, 'claim', $id, 'lost');
             throw new BridgeError(409, 'not_claimable', 'the task is not queued, or another worker claimed it');
         }
+        return $this->claimResponse($who, $workerId, $task);
+    }
+
+    public function claimNext(Principal $who, array $workspaces, array $body): ?array
+    {
+        $workerId = self::text($body, 'worker_id', '/^[A-Za-z0-9._-]{1,64}$/');
+        $this->recoverExpired();
+        $token = self::text($body, 'claim_token', '/^[A-Za-z0-9_-]{43}$/');
+        $task = $this->leases->claimNext($workspaces, $workerId, $this->leaseSeconds, $token);
+        return $task === null ? null : $this->claimResponse($who, $workerId, $task);
+    }
+
+    private function claimResponse(Principal $who, string $workerId, array $task): array
+    {
+        $id = $task['id'];
         $this->audit->record($who->id, 'claim', $id, 'claimed', ['worker_id' => $workerId, 'attempt' => (int) $task['attempts']]);
         // The worker is the one party that gets the prompt and the lease token.
         return [
@@ -206,7 +236,7 @@ final class WorkerTasks
 
     public function heartbeat(string $id, array $body): array
     {
-        $beat = $this->leases->heartbeat($id, self::lease($body), $this->leaseSeconds);
+        $beat = $this->leases->heartbeat($id, self::lease($body), $this->leaseSeconds, true);
         if ($beat === null) {
             throw new BridgeError(409, 'lease_invalid', 'the lease is expired or not yours');
         }
@@ -322,6 +352,8 @@ final class GatewayApp
     /** @var MonitorRoutes|null */ private $monitor;
     /** @var ITaskSignal|null told after every request that may have changed a task */ private $signal;
 
+    /** @var WorkerWakeStream|null */ private $workerWake;
+
     const BLOB_ROUTE = '#^/worker/scans/(scan_[0-9A-HJKMNP-TV-Z]{26})/blobs/([0-9a-f]{64})$#';
     const SCAN_ROUTE = '#^/worker/scans/(scan_[0-9A-HJKMNP-TV-Z]{26})$#';
     const DOWNLOAD_BLOB_ROUTE = '#^/worker/downloads/(t_[0-9a-f]{24})/blobs/([0-9a-f]{64})$#';
@@ -333,9 +365,10 @@ final class GatewayApp
                                 ?WorkerScans $scans = null, int $maxBlob = 0, ?WorkerDownloads $downloads = null,
                                 ?WorkerUploads $uploads = null, int $maxMcpBody = 0, ?AlertWatch $watch = null,
                                 ?IRecordVisibility $viewers = null, array $supervisors = [], ?MonitorRoutes $monitor = null,
-                                ?ITaskSignal $signal = null)
+                                ?ITaskSignal $signal = null, ?WorkerWakeStream $workerWake = null)
     {
         $this->signal        = $signal;
+        $this->workerWake    = $workerWake;
         $this->monitor       = $monitor;
         $this->supervisors   = $supervisors;
         $this->watch         = $watch;
@@ -420,6 +453,30 @@ final class GatewayApp
                 return new Response(200, $this->client->cancel($who, $g[1]));
             }
             throw new BridgeError(405, 'method_not_allowed', 'method not allowed');
+        }
+        if ($m === 'POST' && $p === '/worker/tasks/claim-next') {
+            $who = $this->principal($r, 'worker');
+            $task = $this->worker->claimNext($who, $this->dadLane($who), $this->json($r));
+            return $task === null ? new Response(204, null) : new Response(200, $task);
+        }
+        if ($m === 'GET' && $p === '/worker/task-wakes' && $this->workerWake !== null) {
+            $who = $this->principal($r, 'worker');
+            $workspaces = $this->dadLane($who);
+            $alive = function () use ($who, $r): bool {
+                $current = $this->auth->authenticate($r);
+                if ($current === null || $current->id !== $who->id || $current->role !== 'worker') {
+                    return false;
+                }
+                if ($this->watch !== null) {
+                    $this->watch->workerSeen($who, []);
+                    $this->watch->tick();
+                }
+                return true;
+            };
+            if (!$alive()) {
+                throw new BridgeError(401, 'unauthenticated', 'the worker token was revoked');
+            }
+            return $this->workerWake->open($who, $workspaces, $alive);
         }
         if ($m === 'GET' && $p === '/worker/tasks/next') {
             $who  = $this->principal($r, 'worker');
@@ -575,6 +632,15 @@ final class GatewayApp
             }
         }
         return $pairs;
+    }
+
+    private function dadLane(Principal $who): array
+    {
+        $workspaces = $this->worker->workspaces($who);
+        if ($workspaces === null || !in_array('dad-codex', $workspaces, true)) {
+            throw new BridgeError(403, 'not_pinned', 'this worker is not pinned to Dad Codex');
+        }
+        return $workspaces;
     }
 
     private function principal(Request $r, string $role): Principal

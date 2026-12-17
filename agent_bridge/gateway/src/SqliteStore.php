@@ -55,29 +55,31 @@ final class SqliteTaskStore implements ITaskRepository, ITaskLeaseManager
 
     public function insert(array $task): array
     {
-        $now = $this->clock->now();
-        $row = [
-            'id'              => $this->ids->newId('t_'),
-            'client_id'       => $task['client_id'],
-            'idempotency_key' => $task['idempotency_key'] ?? null,
-            'schema_version'  => $task['schema_version'],
-            'task_type'       => $task['task_type'],
-            'agent'           => $task['agent'],
-            'workspace'       => $task['workspace'],
-            'operation'       => $task['operation'],
-            'requested_mode'  => $task['requested_mode'],
-            'approval_mode'   => $task['approval_mode'],
-            'prompt'          => $task['prompt'],
-            'state'           => TaskState::QUEUED,
-            'max_attempts'    => (int) $task['max_attempts'],
-            'created_at'      => $now,
-            'updated_at'      => $now,
-        ];
-        $columns = implode(', ', array_keys($row));
-        $marks   = implode(', ', array_map(function ($k) { return ':' . $k; }, array_keys($row)));
-        $this->pdo->prepare("INSERT INTO tasks ($columns) VALUES ($marks)")->execute($row);
-        $this->appendEvent($row['id'], 'state', 'queued');
-        return $this->find($row['id']);
+        return Database::immediate($this->pdo, function () use ($task) {
+            $now = $this->clock->now();
+            $row = [
+                'id'              => $this->ids->newId('t_'),
+                'client_id'       => $task['client_id'],
+                'idempotency_key' => $task['idempotency_key'] ?? null,
+                'schema_version'  => $task['schema_version'],
+                'task_type'       => $task['task_type'],
+                'agent'           => $task['agent'],
+                'workspace'       => $task['workspace'],
+                'operation'       => $task['operation'],
+                'requested_mode'  => $task['requested_mode'],
+                'approval_mode'   => $task['approval_mode'],
+                'prompt'          => $task['prompt'],
+                'state'           => TaskState::QUEUED,
+                'max_attempts'    => (int) $task['max_attempts'],
+                'created_at'      => $now,
+                'updated_at'      => $now,
+            ];
+            $columns = implode(', ', array_keys($row));
+            $marks   = implode(', ', array_map(function ($k) { return ':' . $k; }, array_keys($row)));
+            $this->pdo->prepare("INSERT INTO tasks ($columns) VALUES ($marks)")->execute($row);
+            $this->appendEvent($row['id'], 'state', 'queued');
+            return $this->find($row['id']);
+        });
     }
 
     public function findByIdempotency(string $clientId, string $key): ?array
@@ -147,7 +149,7 @@ final class SqliteTaskStore implements ITaskRepository, ITaskLeaseManager
 
     public function next(array $skip = [], ?array $only = null, array $exclude = []): ?array
     {
-        $where = 'state = ?';
+        $where = 'state = ? AND cancel_requested = 0';
         $args  = [TaskState::QUEUED];
         if ($only !== null) {
             if (!$only) {
@@ -174,38 +176,75 @@ final class SqliteTaskStore implements ITaskRepository, ITaskLeaseManager
     public function claim(string $id, string $workerId, int $leaseSeconds): ?array
     {
         return Database::immediate($this->pdo, function () use ($id, $workerId, $leaseSeconds) {
-            $task = $this->find($id);
-            if ($task === null || $task['state'] !== TaskState::QUEUED || (int) $task['cancel_requested'] === 1) {
-                return null;
+            return $this->claimRow($this->find($id), $workerId, $leaseSeconds);
+        });
+    }
+
+    public function claimNext(array $workspaces, string $workerId, int $leaseSeconds, string $token): ?array
+    {
+        return Database::immediate($this->pdo, function () use ($workspaces, $workerId, $leaseSeconds, $token) {
+            $hash = hash('sha256', $token);
+            $stmt = $this->pdo->prepare(
+                'SELECT r.task_id, l.worker_id, l.expires_at FROM worker_claim_receipts r
+                   LEFT JOIN worker_leases l ON l.task_id = r.task_id AND l.lease_hash = r.claim_hash
+                  WHERE r.claim_hash = ?');
+            $stmt->execute([$hash]);
+            $prior = $stmt->fetch();
+            if ($prior !== false) {
+                if ($prior['worker_id'] === null) {
+                    return null;  // Settled or expired. A replay cannot consume a different task.
+                }
+                $task = $this->find($prior['task_id']);
+                if ($task !== null && in_array($task['workspace'], $workspaces, true)
+                    && $prior['worker_id'] === $workerId && $this->leaseValid($task['id'], $token)) {
+                    return $task + ['lease_token' => $token, 'lease_expires_at' => $prior['expires_at']];
+                }
+                throw new BridgeError(409, 'claim_conflict', 'this claim token is already in use');
             }
-            $now   = $this->clock->now();
-            $token = $this->ids->newSecret();
-            $moved = $this->pdo->prepare(
-                'UPDATE tasks SET state = ?, attempts = attempts + 1, updated_at = ? WHERE id = ? AND state = ?');
-            $moved->execute([TaskState::RUNNING, $now, $id, TaskState::QUEUED]);
-            if ($moved->rowCount() !== 1) {
-                return null;
+            $claimed = $this->claimRow($this->next([], $workspaces), $workerId, $leaseSeconds, $token);
+            if ($claimed !== null) {
+                $this->pdo->prepare('INSERT INTO worker_claim_receipts (claim_hash, task_id) VALUES (?, ?)')
+                          ->execute([$hash, $claimed['id']]);
             }
-            $this->pdo->prepare('DELETE FROM worker_leases WHERE task_id = ?')->execute([$id]);
-            $this->pdo->prepare(
-                'INSERT INTO worker_leases (task_id, worker_id, lease_hash, expires_at, claimed_at) VALUES (?, ?, ?, ?, ?)')
-                ->execute([$id, $workerId, hash('sha256', $token), $now + $leaseSeconds, $now]);
-            $this->appendEvent($id, 'state', 'running (claimed by ' . $workerId . ')');
-            $claimed = $this->find($id);
-            $claimed['lease_token']      = $token;
-            $claimed['lease_expires_at'] = $now + $leaseSeconds;
             return $claimed;
         });
     }
 
-    public function heartbeat(string $id, string $leaseToken, int $leaseSeconds): ?array
+    private function claimRow(?array $task, string $workerId, int $leaseSeconds, ?string $claimToken = null): ?array
     {
-        return Database::immediate($this->pdo, function () use ($id, $leaseToken, $leaseSeconds) {
+        if ($task === null || $task['state'] !== TaskState::QUEUED || (int) $task['cancel_requested'] === 1) {
+            return null;
+        }
+        $id    = $task['id'];
+        $now   = $this->clock->now();
+        $token = $claimToken ?? $this->ids->newSecret();
+        $moved = $this->pdo->prepare(
+            'UPDATE tasks SET state = ?, attempts = attempts + 1, updated_at = ? WHERE id = ? AND state = ?');
+        $moved->execute([TaskState::RUNNING, $now, $id, TaskState::QUEUED]);
+        if ($moved->rowCount() !== 1) {
+            return null;
+        }
+        $this->pdo->prepare('DELETE FROM worker_leases WHERE task_id = ?')->execute([$id]);
+        $this->pdo->prepare(
+            'INSERT INTO worker_leases (task_id, worker_id, lease_hash, expires_at, claimed_at, claim_pending)
+             VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $workerId, hash('sha256', $token), $now + $leaseSeconds, $now, $claimToken === null ? 0 : 1]);
+        $this->appendEvent($id, 'state', 'running (claimed by ' . $workerId . ')');
+        $claimed = $this->find($id);
+        $claimed['lease_token']      = $token;
+        $claimed['lease_expires_at'] = $now + $leaseSeconds;
+        return $claimed;
+    }
+
+    public function heartbeat(string $id, string $leaseToken, int $leaseSeconds, bool $confirm = false): ?array
+    {
+        return Database::immediate($this->pdo, function () use ($id, $leaseToken, $leaseSeconds, $confirm) {
             if (!$this->leaseValid($id, $leaseToken)) {
                 return null;
             }
             $expires = $this->clock->now() + $leaseSeconds;
-            $this->pdo->prepare('UPDATE worker_leases SET expires_at = ? WHERE task_id = ?')->execute([$expires, $id]);
+            $update = $confirm ? 'expires_at = ?, claim_pending = 0' : 'expires_at = ?';
+            $this->pdo->prepare("UPDATE worker_leases SET $update WHERE task_id = ?")->execute([$expires, $id]);
             $task = $this->find($id);
             return ['cancel_requested' => (int) $task['cancel_requested'] === 1, 'lease_expires_at' => $expires];
         });
@@ -252,13 +291,16 @@ final class SqliteTaskStore implements ITaskRepository, ITaskLeaseManager
     {
         return (int) Database::immediate($this->pdo, function () {
             $stmt = $this->pdo->prepare(
-                'SELECT t.* FROM tasks t JOIN worker_leases l ON l.task_id = t.id WHERE t.state = ? AND l.expires_at < ?');
+                'SELECT t.*, l.claim_pending FROM tasks t JOIN worker_leases l ON l.task_id = t.id WHERE t.state = ? AND l.expires_at < ?');
             $stmt->execute([TaskState::RUNNING, $this->clock->now()]);
             $count = 0;
             foreach ($stmt->fetchAll() as $task) {
                 $this->pdo->prepare('DELETE FROM worker_leases WHERE task_id = ?')->execute([$task['id']]);
                 if ((int) $task['cancel_requested'] === 1) {
                     $this->move($task, TaskState::CANCELLED, 'cancelled: lease expired after a cancel request');
+                } elseif ((int) $task['claim_pending'] === 1) {
+                    $this->pdo->prepare('UPDATE tasks SET attempts = attempts - 1 WHERE id = ?')->execute([$task['id']]);
+                    $this->move($task, TaskState::QUEUED, 'queued again: claim was never confirmed');
                 } elseif ((int) $task['attempts'] < (int) $task['max_attempts']) {
                     $this->move($task, TaskState::QUEUED, 'queued again: the worker lease expired', 'lease expired');
                 } else {

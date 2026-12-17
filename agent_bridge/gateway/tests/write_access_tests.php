@@ -239,7 +239,7 @@ test('write: migration 003 upgrades a database made before it', function () {
     $applied = \AgentBridge\Bootstrap::migrate($pdo, $config, __DIR__ . '/../migrations');
     eq(['003_write_access.sql', '004_scans.sql', '005_printer.sql', '006_downloads.sql', '007_uploads.sql', '008_alerts.sql',
         '009_requests.sql', '010_request_link_origin.sql', '011_request_supervisor.sql', '012_monitor_tokens.sql',
-        '013_failure_lookups.sql'], $applied);
+        '013_failure_lookups.sql', '014_worker_claim_pending.sql'], $applied);
     eq("'adopted'", $pdo->query("SELECT dflt_value FROM pragma_table_info('request_tasks') WHERE name = 'origin'")->fetchColumn());
     eq('{}', $pdo->query("SELECT details FROM task_results WHERE task_id = 't_old'")->fetchColumn());
     eq('[]', $pdo->query("SELECT write_workspaces FROM agent_registry WHERE name = 'codex'")->fetchColumn());

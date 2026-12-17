@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import re
+import secrets
 import urllib.error
 import urllib.request
 from collections.abc import Sequence
@@ -97,6 +98,16 @@ class HttpTaskGateway:
                 return None
             raise
         return ClaimedTask.model_validate( body )
+
+    def claim_next( self, worker_id: str ) -> ClaimedTask | None:
+        payload = { "worker_id": worker_id, "claim_token": secrets.token_urlsafe( 32 ) }
+        try:
+            status, body = self._call( "POST", "/worker/tasks/claim-next", payload )
+        except GatewayError as error:
+            if error.status != 0:
+                raise
+            status, body = self._call( "POST", "/worker/tasks/claim-next", payload )
+        return None if status == 204 else ClaimedTask.model_validate( body )
 
     def heartbeat( self, task: ClaimedTask ) -> Beat:
         _, body = self._call( "POST", f"/worker/tasks/{ task.task_id }/heartbeat", { "lease_token": task.lease_token })

@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run
 # /// script
-# dependencies = ["pydantic", "python-dotenv", "pyyaml", "rich"]
+# dependencies = ["pydantic", "python-dotenv", "pyyaml", "rich", "aiohttp"]
 # ///
 """ADW Bridge Worker -- take one ChatGPT task from the agent-bridge gateway and run it here.
 
@@ -30,6 +30,8 @@ the queue is empty, or `--watch` to keep checking (what the
 `agent-bridge-worker` user service runs). In watch mode an idle check is one
 GET and nothing else; how often it checks is `agent_bridge_worker/
 poll_settings.json`, read through `agent_bridge_worker.polling`.
+Dad's machine lane can use `--task-wake-url` to drain on authenticated
+WebSocket notifications and reconnects.
 
     Phases:  ClaimTask -> ResolveAgent -> ResolveWorkspace -> PrepareExecution
              -> PrepareWorkspace -> ExecuteAgent -> VerifyChanges -> CollectResult
@@ -156,7 +158,7 @@ class SignalWaiter:
     def stopping( self ) -> bool:
         return self._stop.is_set()
 
-    def wait( self, seconds: float ) -> bool:
+    def wait( self, seconds: float | None ) -> bool:
         self._moved.wait( seconds )
         self._moved.clear()
         return self._stop.is_set()
@@ -474,7 +476,8 @@ class NoEvents:
         return []
 
 
-def build_machine_application( base_url: str, worker_id: str, hooks: Any = None ) -> BridgeTaskRun:
+def build_machine_application( base_url: str, worker_id: str, hooks: Any = None,
+                               event_claim: bool = False ) -> BridgeTaskRun:
     """The machine lane's composition root: only this machine's own agents (Cashy on R46; the desktop Chrome and
     Sheila on BATI), only the workspaces the gateway pins to this machine's worker token. No coding workspace and no
     git write session; a post office only when `machines.json` names post-office agents for this machine."""
@@ -541,7 +544,7 @@ def build_machine_application( base_url: str, worker_id: str, hooks: Any = None 
     private_senders = { "dad-email": DAD_EMAIL_SENDER } if "dad-email" in lane else {}
     policy = ScopedPolicy( caps, lane, private_senders=private_senders )
     return BridgeTaskRun( gateway, policy, StaticWorkspaces( workdirs ), agents, events, clock,
-                          worker_id, writes=None, self_contained=lane )
+                          worker_id, writes=None, self_contained=lane, claim_next=gateway.claim_next if event_claim else None )
 
 
 def machine_post_office_agents( machine: Any, gateway: Any, clock: Any, agents: dict, caps: dict, workdirs: dict,
@@ -586,13 +589,24 @@ def machine_post_office_agents( machine: Any, gateway: Any, clock: Any, agents: 
     return events
 
 
-def build_watcher( base_url: str, settings_path: Path, run_work: Callable[[], int ], lane: WorkerLane = WorkerLane()) -> Any:
+def build_watcher( base_url: str, settings_path: Path, run_work: Callable[[], int ], lane: WorkerLane = WorkerLane(),
+                   wake_url: str = "") -> Any:
     """The composition root for `--watch`: a cheap probe, the schedule, the waiter."""
     from agent_bridge_worker.adapters.http_gateway import HttpTaskGateway, load_worker_token
     from agent_bridge_worker.adapters.poll_state_file import JsonPollStateFile
     from agent_bridge_worker.live.wake import WAKE_FILE
     from agent_bridge_worker.polling import build_schedule, load_settings
     from agent_bridge_worker.watch import PollLoop
+
+    say      = lambda line: print( f"{ datetime.now():%Y-%m-%d %H:%M:%S} watch: { line }", flush=True )  # noqa: E731
+    waiter = SignalWaiter()
+    observer = JsonPollStateFile( lane.poll_state_path )
+    if wake_url:
+        from agent_bridge_worker.live.wake_watch import WakeWatch
+        from agent_bridge_worker.live.websocket_wake import WebSocketWake
+
+        source = WebSocketWake( wake_url, load_worker_token(), say )
+        return WakeWatch( source.listen, run_work, waiter, observer, say )
 
     if lane.pinned:
         probe = HttpTaskGateway( base_url, load_worker_token(), pinned=True )
@@ -605,13 +619,11 @@ def build_watcher( base_url: str, settings_path: Path, run_work: Callable[[], in
         raise RuntimeError( "the gateway does not support worker lanes yet (?skip=); the express worker will not start, "
                             "because it could claim a coding task it must not run" )
     settings = load_settings( settings_path )
-    say      = lambda line: print( f"{ datetime.now():%Y-%m-%d %H:%M:%S} watch: { line }", flush=True )  # noqa: E731
     say( f"settings { settings.model_dump_json()}" )
     now      = lambda: datetime.now().astimezone()  # noqa: E731 -- offset-aware, so the dashboard can count down
-    waiter   = SignalWaiter()
     listen_for_wakes( WAKE_FILE, waiter.wake, say )
     return PollLoop( lambda: probe.next() is not None, run_work, build_schedule( settings ),
-                     waiter, now, say, observers=[ JsonPollStateFile( lane.poll_state_path )])
+                     waiter, now, say, observers=[ observer ])
 
 
 def phases( svc: BridgeTaskRun ) -> list[ tuple[ str, str, Callable[[], Any ]]]:
@@ -653,7 +665,7 @@ def one_run( args: argparse.Namespace, cfg: Any, boot: ILifecycleLog ) -> RunRep
     # The trace shares the SSSF run's adw_id, so the inspector joins the two. It only observes (OBJECT_TRACE=off stops it).
     with AdwRunTrace( default_tracer(), "adw_bridge_worker", run.adw_id, task_id_of=task_of ) as hooks:
         try:
-            svc = default_tracer().construct( "bridge.worker_app", lambda: ( build_machine_application( args.url, args.worker_id, hooks ) if args.lane == "machine"
+            svc = default_tracer().construct( "bridge.worker_app", lambda: ( build_machine_application( args.url, args.worker_id, hooks, event_claim=bool( getattr( args, "task_wake_url", "" ))) if args.lane == "machine"
                                                                             else build_application( args.url, args.worker_id, hooks, WorkerLane( name=args.lane ))),
                                               interface="BridgeTaskRun", label="the worker's composition root",
                                               on_created=lambda trace: hooks.closing(
@@ -691,6 +703,8 @@ def main( argv: list[ str ] | None = None ) -> int:
     parser.add_argument( "--worker-id", default=None )
     parser.add_argument( "--drain", action="store_true", help=f"keep going until nothing is queued (at most { MAX_DRAIN })" )
     parser.add_argument( "--watch", action="store_true", help="keep checking for work, paced by --poll-settings" )
+    parser.add_argument( "--task-wake-url", default=os.environ.get( "BRIDGE_TASK_WAKE_URL", "" ),
+                         help="authenticated WebSocket wake URL for Dad's machine worker" )
     parser.add_argument( "--poll-settings", default=str( POLL_SETTINGS ))
     parser.add_argument( "--message-out", default="" )
     parser.add_argument( "--config", default=str( _HERE / "adw_sssf_config" / "sssf.config.yaml" ))
@@ -698,6 +712,8 @@ def main( argv: list[ str ] | None = None ) -> int:
     args = parser.parse_args( argv )
     if not args.url:
         parser.error( "set --url or BRIDGE_URL" )
+    if args.task_wake_url and (not args.watch or args.lane != "machine"):
+        parser.error( "--task-wake-url requires --watch --lane machine" )
     lane = WorkerLane( name=args.lane )
     args.worker_id = args.worker_id or lane.default_worker_id( socket.gethostname().lower())
 
@@ -710,13 +726,17 @@ def main( argv: list[ str ] | None = None ) -> int:
         from agent_bridge_worker.polling import WorkerNotAuthorised
 
         def drain_and_count() -> int:
-            reports = drain( args, cfg, boot, MAX_DRAIN )
-            for report in reports:
-                print( describe( report ), flush=True )
-            return sum( 1 for report in reports if report.task_id is not None )
+            count = 0
+            while True:
+                reports = drain( args, cfg, boot, MAX_DRAIN )
+                for report in reports:
+                    print( describe( report ), flush=True )
+                count += sum( 1 for report in reports if report.task_id is not None )
+                if not args.task_wake_url or reports[-1].task_id is None:
+                    return count
 
         try:
-            build_watcher( args.url, Path( args.poll_settings ), drain_and_count, lane ).run()
+            build_watcher( args.url, Path( args.poll_settings ), drain_and_count, lane, args.task_wake_url ).run()
         except WorkerNotAuthorised as error:
             print( f"stopping: { error } -- check the worker token", flush=True )
             return EXIT_NOT_AUTHORISED

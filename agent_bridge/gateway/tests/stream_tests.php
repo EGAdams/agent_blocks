@@ -24,6 +24,10 @@ function wakeDir(): string
 {
     $dir = sys_get_temp_dir() . '/bw' . bin2hex(random_bytes(4));
     register_shutdown_function(function () use ($dir) {
+        array_map('unlink', glob($dir . '/wake/*') ?: []);
+        if (is_dir($dir . '/wake')) {
+            rmdir($dir . '/wake');
+        }
         array_map('unlink', glob($dir . '/*') ?: []);
         @rmdir($dir);
     });
@@ -83,4 +87,81 @@ test('stream: only a monitor token may open one', function () {
     }
     $watch = MonitorAuthenticator::issue($w->pdo, $w->ids, $w->clock, 'live')['token'];
     eq(404, $w->call('GET', '/monitor/stream', $watch)->status, 'a gateway with no data folder has no stream');
+});
+
+/** Adds the Dad lane without changing the other test worker's pins. */
+function dadWakeWorld(): array
+{
+    $dir = wakeDir();
+    $w = new World(['database' => $dir . '/bridge.sqlite']);
+    $w->config['agents'][] = [
+        'name' => 'dad-codex', 'display_name' => 'Dad Codex', 'description' => 'Fixture',
+        'operations' => ['inspect'], 'workspaces' => ['dad-codex'],
+    ];
+    \AgentBridge\SqliteAgentRegistry::seed($w->pdo, $w->config['agents']);
+    $dad = \AgentBridge\TokenAuthenticator::issue($w->pdo, $w->ids, $w->clock, 'worker', 'Dad fixture');
+    $w->rebuild(['worker_pins' => [$dad['id'] => ['dad-codex']]]);
+    return [$w, $dad['token'], $dir];
+}
+
+function queueDad(World $w): string
+{
+    $result = $w->submit(['agent' => 'dad-codex', 'workspace' => 'dad-codex', 'operation' => 'inspect']);
+    eq(201, $result->status);
+    return $result->json['task_id'];
+}
+
+test('worker wakes: auth, lane scoping, and no task data', function () {
+    [$w, $dad] = dadWakeWorld();
+    eq(401, $w->call('GET', '/worker/task-wakes', null)->status);
+    eq(403, $w->call('GET', '/worker/task-wakes', $w->client)->status);
+    eq(403, $w->call('GET', '/worker/task-wakes', $w->worker)->status);
+    $stream = $w->call('GET', '/worker/task-wakes', $dad);
+    eq(200, $stream->status);
+    $frames = [];
+    ($stream->stream)(function ($frame) use ($w, &$frames) {
+        $frames[] = $frame;
+        if ($frame === ['type' => 'ready']) {
+            $w->submit();  // Other lane
+            queueDad($w);
+        }
+        return count($frames) < 2;
+    });
+    eq([['type' => 'ready'], ['type' => 'task_available']], $frames);
+});
+
+test('claim-next: receipt replay keeps the same lease, and an unconfirmed expiry returns the attempt', function () {
+    [$w, $dad] = dadWakeWorld();
+    $id = queueDad($w);
+    $other = queueDad($w);
+    $path = '/worker/tasks/claim-next';
+    $body = ['worker_id' => 'fixture', 'claim_token' => str_repeat('A', 43)];
+    eq(403, $w->call('POST', $path, $w->worker, $body)->status);
+    $first = $w->call('POST', $path, $dad, $body);
+    eq($id, $first->json['task_id']);
+    eq($first->json, $w->call('POST', $path, $dad, $body)->json);
+    eq('queued', $w->call('GET', "/tasks/$other", $w->client)->json['state']);
+    eq(409, $w->call('POST', "/worker/tasks/$id/claim", $dad, $body)->status);
+    $w->clock->t += 61;
+    $stream = $w->call('GET', '/worker/task-wakes', $dad);
+    $frames = [];
+    ($stream->stream)(function ($frame) use (&$frames) {
+        $frames[] = $frame['type'];
+        return count($frames) < 2;
+    });
+    eq(['ready', 'task_available'], $frames);
+    eq(204, $w->call('POST', $path, $dad, $body)->status, 'expired receipt remains idempotent');
+    $body['claim_token'] = str_repeat('B', 43);
+    $second = $w->call('POST', $path, $dad, $body)->json;
+    eq($id, $second['task_id']);
+    eq(1, $second['attempt']);
+    eq(409, $w->call('POST', "/worker/tasks/$id/heartbeat", $dad, ['lease_token' => $first->json['lease_token']])->status);
+    eq(200, $w->call('POST', "/worker/tasks/$id/heartbeat", $dad, ['lease_token' => $second['lease_token']])->status);
+    $w->clock->t += 61;
+    $body['claim_token'] = str_repeat('C', 43);
+    $third = $w->call('POST', $path, $dad, $body)->json;
+    eq(2, $third['attempt']);
+    eq(200, $w->call('POST', "/worker/tasks/$id/complete", $dad, ['lease_token' => $third['lease_token'], 'ok' => true])->status);
+    eq(204, $w->call('POST', $path, $dad, $body)->status, 'settled receipt remains idempotent');
+    eq('queued', $w->call('GET', "/tasks/$other", $w->client)->json['state']);
 });

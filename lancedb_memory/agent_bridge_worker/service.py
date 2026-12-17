@@ -18,6 +18,7 @@ to a store outside every workspace and is verified by the agent's own read-back.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from agent_comms.outcome import answered as was_answered
@@ -82,7 +83,8 @@ class BridgeTaskRun:
 
     def __init__( self, gateway: ITaskGatewayClient, policy: IExecutionPolicy, workspaces: IWorkspaceResolver,
                   agents: dict[ str, IAgentAdapter ], events: ITaskEventSource, clock: IClock, worker_id: str,
-                  writes: IWriteSession | None = None, self_contained: frozenset[ str ] = frozenset()) -> None:
+                  writes: IWriteSession | None = None, self_contained: frozenset[ str ] = frozenset(),
+                  claim_next: Callable[[ str ], ClaimedTask | None ] | None = None) -> None:
         self._gateway    = gateway
         self._policy     = policy
         self._workspaces = workspaces
@@ -90,6 +92,7 @@ class BridgeTaskRun:
         self._events     = events
         self._clock      = clock
         self._worker_id  = worker_id
+        self._claim_next = claim_next
         self._writes     = writes
         self._self_contained = frozenset( self_contained )   # agents whose writes are their own, verified store (notes)
         self.write_start: WriteStart | None = None
@@ -110,13 +113,18 @@ class BridgeTaskRun:
 
     def claim_task( self ) -> None:
         """ClaimTask: take the next queued task's lease, or note that there was none."""
-        task_id = self._gateway.next()
-        if task_id is None:
-            self.report.summary = "nothing queued"
-            return
-        self.task = self._gateway.claim( task_id, self._worker_id )
+        if self._claim_next is not None:
+            self.task = self._claim_next( self._worker_id )
+            self.report.summary = "nothing queued" if self.task is None else ""
+        else:
+            task_id = self._gateway.next()
+            if task_id is None:
+                self.report.summary = "nothing queued"
+                return
+            self.task = self._gateway.claim( task_id, self._worker_id )
+            if self.task is None:
+                self.report.summary = f"{ task_id } was claimed by another worker first"
         if self.task is None:
-            self.report.summary = f"{ task_id } was claimed by another worker first"
             return
         self.report.task_id, self.report.agent = self.task.task_id, self.task.agent
         self._next_beat = self._clock.monotonic() + self._beat_interval()
@@ -306,6 +314,8 @@ class BridgeTaskRun:
         except GatewayError as exc:
             if exc.status == 409:
                 return "lost"
+            if force and self._claim_next is not None:
+                raise
             return "continue"     # a network blip: the lease outlives a few missed beats
         return "cancel" if beat.cancel_requested else "continue"
 

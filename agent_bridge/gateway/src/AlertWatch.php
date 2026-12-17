@@ -163,7 +163,7 @@ final class QueueWatchPolicy
             "$name has not asked the gateway for work for " . self::span($quiet)
             . '. Its machine, its WSL or the worker service is down, or it cannot reach the internet; queued tasks will not run.',
             'Check that EG\'s computer is on and WSL is running (the worker restarts itself only after WSL starts), then '
-            . 'check agent-bridge-worker on that machine. Nothing is lost: queued tasks run once it polls again.',
+            . 'check agent-bridge-worker on that machine. Nothing is lost: queued tasks run when its worker reconnects or checks again.',
             (int) $c['last_seen'], ['worker' => $name, 'last_contact' => (int) $c['last_seen']]);
     }
 
@@ -191,7 +191,7 @@ final class QueueWatchPolicy
                   && $now - (int) $task['lease_expires_at'] >= $this->threshold('lease_lapsed_seconds')) {
             $out['worker_lost:' . $task['id']] = self::candidate('task_worker_lost', false, $task['id'],
                 "$what was being run, but its worker stopped reporting " . self::span($now - (int) $task['lease_expires_at'])
-                . ' ago (the worker crashed, was restarted, or lost its connection). It is requeued or failed only when a worker polls again.',
+                . ' ago (the worker crashed, was restarted, or lost its connection). The gateway requeues it or records the failure during lease recovery.',
                 'Check agent-bridge-worker on EG\'s machine. Do not resubmit: the task is retried automatically when a worker returns.',
                 (int) $task['lease_expires_at'], ['agent' => $task['agent'], 'operation' => $task['operation'],
                                                   'attempts' => (int) $task['attempts']]);
