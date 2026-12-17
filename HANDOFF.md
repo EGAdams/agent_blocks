@@ -1,3 +1,63 @@
+# Dad Bridge recovery — 2026-12-12 UTC
+
+- On dadscomputer, PID 6091 started at 18:11. Chrome and i3 installed at
+  21:33, and the worker completed work at 21:55. Shiori was added to the
+  machine table and private sender routing at 21:58. Starting at 22:02,
+  old in-memory routing rejected Shiori while loading the new table before
+  a claim. All pinned tasks stalled. The 900-second error delay and the
+  active-only local check concealed the failure. A fresh authenticated
+  preflight loaded all seven local handlers and found the original close
+  task. No gateway credential or permission change.
+- Restarted the idle machine worker. Original Codex, Email and Computer jobs
+  all completed with one attempt each. The three queue alerts cleared.
+  Three follow-up read-only checks succeeded. Gateway states, local trace
+  events and lease beats match. Evidence is in
+  ~/.local/share/machine_supervisor/incidents/dad-bridge-20261212/.
+- Chrome recorded Normal exit. Live and saved bounds were 584 × 446 at
+  (28,17). Launch and i3 setup hashes stayed unchanged. tty1 is active in
+  KD_TEXT with Bash 6466. The recovery tmux client and shell remain on tty2.
+  DRM says On, while fb0/blank reads 4. EG should confirm the physical
+  screen. Leave Chrome closed. The queued mail is a draft. Never resend it.
+- Deployed guarded polling and lease checks to the existing cron watch,
+  status agent and Level-3 watchdog. Three watchdog restarts per hour
+  maximum. The local systemd drop-in 50-dad-recovery.conf limits crash
+  loops. Alerts remain local on Dad. Existing approval details in older
+  worker logs must remain private. New mail summaries are withheld locally.
+  Idle timer fallback and local wake both exercised. Remote instant wake
+  was not observed on the first two checks. WebSocket mode remains off.
+- Worker and machine supervisor suites passed 639, skipped 1. No security
+  settings changed. Two pre-boot Notes records (296b8595 and f39f0105)
+  still count as stalled until they age out. No live Notes process found.
+  Original local modifications retained. No commit, push or reboot.
+
+# Dad Codex WebSocket delivery — 2026-12-10 UTC, staged locally
+
+- Dad Codex shares the pinned machine lane. The current live path is PHP's
+  monitor NDJSON stream to SQMC, an SSH wake-file write to Dad, and the
+  worker's timer fallback. The shared PHP host cannot upgrade to WebSocket.
+- Staged the worker's opt-in WebSocket mode, a loopback WebSocket relay, a
+  bearer-authenticated Dad-scoped PHP wake stream, and an atomic claim-next
+  endpoint. Migration 014 adds recoverable unconfirmed leases and durable
+  claim receipts. Reconnects drain queued tasks. Liveness frames make no
+  worker queue requests. The existing Dad pin set, supervisor contact, and
+  single-attempt write policy carry over.
+- The actual PHP gateway, relay, and wake watcher on loopback drained a
+  preexisting saver fixture, one idle task, a burst of 12, and a task queued
+  during a disconnect. Duplicating every wake produced one execution per
+  task. Latest idle submit-to-claim was 30.2 ms and burst maximum was
+  259.5 ms. A separate local WSS smoke verified TLS and authenticated
+  delivery. Production network and full Codex runtime latency remain
+  unmeasured.
+- PHP 253 passed. Worker and Post Office 581 passed plus 13 subtests.
+  Git whitespace and worker CLI help checks passed. Dad's HEAD and cached
+  origin/main are `e0bc0ca`. Other machines were not queried. The live
+  machine worker (PID 593865) and Dad Home (PID 2829672) remained active.
+  No commit, push, deployment, live task, or restart.
+- Next authorized rollout action is for the gateway owner to apply migration
+  014 and install the PHP source, then have the proxy operator expose the
+  relay over TLS. Dad's worker operator can then enable the URL and verify
+  live acceptance. Steps are in `agent_bridge/docs/DAD_WORKER.md`.
+
 # Cashy BofA statement download works end to end (BATI) — 2026-12-14
 
 - n8n executions 31-35 of `CsBofaStmtBATI01` ended at **Statement Failed** ("I couldn't verify one download for
@@ -2165,6 +2225,882 @@ Content hashes for all five existing notes matched before and after.
   session integration that starts the fixed saver as a foreground job
   within the existing shell and returns to its prompt on exit. Provide an
   authorized screen readback path if remote verification is required.
+
+## Dad's tty1 saver recheck — 2026-12-05 UTC
+
+- On dadscomputer, tty1 is active and login Bash PID 2708 is its only
+  process and owns the foreground group. Its working directory is
+  /home/adamsl and fds 0–2 point to /dev/tty1. No saver, temporary demo
+  shell, or configured launcher was found. The saver passes Bash syntax
+  and retains the ls -lart rotation entry.
+- The Bridge can open tty1 for output but cannot acquire the login shell's
+  foreground job. Legacy tty input injection is disabled, sudo needs
+  interactive authentication, and console screen buffers deny access.
+  Writing over the prompt would leave Ctrl+C with the login shell.
+  Dad or EG can run ./agent_blocks/terminal-saver.sh at the tty1 prompt.
+
+## Dad's scheduled security checks — 2026-12-05 UTC
+
+- Installed adamsl's daily 03:00 and Sunday 04:00 jobs on dadscomputer
+  (Etc/UTC). Verified both unique entries, byte-preservation of the existing
+  machine-watch job, and active cron. Scheduled execution is still unobserved.
+- Private runner, reports, rollback instructions, and original crontab are
+  under /home/adamsl/.local/share/dad-security-checks. Jobs share a lock,
+  run at low priority with time limits, and retain up to 40 reports.
+- Bash/Python syntax, lock exclusion, cron syntax and readback passed.
+  Fixed user systemd bus discovery after the first daily test reported errors.
+  Final daily test and two-package integrity sample each had zero errors.
+  Daily found no cached security candidates, and accepted SSH events need
+  review. Expected Bridge worker unit activity was identified separately.
+  AppArmor profiles and some SSH key paths were inaccessible, and there is
+  no reviewed baseline. No current compromise audit or installed trusted
+  malware/rootkit scanner surfaced. Full dpkg verification awaits Sunday.
+
+## Dad's terminal saver stopped on dadscomputer — 2026-12-05 UTC
+
+- Confirmed foreground PID 3039589, bash ./agent_blocks/terminal-saver.sh,
+  on active physical tty1. Sent SIGTERM to that PID only. Verified exit
+  and login Bash PID 2708 back in the foreground. No respawn observed and
+  no startup or configuration changes.
+
+## Hands-free graphics and picture viewer follow-up — 2026-12-05 UTC
+
+- Appended “Hands-free graphics and picture viewer — Dec 5, 2026” to
+  Dad Home’s Currently Working On bulletin board at
+  `/home/adamsl/.local/share/dad_home/notes/20261201-000642-9ef2.json`.
+  Verified the original entries and backup, and read the update from the
+  live dashboard API and page. No software or graphics settings changed.
+- Next action for this follow-up is to inspect the actual graphics hardware,
+  physical console, framebuffer/DRM, and installed display software before
+  comparing viewer options. Fullscreen browser kiosk is the preferred
+  candidate, with the decision still open.
+
+## Dad Home visible tab check — 2026-12-05 UTC
+
+- Dad's active local seat is the tty1 text console. No X11 or Wayland
+  display socket or graphical browser session was present, so the tab
+  could not be selected on the physical display.
+- The dashboard and https://dadscomputer.tailb8fc54.ts.net/current-note
+  both returned HTTP 200. The latter displayed the What We're Working On
+  heading in its HTML. Dad or EG can start a graphical session to allow
+  visible navigation. No software was installed or dashboard code edited.
+
+## Dad Home security audit entry — 2026-12-05 UTC
+
+- Appended the Dec 5 security audit to Dad Home’s What We're Working On
+  page (https://dadscomputer.tailb8fc54.ts.net/current-note), backed by
+  `/home/adamsl/.local/share/dad_home/notes/20261201-000642-9ef2.json`.
+- Retrieved completed Bridge audit `t_62f05a3de7bd75a68ff2d290`. At
+  17:31 UTC it confirmed active AppArmor, enabled daily unattended security
+  upgrades, and zero pending Ubuntu security updates in the existing APT
+  cache (last successful refresh 03:02:49 UTC). Host-wide AppArmor profile
+  counts were unverified. The entry states the audit does not establish
+  absence of compromise.
+- The note store verified the expected revision and preserved the prior
+  file byte-for-byte in its backup. Live API and HTML matched the saved
+  revision `573c4ccc47ded91035fbc247ae29638ff677ea590efa3004430bf7131b412f0a`.
+  Security settings and agent permissions were untouched.
+
+## Dad Home remaining to-dos — 2026-12-05 UTC
+
+- Dad Home note ADW `00fcbb72` appended nine follow-ups using the
+  expected revision. They cover AppArmor, APT, supervisor routing, blocked
+  Bridge request triage and its four specific requests, and future accordion
+  formatting. The existing hands-free graphics evaluation was retained.
+- Live current-note API matched revision `631574e06d4c4f3b8ced8a19190e1063accd65c18766464cb2d5c68b66f838a6`
+  and the complete expected text. The previous note backup matched the
+  original bytes. This update was limited to recording the follow-ups.
+
+## Dad's physical tty1 command demonstration — 2026-12-05 UTC
+
+- On dadscomputer, tty1 was active and login Bash PID 2708 was its sole
+  process and foreground group. Legacy input injection was disabled.
+- Ran `ls -l /dev/tty1 /dev/null` separately (exit 0). Wrote a label
+  identifying the separate execution, the command at 0.18 seconds per
+  character, and both actual output rows directly to /dev/tty1.
+- Rechecked tty1 and its foreground before each write and checked for
+  queued input without consuming it. The device accepted and drained
+  185 bytes. tty1 stayed active. /dev/vcs1 denied screen readback, so
+  physical visibility awaits observer confirmation.
+
+## Dad's hands-free terminal PTY demo — 2026-12-05 UTC
+
+- Saved the distinct to-do through Dad Home ADW `81a74ab1` with a revision
+  check. Readback `bbe0fbf3` matched the entire expected note and original
+  title, the previous backup matched the original bytes, and the live
+  current-note API showed revision
+  `6ceeee16efb533a740ccaeab14e67a6a062b9d1d5fb5fe8601a17fc30392e589`.
+- Within authenticated Dad Bridge ADW `b019d33f`, ran
+  `python3 adws/dad_pty_demo.py`. Bash PID 3194885 owned /dev/pts/0 and
+  executed fixed pwd and printf input from its PTY master. tty1 accepted
+  240 transcript bytes and remained active with login Bash PID 2708 in
+  the foreground. The PTY child exited and was reaped. Screen readback
+  was unavailable, so physical visibility awaits Dad's confirmation.
+- Start, cleanup and the cross-turn design review are documented in
+  `agent_bridge/docs/DAD_PTY_DEMO.md`. Another turn can rerun the fixed
+  demo with a fresh PTY. No persistent session or deployment.
+- Forced a PTY read failure and verified its child was reaped. Verified
+  refusal when tty1 is inactive. Git whitespace check passed.
+
+## Dad's physical tty1 display reset — 2026-12-05 UTC
+
+- On dadscomputer, tty1 was active and login Bash PID 2708 was its sole
+  foreground process. No old display process was stopped.
+- Wrote TERM=linux tput clear output and two CRLFs directly to /dev/tty1.
+  Verified all 14 bytes were accepted and drained, and tty1 and its foreground
+  stayed the same. This was display output. Screen readback was unavailable.
+
+## Dad's bounded PTY session — 2026-12-05 UTC
+
+- Added the fixed-action session CLI and documented the lifecycle in
+  `agent_bridge/docs/DAD_PTY_DEMO.md`. The owner uses a private Unix socket,
+  peer UID checks, an owner lock, five-minute idle expiry and a 15-minute cap.
+- In this authenticated Dad Bridge task, separate CLI invocations reused
+  Bash PID 3199010 on /dev/pts/0 and read back pwd plus the temporary
+  variable through printf. Verified private modes, duplicate-start and
+  out-of-order refusal, read after stop, explicit reap/socket cleanup,
+  and one-second idle expiry. Python compilation and whitespace checks passed.
+- tty1 accepted 54 bytes for clear, two CRLFs and status, then 204 transcript
+  bytes. It stayed active with login Bash 2708 in the foreground. Console
+  buffer readback was denied. Dad can confirm the display.
+- Next action: EG reviews the fixed actions and verifies reuse across two
+  sequential authenticated Bridge tasks. This task owns the workspace write
+  lock during execution. No separate route or service was activated.
+- Added the status to the existing Dad Home terminal to-do and verified the
+  live dashboard revision `c82bb76ee8f35750fbdb77bd2e08e63e0f22144ccb899d7eb85f21c536ea8d1f`.
+  Three immediate restart cycles also passed after moving the stop
+  acknowledgement after lock release.
+
+## Dad's tty1 directory listing — 2026-12-05 UTC
+
+- The owner-only PTY accepts only its fixed demo actions. Used the separate
+  execution fallback on dadscomputer. Cleared tty1, wrote two CRLFs, then
+  displayed `ls -l` character by character. Ran it in the tty1 login shell's
+  current directory, `/home/adamsl`, and wrote all 16 stdout lines. Exit 0.
+- tty1 accepted and drained 1,093 bytes. It stayed active with Bash PID 2708
+  in the foreground. No final clear. Physical screen readback was unavailable.
+
+## Dad's tty1 Enter follow-up — 2026-12-05 UTC
+
+- Verified tty1 was active with login Bash PID 2708 in the foreground.
+  The bounded PTY had no owner process or listening socket, its actions
+  did not accept blank input, and tty1 input injection was disabled.
+  Delivered zero Enter presses. No console output was written or observed.
+  Dad can press Enter twice on the physical keyboard.
+
+## Dad Home hands-free terminal transport note — 2026-12-05 UTC
+
+- Updated the matching design to-do in Project Bulletin Board_EG on Dad Home’s
+  What We're Working On page. Preserved the prior diagnosis and surrounding notes.
+  Revision-checked save ADW `61fd18fa`, readback ADW `82545f92`,
+  and live page matched revision `ea62c788a3a12d9506388b095fa3d8dcc86184182c36aa65b1d52b69ded38bfe`.
+- The recorded next step is to verify the live worker transport and plan the
+  persistent authenticated PTY. This task only updated the note.
+
+## Dad Home local persistent terminal — 2026-12-06 UTC
+
+- Dad Home note ADW list `ef190218`, initial read `a3c331ad`,
+  revision-checked save `a664af29`, and readback `95b02fa3` updated the
+  existing hands-free terminal transport item in Project Bulletin Board_EG.
+  Verified exact expected text and original title. The live page displayed
+  revision `623089485eb7c99f2beb324940b88ba3e1df4ac811cab8d4b70720cb3d6c5cc8`.
+- Extended the existing `adws/dad_pty_session.py` and prepared
+  `adws/systemd/dad-pty-session.service`. Deployment and rollback are in
+  `agent_bridge/docs/DAD_PTY_DEMO.md`. The local owner accepts fixed actions
+  over a 0600 Unix socket in a 0700 directory and checks both peer UIDs.
+- Local checks passed for foreground and detached startup, duplicate-owner
+  and unknown-action refusal, separate client calls reusing shell state,
+  display stream with clear and two checked PTY prompts, explicit stop/reap,
+  and idle expiry. tty1 kept its original foreground. The test display was
+  captured on a separate PTY. User-unit verification, Python compilation,
+  and whitespace checks passed.
+- No live service or Bridge changes. EG approval and a separately reviewed
+  authenticated operation mapping are needed for deployment and cross-task
+  validation. Dad can confirm mirroring on the physical display during that
+  validation.
+
+## Dad terminal AppArmor deployment gate — 2026-12-06 UTC
+
+- Confirmed Bridge task `t_47c6088e33bca6740fd718ee` succeeded before
+  editing. Appended the mandatory gate to Dad Home's Project Bulletin
+  Board_EG with its prior revision. Read/save/readback ADWs were
+  `dd6bb9ae`, `e7e9e8b1`, and `e057280b`. Exact text and title readback
+  passed and the live API showed revision
+  `7efd44c4105c3ef4d7f8672eb506b8181885bd37547522cbbd04c46db2485efd`.
+- Prepared `adws/apparmor/dad-pty-session` with stacked Bash and tty1
+  helper profiles. The user unit requires the enforcing label at startup,
+  keeps the fixed-action socket and existing protections, and uses a
+  root-owned source installation. Administrator procedure and the
+  acceptance test are linked from `agent_bridge/docs/DAD_PTY_DEMO.md`.
+- On dadscomputer, the module was enabled and the AppArmor service active.
+  The account could not enumerate loaded profiles. Offline parser warnings
+  check, three profile names, user-unit verification, Python compilation,
+  and refusal of an unconfined startup passed. The terminal user unit was
+  inactive. No profile or service was installed or started.
+- Next action after EG's deployment approval: an administrator loads the
+  profile and follows the documented enforcement, denial, tty1 and reboot
+  checks before allowing the service or its Bridge route into use.
+
+## Dad Home To-Do accordion and command reference — 2026-12-06 UTC
+
+- Verified both prior Bridge tasks succeeded. Appended the documented administrator
+  and ordinary-user commands to Project Bulletin Board_EG with an explicit
+  pending label, AppArmor pre-start checks, and acceptance and reboot checks.
+  Read/save/readback ADWs were `085fe678`, `fd16bc7d`, and `794e5735`.
+  The live API matched revision
+  `bfe2e855f0f7c9506fd0b005fc481b17d077cf3de5521b2772156892c8c86a88`.
+  The original title and all 6,138 characters of prior text were preserved.
+- The live Current Note page serves the updated static files from this checkout.
+  Native accordion summaries keep all seven group titles visible with details
+  collapsed initially. Plain text commands have individual Copy command buttons.
+  Live headless Chromium verified keyboard toggling, unchanged polling behavior,
+  the 390 px layout, note content, exact clipboard text, denied-copy feedback,
+  and literal rendering of HTML-like note content. All five component tests passed.
+- Dad Home kept PID 2829672. No administrator commands were executed and no
+  service was deployed or restarted. The terminal service remains inactive.
+  EG approval and administrator acceptance checks remain pending.
+
+## Dad terminal installer ready for Dad — 2026-12-06 UTC
+
+- Verified the local tty1 account is adamsl (UID 1000) with passwd home
+  /home/adamsl. Created /home/adamsl/install-terminal-service.sh,
+  adamsl:adamsl mode 0700. It checks the host, reviewed sources, loader,
+  three enforcing kernel profiles and the stacked Bash label before starting
+  an on-demand acceptance test. It runs the existing process, socket and denial
+  checks and stops the test unit. The --after-reboot option checks the
+  boot-loaded policy and repeats acceptance.
+- Updated the existing Dad Home bulletin in revision-checked save ee4ed4ed.
+  Live revision: 4efdd4694d08ffee97c965501d9cbc05d0f720ea607bacb07ae9ee2c9ae35158.
+  Preserved the earlier note text and title. Headless Chromium confirmed seven
+  accordions and one installer command with a copy icon.
+- Bash and embedded Python syntax, offline AppArmor parsing, offline user-unit
+  verification, five Dad Home component tests and Git whitespace checks passed.
+  The terminal service was still inactive and absent from the unit search path.
+  No installer or privileged operations ran. Dad owns activation and the
+  remaining cross-account socket, physical display and reboot checks. The
+  authenticated Bridge action mapping and cross-task verification remain open.
+
+## Dad physical terminal margin — 2026-12-08 UTC
+
+- The direct tty1 test accepted all 74 bytes. It cleared and homed, then
+  wrote two blank lines and both requested text lines with literal tabs.
+  The physical appearance of this repeat test awaits confirmation.
+- Until the monitor is repaired, prefix physical tty1 text lines with one
+  literal tab. The workspace PTY mirror now applies it, including to prompts,
+  and the Dad PTY demo guide records the requirement for direct writes.
+  Four mirror byte checks passed. No service or permissions changed.
+
+## Dad tty1 listing and margin switch — 2026-12-08 UTC
+
+- `ls -l` in `/home/adamsl` exited 0. The direct tty1 write accepted all
+  1,425 bytes on the 80-column console, with clear/home, two blank lines,
+  and eight spaces per displayed line. Bash PID 2708 remained foreground.
+  The write was display-only. Physical screen appearance was not verified.
+- The source PTY mirror now uses `DAD_TTY_MARGIN=0` or `8`, defaulting to
+  eight spaces. The demo guide documents the switch. Four formatter tests
+  and the Git whitespace check passed. No terminal service was started.
+- Dad's only active local Bridge worker was the machine-lane user unit,
+  PID 3152308. Its synchronous drain serializes the pinned Dad agents.
+  A future worker-side change could add a bounded pair of isolated job
+  processes for independent workspaces while preserving leases, pins,
+  and lock-based serialization for shared workspaces and devices.
+
+## Dad tty1 right margin and wrapped listing — 2026-12-08 UTC
+
+- EG confirmed the previous listing's left indent and reported right-edge
+  clipping. The PTY mirror now reads tty1's width, reserves eight columns on
+  each side by default, and wraps display lines with the same continuation
+  indent. Set both DAD_TTY_MARGIN and DAD_TTY_RIGHT_MARGIN to 0 for the
+  replacement monitor. The demo guide records both switches.
+- Ran /usr/bin/ls -l in /home/adamsl (exit 0). The existing display path
+  cleared and homed tty1, left two blank lines, and accepted all 1,468 bytes
+  with 11 inserted wraps. The console was 80 columns by 30 rows, with 64
+  usable columns and Bash PID 2708 still foreground. EG will verify the
+  physical alignment. No elevation or service changes.
+- Seven display formatter tests and the Git whitespace check passed.
+
+## Dad display and worker decision record — 2026-12-08 UTC
+
+- Recorded the confirmed direct-mirror indent and pending voice shell and
+  worker changes in `agent_bridge/docs/DAD_PTY_DEMO.md`, record
+  `dad-pty-monitor-and-worker-2026-12-08`. The local LanceDB paths serve
+  conversation memory. No approved shared engineering-record ingestion path
+  was found, so the decision was recorded in project documentation.
+
+## Dad voice terminal listing repeat — 2026-12-08 UTC
+
+- Ran the clear, Enter, Enter sequence on the active tty1 through the local
+  Bash PTY and existing mirror. The persistent voice service was inactive.
+  Actual `ls -lah` in `/home/adamsl` exited 0 and returned 34 listing lines.
+- tty1 accepted 2,491 bytes across four writes. The console measured 80x30
+  with eight columns reserved on each side and 64 usable columns. Login
+  Bash PID 2708 remained foreground. The listing was left on screen.
+  Physical appearance was not independently observed.
+
+## Cashy Dad local checkpoint — 2026-12-08 UTC
+
+- On dadscomputer (Ubuntu 26.04.1, x86_64), agent_blocks HEAD and the cached
+  origin/main both read `c711d39`. Other hosts' Git state was not queried.
+  Existing Dad Home and tty1 work was preserved. Machine worker PID 3152308
+  and Dad Home PID 2829672 stayed active, and the Dad terminal unit stayed inactive.
+- Added `adws/adw_cashy_dad.py`, Ubuntu adapter `adws/cashy/dad_chrome.py`,
+  local Post Office card and Dad machine-lane membership for `cashy-dad`.
+  Local entry accepts only Dad-host status and synthetic probe, via the
+  dedicated session and private headless Chrome profile. No real bank was
+  opened. EG's tax bank route remains BATI.
+- Private runtime is under `~/.local/share/cashy-dad/`. Chrome for Testing
+  159.0.8154.59 reports its version. The actual startup verdict is
+  `REFUSED: DAD dadscomputer session cashy-dad; Google Chrome could not start with its sandbox enabled.`
+  The Chrome opt-in acceptance returned 10 passed and 2 failed at browser
+  startup. Cross-host, forbidden input, secret suppression, and HTTP fixture
+  account/PDF checks passed. Local isolated Post Office dispatched and
+  returned status and cross-host refusal, and rejected the Toyota sender.
+  The worker/Post Office regression suite passed 425 tests. Cashy, browser
+  session and CDP regression suites passed 160 tests with 5 live skips.
+- Live Dad Bridge agent listing omits `cashy-dad`. No commit, push, deployment,
+  privilege change or service restart. Next action is for Dad's Ubuntu admin
+  to install sandboxed system Google Chrome at `/opt/google/chrome/chrome`
+  and rerun acceptance. The gateway owner and separate activation steps are
+  in `agent_bridge/docs/CASHY_DAD.md`. An approved private graphical login
+  path would be needed before implementing real bank access.
+
+## Sheila Pi on dadscomputer — local staging, 2026-12-10 UTC
+
+- Confirmed host `dadscomputer`, checkout `20b98f6` and the earlier
+  BATI-to-Dad forced SSH enrollment. It remains separate from the staged Pi
+  instance and was left intact. Other hosts' checkouts were not queried.
+- Installed the same Pi release as BATI (0.74.2) in
+  `~/.local/share/sheila-dad/runtime`, with a private copy of the existing
+  Node executable. Added an inspect-only `sheila-dad` card to
+  `~/.config/sheila-dad/agents.json` for isolated Post Office use. It uses
+  separate login, session, sandbox and ledger paths. The shared memory
+  factory defaults to Dad's local `~/.local/share/sheila/memory`, absent at
+  inspection. Live memory was not exercised.
+- Verified Pi version inside Bubblewrap with networking disabled. The shell
+  read a synthetic fixture, was denied a write, and could not see an outside
+  fixture. Isolated Post Office status reported Dad's hostname and Pi
+  version. The allowlisted self-test ADW and Hello World were drained
+  concurrently and completed once each. The focused Pi, operations, memory,
+  Post Office and Sheila lane suites passed 68 tests. The active machine
+  worker still drains Bridge jobs serially. Dad Home and the worker remained
+  running without a restart.
+- An authenticated Pi read still needs a fresh Dad-specific provider login
+  from EG. The existing shared executor copies a provider credential into
+  the jail and can refresh outside it. The shared-code owner must supply a
+  compatible auth path that meets the no-copy constraint before model
+  acceptance. The shared factory also needs an explicit machine-local
+  registry and memory path for production. No addressable shared-code task
+  was identified from the placeholder `tbd`, so no message was sent.
+- The live Dad gateway listing does not expose `sheila-dad`. After local
+  model acceptance, the gateway owner must register the separate protected
+  agent/workspace and pin it to Dad's worker. The worker owner must activate
+  its Dad-specific route and verify Bridge delivery and parallel scheduling.
+  No shared runtime edits, credential copies, commits, pushes or deployments.
+
+## Dad Terminal Saver stopped — 2026-12-10 UTC
+
+- On dadscomputer, sent SIGTERM to the standalone tty1 Terminal Saver
+  PID 4103005. It exited and tty1 returned to foreground login Bash PID
+  and process group 2708. The Bridge machine worker and Dad Home user
+  services remained active, and the SSH listener remained running.
+- The December 8 record confirms the left indent and reports clipping
+  in that test. The later wrapped 80x30 test used eight columns on
+  each side and two blank lines, but the physical right edge was still
+  awaiting confirmation. Local history and both local LanceDB tables
+  yielded no later acceptance. The saver source was left unchanged and
+  the saver remains stopped. EG can clear the blocker by confirming the
+  accepted test settings or identifying its record.
+
+## Dad Home current-work note — 2026-12-10 UTC
+
+- Updated the existing Project Bulletin Board_EG note `20261201-000642-9ef2`
+  with the 11:08 AM Eastern work list and refreshed Bridge statuses.
+  Terminal Saver's stop is verified, the margins await EG confirmation,
+  Dad Codex WebSocket delivery is in progress, and taxes are off-machine.
+- Dad Home ADW save `dea2a276` used the prior revision. ADW read-back and
+  the live local dashboard API both matched the full saved content and
+  revision `9da4449a578d04b9da98877f4219e069a340c04787c62e4b73cb0a1e2f49731d`.
+  No separate dashboard source required editing. No other host was accessed.
+
+## Dad Terminal Saver integration — 2026-12-10 UTC
+
+- Continued Bridge request `rq_6c28157a80cde104472c5a8f`. EG confirmed
+  the December 8 settings: eight columns on each side with independent
+  overrides, long-line wrapping, and acceptable top clipping. The exact
+  visual test task ID remains unknown.
+- Updated `terminal-saver.sh` to reuse the existing Dad display formatter
+  on dadscomputer's tty1. Set `DAD_TTY_MARGIN` and
+  `DAD_TTY_RIGHT_MARGIN` independently. The saver clears and prints two
+  blank lines before each rotating check. Other terminals retain their
+  existing rendering.
+- Bash syntax, seven formatter tests, five isolated saver PTY cases,
+  and Git whitespace checks passed. On physical tty1 (80x30), mirrored
+  a successful read-only `ls -lah` of `/home/adamsl` after clear and two
+  Enter presses in a temporary Bash PTY. tty1 accepted 2,522 bytes for
+  the 35-line listing and prompt. Physical appearance was not observed.
+- The saver remains stopped. Login Bash PID 2708 retained the tty1
+  foreground. Dad or EG can run `./agent_blocks/terminal-saver.sh` at
+  that prompt. The Bridge has no safe way to start a foreground job in
+  that shell. Worker PID 593865 and Dad Home PID 2829672 stayed active.
+- Updated the existing Dad Home bulletin `20261201-000642-9ef2` and
+  verified the new text through the live dashboard API. Dad checkout
+  and cached origin/main are both `e0bc0ca`. Other machines were not
+  queried. No commit or push.
+
+## Dad Terminal Saver launch check — 2026-12-10 UTC
+
+- Terminal Saver was stopped. Bash PID 2708 owned the tty1 foreground.
+  Checked system and user services and local launcher directories. No
+  supported Terminal Saver launcher was found. Bash syntax passed.
+- Dad or EG can launch from the physical tty1 prompt with
+  `cd /home/adamsl && ./agent_blocks/terminal-saver.sh`.
+  The saver source and display settings were left intact.
+
+## Dad Terminal Saver top margin — 2026-12-11 UTC
+
+- Dad's tty1 reports 80 columns by 30 rows and an 8×16-pixel font.
+  The shared formatter defaults to two top rows after clear, configurable
+  with DAD_TTY_TOP_MARGIN. Terminal Saver bounds wrapped redraws to 28
+  content rows by default so they cannot scroll away the padding.
+- Nine formatter tests, Bash syntax, Git whitespace checks, and isolated
+  Bash PTY verification of clear, two Enter presses, and both fixed
+  commands passed. The existing safe mirror wrote a 249-byte padded
+  demo to the active tty1. Bash PID 2708 remained foreground.
+- No saver process or launcher was active. No services were stopped or
+  restarted. Dad or EG can start the updated saver from the physical
+  prompt with `cd /home/adamsl && ./agent_blocks/terminal-saver.sh`.
+  Physical appearance and continuous redraw on tty1 await confirmation.
+  Dad HEAD and cached origin/main are e0bc0ca. Other hosts were not queried.
+
+## Dad Home To-do list on tty1 — 2026-12-11 UTC
+
+- Read the live Dad Home Current Note API on port 8800 and matched the
+  served accordion renderer. Project Bulletin Board_EG revision
+  `aa8d88b681e5bd78ba0c5258b4eb0ff47973dc65ff9d6ebed26c0365bf009302`
+  supplied seven sections and 32 list/status entries. The live API was
+  unchanged on read-back. An isolated replay checked all seven pages. The final page restores one row from the snapshot after the pager exits.
+- Sent clear and two verified Enters in a dedicated Bash PTY, then ran
+  util-linux more over the wrapped snapshot. The existing safe mirror
+  wrote page 1 and its waiting prompt to active tty1 (1,549 bytes accepted).
+  The 80×30 display used eight columns on both sides and two blank top
+  rows. Original tty1 login PID 2708 remained foreground. Screen memory
+  was unreadable to this account, so physical appearance is unconfirmed.
+- To show the next page from a later Dad Bridge task, run
+  `python3 /run/user/1000/dad-todo.sdEMniPi/view.py next` on dadscomputer.
+  It sends Space to the isolated tmux `todo` session after checking tty1
+  readiness, compares the new page to the snapshot, and mirrors it.
+  The live pager is PID 763865 on /dev/pts/0. It started at 04:01 UTC
+  with a two-hour session timeout. Today's live pager remains on page 1.
+  No settings, website data, or services changed. Dad HEAD and cached
+  origin/main are e0bc0ca. Other hosts were not queried.
+
+## Dad Home tty1 pager bottom margin — 2026-12-11 UTC
+
+- The shared renderer reserves two bottom rows for bounded clear/redraw
+  frames by default. Override with DAD_TTY_BOTTOM_MARGIN. The active
+  pager now paginates the prepared Dad Home list using tty1 geometry and
+  the shared wrapping and margins. The 80×30 console fits 25 content rows
+  plus its footer. Page 1/8 was redrawn with the voice prompt on row 28.
+  tty1 accepted 1,468 bytes and Bash PID 2708 stayed foreground. The earlier
+  clear and two Enters ran in the isolated PTY. The redraw sent only output
+  to tty1, and the old tmux pane was left untouched.
+- The existing voice advance command is still
+  `python3 /run/user/1000/dad-todo.sdEMniPi/view.py next`.
+  Use the same path with `redraw` or `snapshot` for the active page.
+  The read-only snapshot uses the authenticated Dad Linux user, the private
+  session directory (0700), and an atomic frame file (0600). It reports
+  pager output only. The new pager no longer depends on the old tmux pane.
+- Replayed all eight pages of the actual prepared list through the local
+  voice command path in isolation, then verified the real snapshot remained
+  on page 1. Fourteen tests, Bash syntax, and Git whitespace checks passed.
+  Dad or EG still needs to verify TV visibility and speech delivery through
+  Bridge. Continuous WebSocket streaming would require the gateway and TLS
+  proxy owners to deploy a Dad-authorized route on a host that supports
+  upgrades. The current shared PHP host cannot upgrade. No listener added.
+- Appended only those follow-ups to Project Bulletin Board_EG note
+  20261201-000642-9ef2 via ADW c3e97e4c and verified the exact append through
+  the live Current Note API. Dad HEAD and cached origin/main are e0bc0ca.
+  Other machines were not queried.
+
+## Dad’s standing bulletin-board workflow — 2026-12-11 UTC
+
+- Appended Dad’s standing notes and dispatch instruction to Project Bulletin
+  Board_EG note 20261201-000642-9ef2 through revision-checked ADW 76c70b16.
+  Readback ADW 2f170501 and the live Current Note API matched
+  revision `40fc1dd4b5d00ce1b3c134e5e9b80f3e62fadb434bae992f5bad612038be5c65` and confirmed the exact append with all prior
+  text preserved. The TTY pager was untouched.
+
+## Dad voice Bible topic study — 2026-12-11 UTC
+
+- Added `adws/dad_text_study.py`, using the shared tty1 pager renderer,
+  console checks and private atomic readback. Dad’s authenticated
+  `dad-codex` Bridge caller can send verified study JSON or plain text
+  through stdin or Base64, and invoke show, append, next, back, snapshot,
+  or exit. Voice mappings and the verse verification workflow are in
+  `agent_bridge/docs/DAD_TEXT_STUDY.md`.
+- Checked six KJV fixture verses against their linked edition. Both
+  80×30 dry-run pages rendered with eight columns at each side and two
+  rows top and bottom. All 18 display and pager tests passed, including
+  simulated navigation, readback, append and exit. Git whitespace check
+  passed. The live to-do snapshot checksum stayed
+  `809866f1eb07b0c1255dc120e67e252f93c9b680fcc41a818be2cd2ab93ce875`.
+- Saved the active entry in Project Bulletin Board_EG
+  `20261201-000642-9ef2` via revision-checked append ADW `c392ba2d`,
+  then updated that entry via `aa3389c0`. Readback ADW `5422bbf6` and
+  the live Current Note API matched the full note at revision
+  `8c37d4973ca3b46f9da214393ca15bd56a664da0df46853659c76b2efc008088`.
+  All earlier entries were preserved.
+- Next live check is for Dad or EG to request switching from the visible
+  to-do page and exercise spoken navigation and readback in ChatGPT.
+  No live study session was started. Dad HEAD and cached origin/main
+  were both `e0bc0ca`. Other machines were not queried.
+
+## Dad Bible study deeper verse requests — 2026-12-11 UTC
+
+- Waited for Bridge task `t_f629667951a847d329034654` to finish before
+  editing its study helper. The Bridge exposes status and result readback
+  for this completed task and has no task amendment operation. The follow-up
+  references the original ID in both the project notes and the caller guide.
+- ChatGPT's caller guide separates bare “More” from requests to research
+  more verses. The follow-up uses the active study's topic, translation and
+  reference list. The terminal helper validates the study ID and metadata
+  under lock, filters duplicate references, and starts each batch on a new
+  page. The current page stays selected unless Dad requests the new page.
+- Revision-checked note save `b17ac57e` updated the existing Bible study
+  entry in Project Bulletin Board_EG `20261201-000642-9ef2`. ADW readback
+  `255d94bc` and the live Current Note API matched the complete updated
+  note at revision `a7c2c8c8f0fee947b3e106cf315173cfa0dde1c169ef9950a56a31d60c2fce9c`.
+- All 19 offline Dad display and pager tests passed, including normalized
+  deduplication, stale ID rejection, topic and translation retention,
+  append and page navigation. Git whitespace check passed. Dad's tty1
+  to-do snapshot SHA-256 remained
+  `809866f1eb07b0c1255dc120e67e252f93c9b680fcc41a818be2cd2ab93ce875`.
+  Dad HEAD and cached origin/main are `e0bc0ca`. Other hosts were not queried.
+- Next live check is for Dad or EG to ask to switch screens and exercise
+  both bare “More” and a deeper request through ChatGPT voice.
+
+## Dad Bible study live practice — 2026-12-11 UTC
+
+- High priority. The existing study wrote Jealousy and Envy (KJV) to
+  active TTY1. Exact pager readback showed all four requested entries
+  and explanations on page 1/1 with eight-column side margins, two
+  reserved top and bottom rows, and the end prompt on row 28. No advance
+  was sent. Session 629b771f1a464144966ff512a59e1e3d remains active on
+  demand. TTY1 Bash PID 2708 remained foreground and the separate to-do
+  more PID 763865 stayed on pts/0.
+- All 19 offline tests passed, including navigation and duplicate filtering
+  for deeper results. Dad or EG can verify the physical screen and speak
+  a navigation request. Console screen-memory readback was denied and no
+  live utterance was exercised. Dad HEAD and cached origin/main are
+  e0bc0ca. Other hosts were not queried.
+- Appended the result to Project Bulletin Board_EG through ADW b246a1c8
+  and verified the exact append through the Current Note API at revision
+  48c6a3a8a2f9d8d9d8aa57dfa215d8888384ccabd0091a3ef0a7406b51bc2490.
+
+## Persistent Dad Bible studies — 2026-12-11 UTC
+
+- High priority standing rule: save every verse and explanation Dad receives.
+  Structured pager show and append save by default. Use save for spoken-only
+  results and open for requests to reopen a topic in the existing pager.
+  See agent_bridge/docs/DAD_TEXT_STUDY.md for the Bridge calls.
+- Created /home/adamsl/Studies with Jealousy, Holiness and Obedience. Verified
+  the Jealousy/study.txt UTF-8 file matches the full active KJV study, with all
+  four references and explanations. Holiness and Obedience are empty.
+- Twenty offline tests passed, including save, repeat, exit, reopen and append.
+  The active study snapshot checksum stayed unchanged. Live spoken routing
+  awaits a Dad or EG voice check when they are ready to switch the display.
+- Project Bulletin Board_EG note 20261201-000642-9ef2 records the standing rule.
+  Revision-checked ADW 41f1b0e7 appended it and readback bb868247 verified the
+  full note including all previous content.
+
+## Shiori, Dad’s Studies librarian — 2026-12-11 UTC
+
+- High priority. Verified Sheila’s checked-in Pi factory, Post Office card,
+  protected Bridge pattern and BATI operating report. Dad’s host has
+  LanceDB but no accessible Pi executable or Shiori provider setup. Bridge
+  discovery exposed Dad Codex and no Shiori route.
+- Added the local Shiori LanceDB save/get tool using the existing Study
+  schema, with owner-only namespace, normalized deduplication and stable
+  ordering. All 21 Dad display and memory tests passed, as did a separate
+  temporary-home CLI round trip. Live pager and Jealousy archive hashes
+  matched before and after. No credentials or existing agent cards changed.
+- Recorded responsibilities in agent_bridge/docs/SHIORI.md and the Project
+  Bulletin Board_EG note. Revision-checked append ADW 2ce6f1da and readback
+  47efa2fd verified exact append and preservation of prior text.
+- Next action: Dad’s runtime owner provisions approved Pi and separate
+  Shiori provider authentication. The gateway owner can then register
+  the protected Dad route. Registration, live voice routing, and library
+  integration remain pending. Other machines were not queried.
+
+## EG-approved Shiori scope — 2026-12-11 UTC
+
+- Added high-priority Plan for Today item `0ef164c8` in In progress via
+  ADW `47de54eb`. Expanded the existing Shiori entry and standing workflow
+  in Currently Working On, Project Bulletin Board_EG `20261201-000642-9ef2`.
+  Latest revision-checked save `fa2c4955`; live readback matched
+  `29ea24f84ffe820b31d7d81a818b497d76e68527984ce9ebf1dd141f59936882`.
+  The private HTTPS plan API and Current Note page confirmed both entries.
+- Reused Bridge request `rq_3c156b65532f4fa4a41828aa` and recorded progress
+  there. Its Dad Codex task `t_9b3dd353847e8a5d919a8e83` was running at
+  verification. No second task was submitted.
+- Added read-only local full-text lookup across Dad Home notes and existing
+  Studies archives. A live query returned the Jealousy archive and a Dad
+  Home note by text. 22 display, pager, memory and library tests passed
+  with `PYTHONPATH=adws`, plus Git whitespace checks. Terminal snapshots
+  and the existing Jealousy archive matched their pre-test SHA-256 hashes.
+- Next: Dad runtime owner supplies approved Pi and separate Shiori provider
+  authentication. Gateway owner registers the protected Dad route. Dad
+  or EG identifies the authoritative sermon and research stores and
+  schedules live voice/display acceptance. See `agent_bridge/docs/SHIORI.md`.
+  Dad HEAD and cached origin/main both e0bc0ca. Other machines were not queried.
+
+## Dad’s jealousy archive rename and TTY1 tree — 2026-12-11 UTC
+
+- EG confirmed the physical study. The existing Exit action and snapshot
+  returned closed with an empty frame. Renamed the directory in place to
+  /home/adamsl/Studies/jealousy_and_envy. Both spoken aliases and the
+  lowercase snake_case name resolve to it for open and save. Holiness and
+  Obedience retained their original directory identities.
+- Verified the original archive inode and file hash, exact match against
+  the four-section-entry KJV study content before Exit, and identical
+  reopen content and references for each alias. The to-do snapshot was
+  byte-identical. Archive SHA-256 is
+  c2969e8f448cfe16d2dd509576ce4f655674a0343d2789e466a8635bb6d081ff.
+- Ran actual tree /home/adamsl/Studies after clear and two Enter presses
+  through the existing isolated Bash PTY and TTY1 mirror. Exact output
+  showed Holiness, Obedience and jealousy_and_envy/study.txt (4 directories,
+  1 file). TTY1 accepted all 300 bytes in four writes at 80×30 with
+  margins 8/8 columns and 2/2 rows. Bash PID 2708 stayed foreground. Video
+  memory readback was denied. The exact output and submitted frame snapshot
+  are in the private runtime directory /run/user/1000/dad-studies-tree.npWZr6.
+- Shiori’s structured memory key stays stable and its live library query
+  found the renamed archive. All 23 offline tests and Git whitespace
+  checks passed. Project Bulletin Board_EG append ADW 95b3619d and
+  readback 88424442 verified exact new text and preservation of prior text.
+  Dad HEAD and cached origin/main were e0bc0ca. Other machines were not queried.
+
+## Dad terminal display label — 2026-12-11 UTC
+
+- Updated the displayed PTY prompt to `dads-computer`. The internal
+  Bash prompt marker, hostname, routing, and margin settings were preserved.
+- An isolated real Bash PTY returned the exact label for seed and recall.
+  All 23 local display, pager, and Shiori tests and Git whitespace checks
+  passed. No tty1 write or service restart. Physical readback can wait for
+  the next normal display session.
+- Project Bulletin Board_EG append ADW `729905da` was verified through the
+  live Current Note API at revision
+  `7e58629c2d39a2fb0c457627276184c512a118f19aa99d50436743e8ecc05d10`.
+  Dad HEAD and cached origin/main were both e0bc0ca. Other hosts were not queried.
+
+- EG's correction to task `t_dcaa6a39f454044e402a718a` sets the visible
+  label to exactly `dads-computer`. Verified seed and recall transcripts
+  in an isolated Bash PTY and reran all 23 local tests. The physical
+  console was untouched. Project Bulletin Board_EG was corrected in place
+  by ADW `3252c0fa` and verified through the live Current Note API at revision
+  `a3b7628419e10b3d6e9d690fc5786ec8c4cfb9f3c7290d0bf87015aeaefb1566`.
+
+## Dad TTY1 clear — 2026-12-12 UTC
+
+- Only foreground login Bash PID 2708 on active tty1. Existing mirror
+  accepted 42, 33 and 33 bytes for clear and two checked blank inputs
+  in a separate interactive Bash PTY. Each prompt was `adamsl@dadscomputer:~$ `.
+  No subsequent visible command. Login shell input and actual screen contents
+  unverified. Input injection disabled and /dev/vcs1 read denied.
+
+- Dad tty1 follow-up: clear, Enter, Enter, df -h mirrored and redrawn with margins. Root 98G total, 24G used, 70G available, 25%. Physical appearance unverified.
+
+## Dad direct diagnostics — 2026-12-12 UTC, staged only
+
+- Added adws/dad_diagnostics.py, adws/tests/test_dad_diagnostics.py and
+  agent_bridge/gateway/src/DadDiagnosticTools.php. Wired the existing machine
+  lane in adws/adw_bridge_worker.py and gateway src/Bootstrap.php, extended
+  gateway tests/account_isolation_tests.php. Preserve other pending edits.
+- Verified 254 PHP tests, 16 Python diagnostic/display tests and 4 status tests.
+  Ten runs per command with simulated mirror, all 60 exit zero. Handler maxima
+  47.436 ms first bytes and 51.444 ms total. No visible terminal write, deploy,
+  restart, commit or push. No live latency or physical display verification.
+- Next after approval follow agent_bridge/docs/DAD_WORKER.md activation steps.
+  Include existing untracked adws/dad_pty_demo.py if transferring files.
+
+## Dad monitor assessment — 2026-12-12 UTC
+- Staged dad_gui/start, i3.conf and README.md only for a later TTY2 trial.
+  Measured 640×480, 80×30, 8×16 font, safe 512×416 at +64+32.
+  Bash syntax and missing-dependency guard checked, APT simulated.
+  No GUI launch, installs, VT switch, service or terminal build changes.
+  Next requires approved packages and supervised physical test.
+
+## Dad visible installation — 2026-12-12 UTC
+- Local sudo authentication required. No packages installed, no VT switch.
+  Displayed ~/agent_blocks/dad_gui/install on active TTY1 via dad_pty_demo.
+  Bash syntax and remote refusal checked. Google signature and Packages
+  hash verified, Stable candidate 159.0.8154.58-1. Installer itself unrun.
+  Dad must run locally and review APT. Record exit/version before separate
+  supervised fit test. Current-work append 37b7a75e verified by 132c2d5c.
+
+## Dad recovery check 2026-12-12 21:19 UTC
+- Installer 9683 still owns tty1 foreground. Root apt-get 10254 under
+  10155 stopped in foreground on pts/0, no tracer, stop cause unknown.
+  Signal permission denied and sudo requires interactive authentication.
+  No signal sent. Chrome absent, shell waiting. Local admin must recheck
+  identity and resume from a separate authenticated shell before monitoring.
+
+## Dad’s Terminal Agent — 2026-12-12 UTC
+- Current Note http://localhost:8800/current-note, Project Bulletin Board_EG
+  20261201-000642-9ef2. Updated the existing Dec 12 item via c3d2cd6e
+  and 55587b5a. Both full-text API readbacks matched.
+- Staged locally only. adws/dad_terminal.py, tests/test_dad_terminal.py,
+  dad_diagnostics.py and adw_bridge_worker.py use the existing Dad machine
+  lane and wake path. Supervisor machines.json checks the optional viewer.
+  Updated DadDiagnosticTools.php wording and agent_bridge/docs/DAD_WORKER.md.
+- Passed 19 unittests, 4 direct status tests, Python compilation, supervisor
+  disabled probe and isolated detached tmux hidden-window check. 60 simulated
+  display runs exit zero, max 58.627 ms. No PHP executable for gateway tests.
+  tty2 recovery %0 unchanged. No install, activation, restart or deploy.
+- Next after Chrome recovery follow DAD_WORKER.md with Dad/EG and gateway
+  owner, including administrator confinement acceptance. Verify visible
+  output, live authenticated wake delivery and voice timing. No Git sync.
+
+## Dad Chrome recovery 2026-12-12 21:33 UTC
+- Verified stopped root apt-get 10254 and parent 10155 holding frontend and archive locks. Stop cause unknown. Submitted sudo kill -CONT 10254 on recovery tty2 with local authentication. Observed dpkg progress and apt exit. Chrome installed and google-chrome --version returned 159.0.8154.58.
+
+## Dad terminal lifecycle — 2026-12-12 UTC
+- Extended completed task t_1ba1710aa92cc505da50416a in place. Mandatory
+  monitoring and Chrome status verified on localhost:8800/current-note via
+  full API readback 27e4c861. Chrome recovery t_da64a8f5ee684e420bf9f35f
+  succeeded. No recovery process, service or active terminal touched.
+- Staged immediate dispatch receipt, metadata-only progress events and
+  lifecycle history, prompt refusal, PID, elapsed and output/progress times,
+  exit code and supervisor thresholds (10s queued, 5s running). See DAD_WORKER.md.
+- 255 gateway tests passed with temporary extracted PHP, 20 Python tests
+  and 4 direct machine status checks passed. Compilation and diff checks passed.
+  No deployment or restart. Verify live events and alerts with gateway owner
+  and Dad/EG during the existing activation plan. Git sync unchanged.
+
+## Dad Chrome fit trial — 2026-12-12 21:38 UTC
+- Launched dad_gui/start on active tty2 via tmux detach-client -E.
+  Recovery session alive, automatic reattach queued after X exits.
+  tty1 Bash 6466 intact. Ctrl+Alt+F1 returns, Ctrl+Alt+F2 resumes.
+- Chrome 30292 as adamsl, renderer Seccomp 2 and NoNewPrivs 1.
+  XRandR 640×480, i3 focused about:blank 512×416 +64+32.
+  EG physical edge check pending. Close Chrome to finish trial.
+  Current Note d5a68702 verified by full API text comparison.
+
+## Dad Chrome extra inset — 2026-12-12 UTC
+- tty2 :2 640×480 identity transform, 96 DPI. Chrome 30292 stayed open.
+  Floating width stopped at 500. Returned to tiled and set current i3
+  workspace gaps left/right 96, top/bottom 64. X verified 448×352 +96+64.
+  Restore via DISPLAY=:2 i3-msg 'gaps left current set 64; gaps right current set 64; gaps top current set 32; gaps bottom current set 32'.
+  Launcher unchanged. EG to confirm physical edges before persisting.
+  tty1 Bash 6466, recovery tmux and renderer sandbox checked.
+
+## Dad Chrome midpoint — 2026-12-12 UTC
+- EG confirmed extra inset fits with excessive borders. Changed only live :2
+  i3 workspace 1 gaps. X verified 448×352 +96+64 → 480×384 +80+48,
+  halfway back to 512×416 +64+32. Output 640×480, 96 DPI, zoom untouched.
+  Chrome 30292, Bash 6466 and recovery tmux alive. Await EG visual check.
+  Undo with DISPLAY=:2 i3-msg 'gaps left current set 96; gaps right current set 96; gaps top current set 64; gaps bottom current set 64'.
+
+## Dad Chrome second increase — 2026-12-12 UTC
+- Live :2 workspace 1 only. i3 verified Chrome 480×384 +80+48 → 512×416 +64+32 on 640×480. Zoom and terminal settings untouched. Await EG visual feedback before persisting.
+
+## Dad Chrome third increase — 2026-12-12 UTC
+- EG saw second increase and wanted more. X11 and i3 verified 576×464 +32+8 on 640×480. Kept 8 px vertical margins for safety. Live only, terminal untouched. Await EG edge check.
+- Undo on workspace 1 with DISPLAY=:2 i3-msg 'gaps left current set 64; gaps right current set 64; gaps top current set 32; gaps bottom current set 32'.
+
+## Dad Chrome midpoint after third increase — 2026-12-12 UTC
+- Previous 512×416 +64+32, live 576×464 +32+8. Applied midpoint 544×440 +48+20 on 640×480 via :2 workspace 1 gaps only. X11 and i3 verified. tty1 80×30 and stty unchanged. Await EG visual confirmation before persisting.
+
+## Dad Chrome quarter step — 2026-12-12 UTC
+- EG confirmed midpoint. Live :2 workspace 1 gaps only. i3 verified Chrome 544×440 → 552×446 +44+17 on 640×480. tty1 80×30 and stty unchanged. Await EG visual feedback before persisting.
+
+## Dad Chrome width only — 2026-12-12 UTC
+- Matched prior +8 px. Live :2 workspace 1 side gaps 44 → 40. i3 verified 552×446 +44+17 → 560×446 +40+17. tty1 80×30 and stty unchanged. Await EG visual check before persisting.
+
+## Dad Chrome repeat width increase — 2026-12-12 UTC
+- Live :2 workspace 1 side gaps 40 → 36. i3 verified 560×446 +40+17 → 568×446 +36+17. tty1 80×30 and stty unchanged. Await EG visual check before persisting.
+
+## Dad Chrome width increase — 2026-12-12 UTC
+- Live :2 workspace 1 side gaps 36 → 32. i3 verified 568×446 +36+17 → 576×446 +32+17. tty1 80×30 and stty unchanged. Await EG visual check before persisting.
+
+## Dad Chrome width increase — 2026-12-12 UTC
+- Live :2 workspace 1 side gaps 32 → 28. i3 verified 576×446 +32+17 → 584×446 +28+17. tty1 80×30 and stty unchanged. Await EG visual check before persisting.
+
+## Lady Cash (lady-cash) — 2026-12-12 UTC
+- EG approved centered 584×446 +28+17 on 640×480. Verified live i3
+  rect, saved dad_gui/i3.conf and dad_gui/start for next launch only.
+  Existing Chrome 30292 and tty1 Bash 6466 alive. Terminal calibration unchanged.
+- Current Note Project Bulletin Board_EG append 729b5ad2 verified full text
+  fe1de14b. See dad_gui/README.md, adws/lady_cash.py, lady_cash_agent.py,
+  adw_bridge_worker.py and agent_bridge/docs/DAD_WORKER.md. Dedicated
+  ~/.local/share/lady-cash, CDP pipe, same-UID socket. No debug port.
+- 256 PHP tests, 13 Python tests including isolated Chrome, launcher check,
+  diff check and separate temporary headless socket smoke passed. Live resize
+  via new agent and authenticated progress delivery await activation.
+- Gateway owner to deploy PHP changes, register protected card, client grant
+  and Dad worker pin. Reload worker after active tasks, verify status on next
+  normal Chrome launch. No restart, Git sync or remote deployment performed.
+- EG clarified that this same agent owns all browser operations. Updated
+  dad_gui/README.md and the DAD_WORKER.md card with navigation, retrieval,
+  permitted scraping/extraction, search, scrolling, clicks, tabs, zoom,
+  window and session management, site limits, credential protection,
+  explicit authorization for consequential actions and local-only CDP.
+  Verified Project Bulletin Board_EG full text at b8d22da5, card JSON and
+  four Lady Cash tests including isolated Chrome. Scope update only.
+  Extend the existing fixed command set next. Activation still pending above.
+
+## EG's browser agent rename — 2026-12-12 UTC
+- Lady Cash (lady-cash) supersedes the former name for the same planned
+  agent. Keep one card and the full browser role documented in dad_gui/README.md.
+  Updated launcher, worker, gateway, registration instructions and tests.
+- Verified Current Note full text at 84528c9c, live i3 Chrome 584×446 at
+  (28,17), four Python tests including isolated Chrome, 256 gateway tests
+  and launcher syntax. Neither name appeared in the accessible Bridge list.
+  Gateway activation remains pending as above. No restart or deployment.
+
+- 2026-12-12 21:54 UTC — Lady Cash socket absent. Opened YouTube in existing dad-safe-chrome session on :2. Latest Chrome visit https://www.youtube.com/ matched focused YouTube title, 584×446 at (28,17).
+
+## Shiori recovery on dadscomputer — 2026-12-12 UTC
+- Continued rq_3c156b65532f4fa4a41828aa. Both original task results stopped
+  on activation. Verified existing untracked files and extended them in place.
+  Private code snapshot ~/.local/share/shiori/recovery-IOGWKF9t/source.tar
+  compared successfully. Contains shared files with unrelated changes, so
+  merge selectively. No commit, deployment, restart or credential transfer.
+- Isolated Pi 1.10.0 version verified inside bubblewrap with an empty fixture.
+  Local Post Office rejected the general sender and found and reopened the
+  Jealousy archive from Dad-scoped text. SHA256 c2969e8f unchanged. Missing
+  auth failed closed. 25 display/library and 63 worker/Pi tests passed.
+  Gateway 257 passed including opt-in private registration, with two title
+  warnings in RequestWatch.php:307. Git whitespace clean.
+- Verified Project Bulletin Board_EG 523158d6 and blocked request readback.
+  Follow agent_bridge/docs/SHIORI.md for provider owner, worker operator and
+  tinman72 activation steps. Dad or EG still needs to confirm source stores
+  and verify live audio and display. No terminal or browser settings changed.
+
+## EG Chrome close — 2026-12-12 UTC
+- Closed only :2 window 8388610. Normal profile exit, YouTube in Sessions and Tabs, no Chrome process. Pre-close Sessions copy ~/.local/share/dad-session-H0RQI61P. Geometry unchanged 584×446 +28+17.
+- Recovery tmux automatically reattached tty2. Activated tty1 Bash 6466 and redrew at 80×30 with 8/8 and 2/2 margins. Physical readback unavailable. Leave Chrome closed.
+
+## EG Bridge administration — 2026-12-12 UTC
+- Dad Home Project Bulletin Board_EG 523158d6 → 0b2d7637. Verified one pending americansjury.com account item before Church inbox verification under Remaining to-dos. All prior text preserved. No provisioning or mail sent. Leave calibration draft unsent.
+
+## EG SQMC recovery check — 2026-12-13 01:00:34 UTC, dadscomputer
+- Tailscale Windows online, WSL last seen 2026-12-12 22:20:00 UTC. Strict batch SSH timed out on 100.102.209.100:2222. Windows 100.118.122.75:22 responded but Dad lacks a trusted ED25519 host key. No remote login, service or job verification, restart or queue change.
+- Supervisor repair owner should check wsl --list --verbose locally on SQMC and coordinate the documented recover-dashboard.timer path before any action. Verify both lane polls and original t_a832a53135d1ebae3b62721d claim. No duplicate repair.
+
+## EG Dad Home Notes — 2026-12-13 UTC
+- Saved It All Belongs to God (20261213-170558-db23). Verified unique title, exact text and both prior notes unchanged. Use --args - for stdin.
+
+## EG n8n diagnostic shadow — 2026-12-15 dadscomputer
+- Blocked before import. Personal lead-enrichment-n8n healthy, three inactive workflows, zero API keys. Claude SDK auth status exited 1. No independent verdict or approved metadata caller.
+- ~/bridge_workspaces/supervisor_n8n_prototype_20261213/REVIEW.md has digest, review and disable steps for observer.json. Original 36 fixture comparisons, five live_activity test functions and offline observer checks passed. ADW cbf29ec9 read from PostOfficeEventSource, no live n8n proof.
+- Next obtain authenticated independent review and owner-approved isolated feed and editor access. No supervisor or service changes.
+
+## EG observer placement correction — BATI only
+- Original observer digest matched and offline check passed. No copy, import or activation. Neither supervisor revision found in six local checkouts. Dad has no verified isolated transfer route and SDK Claude is logged out. Use authenticated BATI private intake, verify both hashes and independently review before any separate activation decision. Dad placement in REVIEW.md is obsolete.
+
+## EG observer direct transfer check — 2026-12-15 dadscomputer
+- Tailscale confirmed DESKTOP-SHDBATI 100.80.49.10 online. Port 2222 refused. Port 22 presented ED25519 SHA256:bN5xU9ac5GLdSXAry0100CeaFfXq6ERCm1jxFKYbyQQ (untrusted, compare locally on BATI). Strict SSH stopped before authentication. Dad's reverse Sheila forced command excludes SFTP/SCP.
+- No approved intake identified or files sent. BATI owner to verify host fingerprint and private intake and confirm an existing authorized transfer account. Original observer.json 1ee8217fd5d0dba03863b5160d0aaae382322baec7e23da727cbb8cc28b307bd and REVIEW.md a64f9ceabde592ce89e1bacdb893f3f57b7c5aae958e97d48bd6d2b73e4527b8 unchanged. No activation.
 
 ## ADW Diagnostic Observer on BATI — 2026-12-15 UTC, deployed
 - EG enrolled the dedicated Dad key under adamsl. Strict host fingerprint, SSH, SFTP and SCP verified. Keep the Dad source restriction. No daemon policy change. Dad main e0bc0ca and BATI main c96b87a differ. No synchronization, commit, or push.

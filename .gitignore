@@ -93,3 +93,5 @@ adws/adw_data/supervisor_audit/
 *.orig
 # n8n bridge inbox: real financial documents dropped for Mazda
 adws/adw_data/n8n_bridge/
+# Dad Home viewer selection and its other run-time state
+adws/dad_home/viewer_runtime/
