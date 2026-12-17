@@ -1,0 +1,19 @@
+[
+ {"machine": "BATI", "base": "http://127.0.0.1:5678", "unit": "adw-n8n.service",
+  "node": "/home/adamsl/.nvm/versions/node/v26.14.0/bin/node",
+  "cli": "/home/adamsl/.local/share/n8n/node_modules/.bin/n8n",
+  "data": "/home/adamsl/.n8n", "project": "YAkX4WzchN7bjxtW", "allow": ["127.0.0.1", "::1"]},
+ {"machine": "SQMC", "base": "http://127.0.0.1:5678", "unit": "adw-n8n.service",
+  "node": "/home/adamsl/.local/share/node/current/bin/node",
+  "cli": "/home/adamsl/.local/share/n8n/node_modules/.bin/n8n",
+  "data": "/home/adamsl/.n8n", "project": "StbvG3rZQzH1eyoT", "allow": ["127.0.0.1", "::1"]},
+ {"machine": "R46", "base": "http://127.0.0.1:5678", "unit": "adw-n8n.service",
+  "node": "/home/adamsl/.nvm/versions/node/v24.16.0/bin/node",
+  "cli": "/home/adamsl/.local/share/n8n/node_modules/.bin/n8n",
+  "data": "/home/adamsl/.n8n", "project": "BUHGPMmGLn3a9ew6", "allow": ["127.0.0.1", "::1"]},
+ {"machine": "DAD", "base": "http://100.100.229.107:5678", "unit": "lead-enrichment-n8n.service",
+  "node": "/home/adamsl/.local/share/lead-enrichment-n8n/runtime/bin/node",
+  "cli": "/home/adamsl/.local/share/lead-enrichment-n8n/app/node_modules/n8n/bin/n8n",
+  "data": "/home/adamsl/.local/share/lead-enrichment-n8n/data/.n8n", "project": "LP7xj4ROm0QEStsy",
+  "allow": ["127.0.0.1", "::1", "100.100.229.107"]}
+]

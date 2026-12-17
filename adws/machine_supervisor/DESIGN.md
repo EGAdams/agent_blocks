@@ -251,3 +251,15 @@ The Chrome relays are never in a unit list. The supervisor agent still may not r
 watchdog is the only thing that does, and only the units listed. The `watchdog` self-probe fails when the timer
 has not finished a run in 20 minutes, so Level 1 watches Level 3. Install with `adw_machine_watchdog.py --install`;
 read with `--status`.
+
+## Seen in n8n (2026-12-16)
+
+Each machine's n8n shows its supervisor's ADW runs as executions of "Machine Supervisor · <machine>", red when a run
+failed or never finished. Read `adws/supervisor_mirror/DESIGN.md`. The same day:
+
+- `adw.start()` installs a crash hook, so an exception nobody caught ends the run in the trace as `failed` with its
+  type and place. Before, it stayed `running` for ever (SQMC had about 200 of them).
+- `adw_machine_followup.py` and `adw_machine_escalations.py` answer `unreachable` when the Bridge cannot be reached,
+  instead of crashing. The escalations ADW is recorded as a run when it has something to say.
+- R46's `watchdog` check fails only after 4 watches: the timer needs up to 5 minutes after the computer wakes, and
+  the old limit woke a supervisor for nothing.

@@ -1,0 +1,17 @@
+[Unit]
+Description=n8n for R46's ADW workflows (127.0.0.1:5678)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/.local/share/n8n
+Environment=PATH=%h/.nvm/versions/node/v24.16.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Loopback only: nobody else on the network may reach its sign-in page.
+Environment=N8N_LISTEN_ADDRESS=127.0.0.1
+Environment=N8N_DIAGNOSTICS_ENABLED=false
+Environment=N8N_VERSION_NOTIFICATIONS_ENABLED=false
+ExecStart=%h/.local/share/n8n/node_modules/.bin/n8n start
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=default.target

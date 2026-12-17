@@ -1,0 +1,1654 @@
+{
+ "id": "machSupMirrorBATI",
+ "name": "Machine Supervisor · BATI",
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "machine-supervisor-run",
+    "responseMode": "onReceived",
+    "options": {
+     "ipWhitelist": "127.0.0.1,::1"
+    }
+   },
+   "name": "Supervisor ADW Ended",
+   "id": "8b29fd8e-2c12-58f7-9c81-b3c6e1bb9fc8",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    680
+   ],
+   "webhookId": "60b40fcb-4726-59ac-81a4-329960232fe5",
+   "notes": "BATI's mirror posts one supervisor ADW run that has ended. It answers this machine only.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "31b0cd28-0e06-55ed-ac24-4634db36f186",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.lane }}",
+          "rightValue": "watch",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "watch"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "56a7054b-3519-5911-b184-1b1aa38b563d",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.lane }}",
+          "rightValue": "supervise",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "supervise"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "66c2c7fe-39e0-5e87-9a8f-dd0976412208",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.lane }}",
+          "rightValue": "watchdog",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "watchdog"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "1d223779-6c36-5d84-9b34-934628c84a57",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.lane }}",
+          "rightValue": "todo",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "todo"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "95b837d5-099f-5571-9983-86d1072acbad",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.lane }}",
+          "rightValue": "messages",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "messages"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "49762a21-c940-5cb2-84eb-ddae5b5ff4b4",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.lane }}",
+          "rightValue": "mail",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "mail"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "5fe3e89e-b7ec-52e3-a7f3-2357d79dffeb",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.lane }}",
+          "rightValue": "requests",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "requests"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "367856d5-0594-5e08-844f-90fababa3def",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.lane }}",
+          "rightValue": "routine",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "routine"
+      }
+     ]
+    },
+    "options": {
+     "fallbackOutput": "extra",
+     "renameFallbackOutput": "other"
+    }
+   },
+   "name": "Which ADW",
+   "id": "80c3ef62-1a8f-58e5-aa34-8624393bde11",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.2,
+   "position": [
+    260,
+    680
+   ]
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify((r => ({ machine: r.machine, adw: r.adw, adw_id: r.adw_id, task_id: r.task_id, started: r.started, ended: r.ended, seconds: r.seconds, outcome: r.outcome, state: r.state, retryable: r.retryable, line: r.line, error_type: r.error_type, where: r.where, repeats: r.repeats, repeat_adw_ids: r.repeat_adw_ids, recovered_after: r.recovered_after, look: r.look }))($('Supervisor ADW Ended').item.json.body)) }}",
+    "options": {}
+   },
+   "name": "Watch the Checks",
+   "id": "57f1f3e2-2a9c-55b2-aeb0-51abde2ee617",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    520,
+    0
+   ],
+   "notes": "Cron, every 2 minutes, no model. Looks at every check in machines.json and wakes the supervisor.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify((r => ({ incident: r.incident?.id, status: r.incident?.status, drill: r.incident?.drill, failing: r.incident?.failing, run: { machine: r.machine, adw: r.adw, adw_id: r.adw_id, task_id: r.task_id, started: r.started, ended: r.ended, seconds: r.seconds, outcome: r.outcome, state: r.state, retryable: r.retryable, line: r.line, error_type: r.error_type, where: r.where, repeats: r.repeats, repeat_adw_ids: r.repeat_adw_ids, recovered_after: r.recovered_after, look: r.look } }))($('Supervisor ADW Ended').item.json.body)) }}",
+    "options": {}
+   },
+   "name": "Incident Opened",
+   "id": "e15e7f2c-3656-543b-be92-2d947855d173",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    520,
+    170
+   ],
+   "notes": "The supervisor wakes for one incident: this machine's, then each peer's.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify((r => ({ machine: r.machine, adw: r.adw, adw_id: r.adw_id, task_id: r.task_id, started: r.started, ended: r.ended, seconds: r.seconds, outcome: r.outcome, state: r.state, retryable: r.retryable, line: r.line, error_type: r.error_type, where: r.where, repeats: r.repeats, repeat_adw_ids: r.repeat_adw_ids, recovered_after: r.recovered_after, look: r.look }))($('Supervisor ADW Ended').item.json.body)) }}",
+    "options": {}
+   },
+   "name": "Level-3 Watchdog",
+   "id": "c2fcfe3d-ebf7-5b1f-8203-bc6ad4805dd5",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    520,
+    340
+   ],
+   "notes": "Every 5 minutes, no model. Failed units, hung supervisor ADWs, a stale watch.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify((r => ({ machine: r.machine, adw: r.adw, adw_id: r.adw_id, task_id: r.task_id, started: r.started, ended: r.ended, seconds: r.seconds, outcome: r.outcome, state: r.state, retryable: r.retryable, line: r.line, error_type: r.error_type, where: r.where, repeats: r.repeats, repeat_adw_ids: r.repeat_adw_ids, recovered_after: r.recovered_after, look: r.look }))($('Supervisor ADW Ended').item.json.body)) }}",
+    "options": {}
+   },
+   "name": "Todo",
+   "id": "e894ae29-3478-54f4-af17-45d9f61ef9a6",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    520,
+    510
+   ],
+   "notes": "Work given to this machine's supervisor.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify((r => ({ machine: r.machine, adw: r.adw, adw_id: r.adw_id, task_id: r.task_id, started: r.started, ended: r.ended, seconds: r.seconds, outcome: r.outcome, state: r.state, retryable: r.retryable, line: r.line, error_type: r.error_type, where: r.where, repeats: r.repeats, repeat_adw_ids: r.repeat_adw_ids, recovered_after: r.recovered_after, look: r.look }))($('Supervisor ADW Ended').item.json.body)) }}",
+    "options": {}
+   },
+   "name": "Messages Between Supervisors",
+   "id": "24dbadf0-8ff7-5833-bfeb-20f921658bd9",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    520,
+    680
+   ],
+   "notes": "Handoffs in and out, alerts, and SQMC's collection from Dad's computer.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify((r => ({ machine: r.machine, adw: r.adw, adw_id: r.adw_id, task_id: r.task_id, started: r.started, ended: r.ended, seconds: r.seconds, outcome: r.outcome, state: r.state, retryable: r.retryable, line: r.line, error_type: r.error_type, where: r.where, repeats: r.repeats, repeat_adw_ids: r.repeat_adw_ids, recovered_after: r.recovered_after, look: r.look }))($('Supervisor ADW Ended').item.json.body)) }}",
+    "options": {}
+   },
+   "name": "Mail to EG",
+   "id": "2462a962-b17f-5488-b0e4-c53d45dbb941",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    520,
+    850
+   ],
+   "notes": "Sent, held or refused.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify((r => ({ machine: r.machine, adw: r.adw, adw_id: r.adw_id, task_id: r.task_id, started: r.started, ended: r.ended, seconds: r.seconds, outcome: r.outcome, state: r.state, retryable: r.retryable, line: r.line, error_type: r.error_type, where: r.where, repeats: r.repeats, repeat_adw_ids: r.repeat_adw_ids, recovered_after: r.recovered_after, look: r.look }))($('Supervisor ADW Ended').item.json.body)) }}",
+    "options": {}
+   },
+   "name": "Idle Bridge Requests",
+   "id": "b963a477-c474-5974-9a25-afde5111e191",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    520,
+    1020
+   ],
+   "notes": "SQMC only: looks at idle requests, and works one at a time.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify((r => ({ from: r.started, to: r.ended, summary: r.line, runs: r.routine }))($('Supervisor ADW Ended').item.json.body)) }}",
+    "options": {}
+   },
+   "name": "Routine Runs (30 min)",
+   "id": "dc93b0d0-c30f-5bd7-b21f-15742263d2c5",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    520,
+    1190
+   ],
+   "notes": "Counts of the runs that went well and did nothing, and proof that the mirror is alive.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify((r => ({ machine: r.machine, adw: r.adw, adw_id: r.adw_id, task_id: r.task_id, started: r.started, ended: r.ended, seconds: r.seconds, outcome: r.outcome, state: r.state, retryable: r.retryable, line: r.line, error_type: r.error_type, where: r.where, repeats: r.repeats, repeat_adw_ids: r.repeat_adw_ids, recovered_after: r.recovered_after, look: r.look }))($('Supervisor ADW Ended').item.json.body)) }}",
+    "options": {}
+   },
+   "name": "Other ADW",
+   "id": "1c158a1a-a674-5f51-bfe4-a4e85a9dcba9",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    520,
+    1360
+   ],
+   "notes": "A supervisor ADW with no lane of its own yet.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "66ef9756-fc3d-54d0-95ed-ffa528435b6d",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.incident?.next ?? 'end' }}",
+          "rightValue": "rung 1",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "rung 1"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "474f5366-2533-5edb-a76b-b433180c4302",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.incident?.next ?? 'end' }}",
+          "rightValue": "rung 2",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "rung 2"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "94aab42a-3ad1-590c-b776-6a99942428f8",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.incident?.next ?? 'end' }}",
+          "rightValue": "rung 3",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "rung 3"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "86431c42-6ed1-508b-b3e8-c8c2ce42859b",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.incident?.next ?? 'end' }}",
+          "rightValue": "fixed",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "fixed"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "382baabb-2014-5e3e-938c-cac4f284ab70",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.incident?.next ?? 'end' }}",
+          "rightValue": "mail",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "mail"
+      }
+     ]
+    },
+    "options": {
+     "fallbackOutput": "extra",
+     "renameFallbackOutput": "end"
+    }
+   },
+   "name": "Who Was Woken",
+   "id": "878d82d8-e5bd-5adc-970d-da521ce75af4",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.2,
+   "position": [
+    780,
+    170
+   ]
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify(($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 1).at(-1) ?? {}) }}",
+    "options": {}
+   },
+   "name": "Rung 1",
+   "id": "2c2e0e30-1c30-59be-b532-b9c59a73aa9a",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    1040,
+    170
+   ],
+   "notes": "This machine's supervisor. Code rechecks after it.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "59c78af6-c866-53b4-930a-9bdae5faa0b4",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 1).at(-1))?.next ?? 'end' }}",
+          "rightValue": "rung 1",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "rung 1"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "f208742e-c0df-562d-8d09-222454020fc2",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 1).at(-1))?.next ?? 'end' }}",
+          "rightValue": "rung 2",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "rung 2"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "dd2e38d5-8392-5bd4-8d17-53199213a13a",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 1).at(-1))?.next ?? 'end' }}",
+          "rightValue": "rung 3",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "rung 3"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "f4b4b17f-661a-5232-a101-14ac84efbeba",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 1).at(-1))?.next ?? 'end' }}",
+          "rightValue": "fixed",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "fixed"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "cc8e9cc3-a7a8-564d-9831-bf231b4ac71f",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 1).at(-1))?.next ?? 'end' }}",
+          "rightValue": "mail",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "mail"
+      }
+     ]
+    },
+    "options": {
+     "fallbackOutput": "extra",
+     "renameFallbackOutput": "end"
+    }
+   },
+   "name": "After Rung 1",
+   "id": "aeaee6e5-aef7-54b4-b59d-328c4d74a8fc",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.2,
+   "position": [
+    1300,
+    170
+   ]
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify(($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 2).at(-1) ?? {}) }}",
+    "options": {}
+   },
+   "name": "Rung 2",
+   "id": "b49a6283-97da-5209-a2a5-8c43fd8c3dea",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    1560,
+    170
+   ],
+   "notes": "The next machine's supervisor, over SSH. Code rechecks after it.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "f6473e38-0635-50e2-b8ab-2c14e3001de8",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 2).at(-1))?.next ?? 'end' }}",
+          "rightValue": "rung 1",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "rung 1"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "fd4c0ec2-af1c-5e3f-aac4-1f0500e9232e",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 2).at(-1))?.next ?? 'end' }}",
+          "rightValue": "rung 2",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "rung 2"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "fb8ac2dc-aa02-5df3-8545-113f62f09547",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 2).at(-1))?.next ?? 'end' }}",
+          "rightValue": "rung 3",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "rung 3"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "85333b8b-13c4-5d1d-86f0-71e69e7c179a",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 2).at(-1))?.next ?? 'end' }}",
+          "rightValue": "fixed",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "fixed"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "7787c47f-6f97-5ae9-a713-519e3fe0ee49",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 2).at(-1))?.next ?? 'end' }}",
+          "rightValue": "mail",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "mail"
+      }
+     ]
+    },
+    "options": {
+     "fallbackOutput": "extra",
+     "renameFallbackOutput": "end"
+    }
+   },
+   "name": "After Rung 2",
+   "id": "cf58ddaf-6392-50f0-ace1-a771f56ae526",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.2,
+   "position": [
+    1820,
+    170
+   ]
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify(($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 3).at(-1) ?? {}) }}",
+    "options": {}
+   },
+   "name": "Rung 3",
+   "id": "61e306dd-a4d6-5537-a8bb-d0d5e63dcbdc",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    2080,
+    170
+   ],
+   "notes": "The third machine's supervisor. Code rechecks after it.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "e03c7618-537c-54ca-b05d-f7706bd56172",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 3).at(-1))?.next ?? 'end' }}",
+          "rightValue": "rung 1",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "rung 1"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "cc7d089c-4003-59e5-a939-7ed1f726e78f",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 3).at(-1))?.next ?? 'end' }}",
+          "rightValue": "rung 2",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "rung 2"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "72dfcce5-91f0-5a76-90ed-76ca929e385c",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 3).at(-1))?.next ?? 'end' }}",
+          "rightValue": "rung 3",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "rung 3"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "6fadcfce-be9d-5fe8-8388-85c8869dc13f",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 3).at(-1))?.next ?? 'end' }}",
+          "rightValue": "fixed",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "fixed"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "f0815a7a-17ec-5b7f-a74c-01bfae0054a5",
+          "leftValue": "={{ (($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.rung === 3).at(-1))?.next ?? 'end' }}",
+          "rightValue": "mail",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "mail"
+      }
+     ]
+    },
+    "options": {
+     "fallbackOutput": "extra",
+     "renameFallbackOutput": "end"
+    }
+   },
+   "name": "After Rung 3",
+   "id": "dcf1ede1-0144-523a-912d-63bbd5bc0f7b",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.2,
+   "position": [
+    2340,
+    170
+   ]
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify({ incident: $('Supervisor ADW Ended').item.json.body.incident?.id, status: $('Supervisor ADW Ended').item.json.body.incident?.status, fixed_by: ($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).filter(a => a.fixed).map(a => a.machine) }) }}",
+    "options": {}
+   },
+   "name": "Repaired",
+   "id": "30583e3f-abf1-5449-b5dd-cb63d50a8720",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    2600,
+    0
+   ],
+   "notes": "Every failing check passed again.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify({ incident: $('Supervisor ADW Ended').item.json.body.incident?.id, needs: ($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).map(a => a.machine + ': ' + a.needs), still_failing: ($('Supervisor ADW Ended').item.json.body.incident?.rungs ?? []).at(-1)?.still_failing }) }}",
+    "options": {}
+   },
+   "name": "High Priority Mail",
+   "id": "edf3b0f4-3805-53d3-8dd1-7bf38a05eb78",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    2600,
+    170
+   ],
+   "notes": "No supervisor repaired it. EG is sent a prompt for a more capable agent.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "dcd69dd7-5308-578a-8e69-e6d201752145",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.outcome }}",
+          "rightValue": "succeeded",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "succeeded"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "loose",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "02ffa861-3540-569b-86b7-11aa4a050b8f",
+          "leftValue": "={{ $('Supervisor ADW Ended').item.json.body.outcome }}",
+          "rightValue": "failed",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "failed"
+      }
+     ]
+    },
+    "options": {
+     "fallbackOutput": "extra",
+     "renameFallbackOutput": "unfinished"
+    }
+   },
+   "name": "How It Ended",
+   "id": "59de1175-ce19-55ae-ad8d-f0cfb7bb2186",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.2,
+   "position": [
+    2860,
+    680
+   ]
+  },
+  {
+   "parameters": {
+    "mode": "raw",
+    "jsonOutput": "={{ JSON.stringify((r => ({ machine: r.machine, adw: r.adw, adw_id: r.adw_id, task_id: r.task_id, started: r.started, ended: r.ended, seconds: r.seconds, outcome: r.outcome, state: r.state, retryable: r.retryable, line: r.line, error_type: r.error_type, where: r.where, repeats: r.repeats, repeat_adw_ids: r.repeat_adw_ids, recovered_after: r.recovered_after, look: r.look }))($('Supervisor ADW Ended').item.json.body)) }}",
+    "options": {}
+   },
+   "name": "ADW Finished",
+   "id": "121df353-de87-5bed-b99b-e35464a701c5",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    3120,
+    510
+   ],
+   "notes": "The run did what it was for.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "errorType": "errorMessage",
+    "errorMessage": "={{ $('Supervisor ADW Ended').item.json.body.machine + ' ' + $('Supervisor ADW Ended').item.json.body.adw + ' [' + $('Supervisor ADW Ended').item.json.body.adw_id + '] ' + $('Supervisor ADW Ended').item.json.body.state + ': ' + $('Supervisor ADW Ended').item.json.body.line + ($('Supervisor ADW Ended').item.json.body.repeats ? ' (and ' + $('Supervisor ADW Ended').item.json.body.repeats + ' more like it)' : '') }}"
+   },
+   "name": "ADW Failed",
+   "id": "17fb8447-8391-5812-bbb3-683e79c07fe4",
+   "type": "n8n-nodes-base.stopAndError",
+   "typeVersion": 1,
+   "position": [
+    3120,
+    680
+   ],
+   "notes": "The ADW said it failed, or an exception ended it. The node before holds the whole record.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "errorType": "errorMessage",
+    "errorMessage": "={{ $('Supervisor ADW Ended').item.json.body.machine + ' ' + $('Supervisor ADW Ended').item.json.body.adw + ' [' + $('Supervisor ADW Ended').item.json.body.adw_id + '] ' + $('Supervisor ADW Ended').item.json.body.line }}"
+   },
+   "name": "ADW Never Finished",
+   "id": "de2533c3-ea2b-5aff-a071-26c4beea3156",
+   "type": "n8n-nodes-base.stopAndError",
+   "typeVersion": 1,
+   "position": [
+    3120,
+    850
+   ],
+   "notes": "Its process is gone and it recorded no ending.",
+   "notesInFlow": true
+  },
+  {
+   "parameters": {
+    "width": 620,
+    "height": 250,
+    "content": "## Machine Supervisor · BATI\nEach execution is **one supervisor ADW run**. Red means that run failed or never finished. Open the lane's node for its adw_id, its answer and where to read more.\n\nThe same failure again within the hour is counted, not shown. Runs that only looked are in **Routine Runs**, every 30 minutes; if those stop, the mirror has stopped.\n\nRunning this workflow again repeats the picture, never the repair."
+   },
+   "name": "Read Me",
+   "id": "3dd67070-59b0-570d-8a98-e7cad287cd29",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    0,
+    -320
+   ]
+  }
+ ],
+ "connections": {
+  "Supervisor ADW Ended": {
+   "main": [
+    [
+     {
+      "node": "Which ADW",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Which ADW": {
+   "main": [
+    [
+     {
+      "node": "Watch the Checks",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Incident Opened",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Level-3 Watchdog",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Todo",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Messages Between Supervisors",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Mail to EG",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Idle Bridge Requests",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Routine Runs (30 min)",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Other ADW",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Watch the Checks": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Incident Opened": {
+   "main": [
+    [
+     {
+      "node": "Who Was Woken",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Level-3 Watchdog": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Todo": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Messages Between Supervisors": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Mail to EG": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Idle Bridge Requests": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Routine Runs (30 min)": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Other ADW": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Who Was Woken": {
+   "main": [
+    [
+     {
+      "node": "Rung 1",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Rung 2",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Rung 3",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Repaired",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "High Priority Mail",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Rung 1": {
+   "main": [
+    [
+     {
+      "node": "After Rung 1",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "After Rung 1": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Rung 2",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Rung 3",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Repaired",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "High Priority Mail",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Rung 2": {
+   "main": [
+    [
+     {
+      "node": "After Rung 2",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "After Rung 2": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Rung 3",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Repaired",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "High Priority Mail",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Rung 3": {
+   "main": [
+    [
+     {
+      "node": "After Rung 3",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "After Rung 3": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Repaired",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "High Priority Mail",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Repaired": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "High Priority Mail": {
+   "main": [
+    [
+     {
+      "node": "How It Ended",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "How It Ended": {
+   "main": [
+    [
+     {
+      "node": "ADW Finished",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "ADW Failed",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "ADW Never Finished",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "active": false,
+ "pinData": {
+  "Supervisor ADW Ended": [
+   {
+    "json": {
+     "headers": {},
+     "body": {
+      "schema_version": 1,
+      "machine": "TEST",
+      "lane": "watch",
+      "title": "pinned example: FAILED",
+      "outcome": "failed",
+      "adw": "watch",
+      "adw_id": "00000000",
+      "started": "2026-12-16T12:00:00Z",
+      "ended": "2026-12-16T12:00:03Z",
+      "seconds": 3,
+      "state": "permanent_failure",
+      "retryable": false,
+      "line": "a pinned example, not a real run",
+      "repeats": 0,
+      "incident": null,
+      "look": [
+       "run.log"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "saveDataSuccessExecution": "all",
+  "saveDataErrorExecution": "all",
+  "saveManualExecutions": true,
+  "callerPolicy": "none",
+  "executionTimeout": 60
+ },
+ "meta": {
+  "generatedBy": "adws/supervisor_mirror/workflow.py"
+ },
+ "tags": []
+}

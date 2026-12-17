@@ -6,6 +6,7 @@ caller, and none of them needs a model to start: the cron ones never reach one a
 from __future__ import annotations
 
 import json
+import sys
 import uuid
 from pathlib import Path
 
@@ -27,10 +28,24 @@ def start(name: str, quiet: bool = False, *, task_id: str | None = None) -> tupl
         "adw.run", f"adw.run:{adw_id}", implementation="machine_supervisor",
         label=name, run_id=adw_id, adw_id=adw_id, task_id=task_id, inputs={"machine": kit.catalog.me().name},
     )
+    _record_a_crash(kit.run_trace)
     if quiet:
         kit.log.quiet()
     kit.log.line(f"[{adw_id}] {name} on {kit.catalog.me().name}")
     return adw_id, kit
+
+
+def _record_a_crash(trace: Trace) -> None:
+    """An exception nobody caught still ends the run in the trace, with its type and place; without this the run
+    stays "running" for ever. The traceback is printed as before."""
+    before = sys.excepthook
+
+    def hook(kind, error, where) -> None:
+        if not trace.done:
+            trace.fail(error, outputs={"state": "permanent_failure", "verified": False, "retryable": False})
+        before(kind, error, where)
+
+    sys.excepthook = hook
 
 
 def finish(json_out: str | None, ok: bool, line: str, data: dict | None = None, adw_id: str = "",

@@ -11,6 +11,7 @@ A pass with nothing new to check runs no model. It never writes to the Gateway, 
 """
 import sys
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
@@ -20,7 +21,13 @@ from machine_supervisor.adw import finish, start                         # noqa:
 
 def main() -> int:
     adw_id, kit = start("followup")
-    outcome = kit.followup.run()
+    try:
+        outcome = kit.followup.run()
+    except HTTPError:                                                    # the Gateway answered, and refused
+        raise
+    except (URLError, TimeoutError, ConnectionError) as error:
+        return finish(None, False, f"Bridge unavailable, retry on next pass: {getattr(error, 'reason', error)}",
+                      adw_id=adw_id, state="unreachable", trace=kit.run_trace)
     line = (f"{outcome.open} open, {outcome.idle} idle; checked {len(outcome.checked)}"
             + (f"; daily summary {outcome.mailed}" if outcome.mailed else ""))
     state = outcome.state or ("completed" if outcome.checked or outcome.mailed else "no_work")
