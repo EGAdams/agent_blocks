@@ -4,6 +4,12 @@ nav a { color: #e5e7eb; text-decoration: none; padding: 8px 14px; border-radius:
 nav a[aria-current="page"] { background: #fff; color: #111; font-weight: 700; }
 main { padding: 0 16px 32px; }
 .current-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.current-note-text details { margin-block: 0.6rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
+.current-note-text summary { padding: 0.75rem 1rem; font-weight: 650; cursor: pointer; }
+.current-note-text summary:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -3px; border-radius: 8px; }
+.note-section { padding: 0 1rem 0.5rem; }
+.note-command pre { margin: 0 0 0.5rem; padding: 0.75rem; background: #eef2f7; border-radius: 6px; white-space: pre-wrap; }
+.note-command [role="status"] { margin-inline-start: 0.6rem; }
 #status { margin: 6px 16px; min-height: 1.5em; color: #374151; }
 #status.bad { color: #b91c1c; font-weight: 700; }
 button { font: inherit; padding: 6px 14px; border: 1px solid #9ca3af; border-radius: 6px; background: #fff; cursor: pointer; }
