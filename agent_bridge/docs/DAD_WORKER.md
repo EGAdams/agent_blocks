@@ -209,3 +209,24 @@ Run from `lancedb_memory/` with PHP CLI and PDO SQLite installed.
 BRIDGE_TEST_PHP="$(command -v php)" python -m pytest -q -s \
   agent_bridge_worker/tests/test_websocket_wake.py
 ```
+
+## Lady Cash
+
+Use the existing lady-cash agent for all browser work. See dad_gui/README.md for its role, authorization rules and current command limits.
+
+Deploy LadyCashTools.php, Bootstrap.php and AlertWatch.php together.
+The gateway owner must add this card to the private gateway configuration.
+
+    {"name":"lady-cash","display_name":"Lady Cash","description":"Lady Cash (lady-cash) owns all browser operations on Dad’s computer, including website navigation, page retrieval, search, scraping and extraction of permitted accessible content, scrolling, clicking, tabs, zoom, window controls and browser session management. Respect site access controls. Keep credentials, cookies and tokens out of prompts, logs and results. Require explicit authorization for each consequential action. Keep CDP local to the private Chrome pipe. Currently limited to fixed commands.","operations":["implement"],"workspaces":["lady-cash"],"write_workspaces":["lady-cash"]}
+
+Protect the agent and pin it only to Dad's machine worker. Grant only the
+intended chatgpt-bridge client the matching agent, workspace and implement
+operation with workspace_write. Keep dad-computer read-only. Reload the
+machine worker after active tasks finish. Use the next normal dad_gui/start
+session. Never retrofit debugging onto a running browser.
+
+Verify lady_cash_control with {"command":"status"} and follow its task ID
+through progress and completion. Expect rect [584,446,28,17]. Commands run
+directly on the authenticated machine worker without Codex. The Bridge
+queue still applies. Check 10s queued and 5s running alerts. See
+dad_gui/README.md for commands. Remove the grant to disable remote control.

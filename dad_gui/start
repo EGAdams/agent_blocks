@@ -1,0 +1,34 @@
+#!/bin/bash
+set -eu
+here=$(dirname "$(realpath "$0")")
+chrome=/opt/google/chrome/chrome
+case ${1:-check} in
+check|start)
+    missing=0
+    for program in startx xauth xrandr i3 i3-msg /usr/lib/xorg/Xorg "$chrome"; do
+        command -v "$program" >/dev/null || { echo "Missing $program"; missing=1; }
+    done
+    [[ $(cat /sys/class/graphics/fb0/virtual_size) == 640,480 ]] || exit 1
+    (( missing == 0 )) || exit 1
+    "$here/../lancedb_memory/.venv/bin/python" -c "import sys; sys.path.insert(0, sys.argv[1]); import lady_cash" "$here/../adws"
+    i3 -C -c "$here/i3.conf"
+    [[ ${1:-check} == start ]] || exit 0
+    [[ $EUID != 0 && $(tty) == /dev/tty2 && $(cat /sys/class/tty/tty0/active) == tty2 && -z ${DISPLAY:-} && -z ${WAYLAND_DISPLAY:-} ]] || exit 1
+    exec startx "$here/start" session -- /usr/lib/xorg/Xorg :2 vt2 -keeptty -nolisten tcp
+    ;;
+session)
+    [[ $EUID != 0 && ${DISPLAY:-} == :2 && $(cat /sys/class/tty/tty0/active) == tty2 ]] || exit 1
+    xrandr --current | grep -q 'current 640 x 480,' || exit 1
+    i3 -c "$here/i3.conf" &
+    wm=$!
+    trap 'kill "$wm" 2>/dev/null || true' EXIT
+    for attempt in {1..50}; do
+        i3-msg -t get_version >/dev/null 2>&1 && break
+        sleep .1
+    done
+    i3-msg -t get_version >/dev/null
+    "$here/../lancedb_memory/.venv/bin/python" "$here/../adws/lady_cash.py" serve &
+    wait -n
+    ;;
+*) exit 2 ;;
+esac

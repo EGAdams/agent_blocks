@@ -6,10 +6,15 @@ use AgentBridge\Principal;
 use AgentBridge\SqliteRequestStore;
 use AgentBridge\AlertViewers;
 
-function isolationWorld(): World
+function isolationWorld(bool $browser = false): World
 {
     $agents = [];
     $dadAgents = ['dad-computer', 'dad-codex', 'dad-notes'];
+    if ($browser) {
+        $dadAgents[] = 'lady-cash';
+        $agents[] = ['name' => 'lady-cash', 'display_name' => 'Lady Cash', 'description' => 'synthetic',
+                     'operations' => ['implement'], 'workspaces' => ['lady-cash'], 'write_workspaces' => ['lady-cash']];
+    }
     $operations = ['inspect', 'explain', 'search_memory', 'implement', 'scan', 'print', 'print_cancel', 'print_status', 'print_discover'];
     foreach (['codex' => 'agent_blocks', 'dad-computer' => 'dad-computer', 'dad-codex' => 'dad-codex',
               'browser' => 'browser', 'chatgpt-relay' => 'chatgpt-relay', 'notes' => 'notes',
@@ -280,5 +285,17 @@ test('Dad diagnostic uses the scoped inspect lane and refuses arbitrary commands
         eq('queued', $result['structuredContent']['state']);
         ok(isset($result['structuredContent']['task_id']), 'dispatch receipt');
         eq(false, $result['structuredContent']['ready']);
+    }
+});
+
+test('Lady Cash requires a card and only accepts fixed browser commands', function () {
+    $name = 'lady_cash_control';
+    $w = isolationWorld();
+    ok(!in_array($name, toolNames($w, $w->client2), true), 'hidden without card');
+    $w = isolationWorld(true);
+    eq(true, tool($w, $name, ['command' => 'eval'], $w->client2)['isError']);
+    foreach (\AgentBridge\LadyCashTools::COMMANDS as $cmd) {
+        $result = tool($w, $name, ['command' => $cmd], $w->client2);
+        eq('queued', $result['structuredContent']['state']);
     }
 });

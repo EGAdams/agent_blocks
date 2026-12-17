@@ -23,6 +23,7 @@ require_once __DIR__ . '/BrowserTools.php';
 require_once __DIR__ . '/RelayTools.php';
 require_once __DIR__ . '/NotesTools.php';
 require_once __DIR__ . '/DadDiagnosticTools.php';
+require_once __DIR__ . '/LadyCashTools.php';
 require_once __DIR__ . '/AndroidTools.php';
 require_once __DIR__ . '/BatiTools.php';
 require_once __DIR__ . '/UploadStore.php';
@@ -160,6 +161,7 @@ final class Bootstrap
                                   new RelayTools($client, $clientScopes, $audit, $grants,
                                                  (int) ($config['relay_wait_seconds'] ?? 45)),
                                   [$notes, new DadDiagnosticTools($client, $clientScopes, $audit, $grants, 0),
+                                   new LadyCashTools($client, $clientScopes, $audit, $grants, 0),
                                    new UploadTools($notes, $uploads, $blobs, $audit, $fetcher), new AlertTools($watch, $viewers),
                                    new RequestTools($requests, $viewers),
                                    new AndroidTools($client, $clientScopes, $audit, $grants,

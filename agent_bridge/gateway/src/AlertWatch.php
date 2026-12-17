@@ -172,6 +172,7 @@ final class QueueWatchPolicy
     {
         $terminal = $task['agent'] === 'dad-computer'
             && (self::json($task['prompt'] ?? null)['computer'] ?? null) === 'diagnostic';
+        $terminal = $terminal || $task['agent'] === 'lady-cash';
         $age    = $now - (int) $task['created_at'];
         $device = in_array($task['agent'], self::DEVICE_AGENTS, true);
         $what   = self::describe($task);

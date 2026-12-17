@@ -1,0 +1,79 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+here=$(dirname "$(realpath "$0")")
+active() {
+    [[ $EUID != 0 && $(tty) == /dev/tty1 &&
+       $(cat /sys/class/tty/tty0/active) == tty1 && $(stty size) == '30 80' ]]
+}
+metadata() {
+    base=https://dl.google.com/linux/chrome/deb
+    dist=$base/dists/stable
+    key=EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796
+    export GNUPGHOME=$work
+    curl -qfsS https://dl.google.com/linux/linux_signing_key.pub -o key.asc
+    gpg --batch --import key.asc
+    gpg --export "$key" > google.gpg
+    curl -qfsS "$dist/InRelease" -o InRelease
+    gpgv --keyring ./google.gpg --output Release InRelease
+    curl -qfsS "$dist/main/binary-amd64/Packages" -o Packages
+    awk 'length($1)==64 && $3=="main/binary-amd64/Packages"{print $1," Packages"}' Release | sha256sum -c -
+    awk -v RS='' '/^Package: google-chrome-stable\n/' Packages > stable
+    deb=$(awk '/^Filename:/{print $2}' stable)
+    [[ $deb =~ ^pool/main/g/google-chrome-stable/google-chrome-stable_[0-9.-]+_amd64.deb$ ]]
+    grep '^Version:' stable
+}
+run() {
+    printf '$ %q ' "$1"
+    printf '%q ' "${@:2}"
+    echo
+    "$@"
+}
+install_gui() {
+    set -x
+    metadata
+    curl -qfS --no-progress-meter "$base/$deb" -o chrome.deb
+    awk '/^SHA256:/{print $2," chrome.deb"}' stable | sha256sum -c -
+    chmod 711 "$work"
+    chmod 644 chrome.deb
+    set +x
+    active
+    run sudo apt-get update --error-on=any
+    run apt-get -s "${opts[@]}" install "${packages[@]}"
+}
+confirm_install() {
+    printf '\n        Type yes and press Enter to install. ' >/dev/tty
+    read -r answer </dev/tty
+    [[ $answer == yes ]] || exit 2
+    active
+    run sudo apt-get -y "${opts[@]}" install "${packages[@]}"
+    echo 'APT exit 0'
+    run dpkg-query -W google-chrome-stable i3-wm xserver-xorg-core
+    run google-chrome-stable --version
+    run "$here/start" check
+}
+[[ $EUID != 0 ]] || exit 1
+if [[ ${1:-} != --metadata ]]; then
+    active || { echo 'Run locally on active 80x30 TTY1 only.'; exit 1; }
+fi
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+if [[ ${1:-} == --metadata ]]; then metadata; exit; fi
+trap 'rc=$?; printf "\n        Installer exit %d\n\0337\033[r\0338        " "$rc"; rm -rf -- "$work"' EXIT
+printf '\033[H\033[2J\033[3;28r\033[3;9H$ sudo -v\n        '
+sudo -v
+display_output() {
+python3 -u -c '
+import sys
+sys.path.insert(0,sys.argv[1])
+from dad_pty_demo import format_display
+for line in sys.stdin.buffer:
+    sys.stdout.buffer.write(format_display(line, columns=80))
+' "$here/../adws"
+}
+packages=(./chrome.deb xserver-xorg-core xserver-xorg-input-libinput xinit xauth
+          x11-xserver-utils i3-wm xkb-data x11-xkb-utils fonts-dejavu-core)
+opts=(--no-remove --no-install-recommends -o Dpkg::Use-Pty=0 -o APT::Color=0)
+install_gui 2>&1 | display_output
+confirm_install 2>&1 | display_output

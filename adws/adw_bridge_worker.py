@@ -517,6 +517,11 @@ def build_machine_application( base_url: str, worker_id: str, hooks: Any = None,
     if machine.agent.endswith( "-computer" ):
         caps = { machine.agent: { "inspect": False }}                # status only: nothing on that machine is written
     workdirs = { machine.agent: workdir }
+    if machine.hostname == "dadscomputer" and machine.agent == "dad-computer":
+        from lady_cash_agent import LadyCash, NAME as browser_name
+        agents[ browser_name ] = LadyCash( gateway.event )
+        caps[ browser_name ] = { "implement": True }
+        workdirs[ browser_name ] = workdir
     if machine.alias == "R46":
         from agent_bridge_worker.download_publisher import DownloadPublisher
         from agent_bridge_worker.r46_terminal_agent import NAME, LocalTerminalAdw, R46TerminalAgent
