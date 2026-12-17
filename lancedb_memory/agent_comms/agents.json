@@ -479,6 +479,30 @@
       "capabilities": []
     },
     {
+      "name": "shiori",
+      "display_name": "Shiori, Dad’s librarian",
+      "runtime": "shiori",
+      "settings": {
+        "script": "adws/adw_shiori.py",
+        "command": [ "/home/adamsl/agent_blocks/lancedb_memory/.venv/bin/python" ],
+        "request_stdin": true,
+        "model": "openai-codex/gpt-6-sol",
+        "binary": "/home/adamsl/.local/share/shiori/runtime/bin/pi",
+        "install_dir": "/home/adamsl/.local/share/shiori/runtime",
+        "pi_home": "/home/adamsl/.local/share/shiori/agent",
+        "pi_source_home": "/home/adamsl/.local/share/shiori/login",
+        "workdir": "/home/adamsl/.local/share/shiori/workspace",
+        "write_workdir": "/home/adamsl/.local/share/shiori/workspace",
+        "timeout_seconds": 45,
+        "safe_failure": "Shiori lookup unavailable."
+      },
+      "accepts_from": [ "dad-chatgpt-bridge" ],
+      "capabilities": [
+        { "task_type": "inspect", "description": "Find notes and studies by keywords or open a saved study page with Shiori",
+          "writes": false, "idempotent": true }
+      ]
+    },
+    {
       "name": "cashy-dad",
       "display_name": "Cashy on Dad’s computer",
       "runtime": "adw",

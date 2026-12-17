@@ -477,7 +477,7 @@ class NoEvents:
 
 
 # These agents use Dad's private Bridge principal, including for Post Office dispatch.
-DAD_PRIVATE_AGENTS = frozenset({ "dad-email", "cashy-dad" })
+DAD_PRIVATE_AGENTS = frozenset({ "dad-email", "cashy-dad", "shiori" })
 
 
 def build_machine_application( base_url: str, worker_id: str, hooks: Any = None,

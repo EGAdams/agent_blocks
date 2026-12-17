@@ -289,9 +289,15 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
         install  = Path( str( s[ "install_dir" ])).expanduser()          # node + pi, bound read-only into the jail
         jail_login = Path( str( s.get( "jail_login_file", Path.home() / ".cache" / "pi_bridge" / f"{ card.name }.auth.json" ))).expanduser()
         node_bin = str( Path( binary ).parent )
-        lifetime = PiLoginLifetime( login, provider, pi_refresh_command( binary, model ),
-                                    env={ **os.environ, "PATH": f"{ node_bin }:{ os.environ.get( 'PATH', '' ) }" })
-        common   = dict( binary=str( s.get( "binary", "codex" )), model=model, jail_login=jail_login, login=lifetime, secret_files=[ login ],
+        from .executors.shiori_ops import ShioriLogin, ShioriOperations, ShioriPi
+        shiori = card.runtime == "shiori"
+        if shiori:
+            lifetime = ShioriLogin( login, provider )
+            jail_login = login  # Bind only the dedicated, owner-issued access file read-only.
+        else:
+            lifetime = PiLoginLifetime( login, provider, pi_refresh_command( binary, model ),
+                                        env={ **os.environ, "PATH": f"{ node_bin }:{ os.environ.get( 'PATH', '' ) }" })
+        common   = dict( binary=str( s.get( "binary", "codex" )), model=model, jail_login=None if shiori else jail_login, login=lifetime, secret_files=[ login ],
                          timeout_seconds=float( s.get( "timeout_seconds", 900.0 )), progress=progress_sink( events, card.name ))
 
         def jail( writes: bool ) -> BwrapJail:
@@ -300,6 +306,9 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
                                     "PI_TELEMETRY": "0", "PATH": f"{ node_bin }:{ BwrapJail.PATH }" },
                               required=[ login, Path( binary )], root_writable=writes,
                               file_binds=[( jail_login, home / "auth.json" ), ( install, install )])
+
+        if shiori:
+            return ShioriOperations( adw( card ), ShioriPi( Path( s[ "workdir" ]), jail=jail( False ), **common ))
 
         executors: dict[ str, ITaskExecutor ] = {}
         for capability in card.capabilities:
@@ -349,6 +358,7 @@ def default_builders( diagnostic: IAgentDiagnostic, cases: ICaseHistory, output_
         "claude_cli":  claude_cli,
         "codex_cli":   codex_cli,
         "pi_coding_agent": pi_coding_agent,
+        "shiori": pi_coding_agent,
         "codex_cli_write": codex_cli_write, "codex_cli_full": codex_cli_full,
         "adw":         adw,
         "sidecar":     sidecar,

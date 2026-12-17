@@ -91,3 +91,28 @@ test('dad email: only Dad discovers and submits the matching route, only Dad wor
     eq(200, $claim->status);
     eq('dad-chatgpt-bridge', $claim->json['sender']);
 });
+
+test('Shiori private registration restricts discovery, reads and claims to Dad', function () {
+    $register = require __DIR__ . '/../config/shiori.php';
+    $dad = 'k_' . str_pad('2', 24, '0', STR_PAD_LEFT);
+    $worker = 'k_' . str_pad('6', 24, '0', STR_PAD_LEFT);
+    $config = $register([
+        'agents' => [],
+        'client_scopes' => [$dad => ['agents' => ['dad-email'], 'workspaces' => ['dad-email']]],
+        'private_agent_routes' => ['dad-email' => ['client_id' => $dad, 'sender' => 'dad-chatgpt-bridge']],
+        'worker_pins' => [$worker => ['dad-email']],
+    ]);
+    eq(['dad-email', 'shiori'], $config['worker_pins'][$worker]);
+    $w = new World($config);
+    eq([], $w->call('GET', '/agents', $w->client2)->json['agents']);
+    eq(['inspect'], $w->call('GET', '/agents', $w->client)->json['agents'][0]['operations']);
+    $req = ['agent' => 'shiori', 'workspace' => 'shiori', 'operation' => 'inspect', 'prompt' => 'find mercy'];
+    eq(403, $w->submit($req, $w->client2)->status);
+    eq(403, $w->submit(['workspace' => 'dad-email'] + $req)->status);
+    $task = $w->submit($req);
+    eq(201, $task->status);
+    $url = '/worker/tasks/' . $task->json['task_id'] . '/claim';
+    $other = \AgentBridge\TokenAuthenticator::issue($w->pdo, $w->ids, $w->clock, 'worker', 'other');
+    eq(409, $w->call('POST', $url, $other['token'], ['worker_id' => 'other'])->status);
+    eq('dad-chatgpt-bridge', $w->call('POST', $url, $w->worker, ['worker_id' => 'dad'])->json['sender']);
+});
