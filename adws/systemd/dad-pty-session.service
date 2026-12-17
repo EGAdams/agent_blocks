@@ -1,0 +1,12 @@
+[Unit]
+Description=Dad's local fixed-action PTY session
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/aa-exec -p dad-pty-session -- /usr/bin/python3 -E -S -B /usr/local/lib/dad-pty-session/dad_pty_session.py serve --require-apparmor
+Environment=LC_ALL=C
+UMask=0077
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+KillMode=control-group
+TimeoutStopSec=5s

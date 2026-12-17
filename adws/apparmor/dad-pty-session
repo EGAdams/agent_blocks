@@ -1,0 +1,71 @@
+abi <abi/5.0>,
+
+# Dad's computer, Ubuntu x86-64, UID 1000.
+@{dad_runtime} = /run/user/1000/dad-pty-session
+@{dad_lib} = /usr/lib/x86_64-linux-gnu
+
+profile dad-pty-session {
+  /etc/ld.so.cache r,
+  @{dad_lib}/{ld-linux-x86-64.so.2,libc.so.6,libm.so.6,libz.so.1,libexpat.so.1*,libbz2.so.1*,liblzma.so.5*,libzstd.so.1*,libtinfo.so.6*,libproc2.so.0*,libsystemd.so.0*,libnuma.so.1*} mr,
+  /usr/bin/python3.14 mr,
+  /usr/lib/python3.14/ r,
+  /usr/lib/python3.14/** r,
+  /usr/lib/python3.14/lib-dynload/*.so mr,
+  /usr/local/lib/dad-pty-session/ r,
+  /usr/local/lib/dad-pty-session/dad_pty_{demo,session}.py r,
+
+  owner /proc/[0-9]*/task/[0-9]*/attr/apparmor/current r,
+  owner /proc/[0-9]*/attr/apparmor/current r,
+  owner /proc/[0-9]*/fd/0 r,
+  /proc/ r,
+  /proc/[0-9]*/{,stat,status} r,
+  /proc/sys/kernel/pid_max r,
+  /sys/devices/system/{cpu/possible,node/} r,
+
+  /dev/null rw,
+  /dev/tty rw,
+  /dev/{ptmx,pts/ptmx} rw,
+  owner /dev/pts/[0-9]* rw,
+  /sys/devices/virtual/tty/tty0/active r,
+  owner /dev/tty1 w,
+
+  owner /run/user/1000/ r,
+  owner @{dad_runtime}/ rw,
+  owner @{dad_runtime}/lock rwk,
+  owner @{dad_runtime}/session.sock rw,
+  unix (create, getopt, setopt) type=seqpacket addr=none,
+
+  # Keep the parent's restrictions in force and intersect them with each
+  # child's permissions. There is no fallback execution mode.
+  /usr/bin/bash rPx -> &dad-pty-shell,
+  /usr/bin/ps rPx -> &dad-pty-ps,
+  signal (send) set=kill peer="dad-pty-session//&dad-pty-shell",
+  signal (send) set=kill peer="dad-pty-session//&dad-pty-ps",
+  signal (receive) set=(term,kill,cont,hup) peer=unconfined,
+  signal (receive,send) set=alrm peer=dad-pty-session,
+  ptrace (read) peer="dad-pty-session//&dad-pty-shell",
+}
+
+profile dad-pty-shell {
+  /etc/ld.so.cache r,
+  @{dad_lib}/{ld-linux-x86-64.so.2,libc.so.6,libtinfo.so.6*} mr,
+  /dev/tty rw,
+  owner /dev/pts/[0-9]* rw,
+  /dev/null rw,
+  ptrace (readby) peer=dad-pty-session,
+  signal (receive) set=kill peer=dad-pty-session,
+  signal (receive) set=(term,kill,cont,hup) peer=unconfined,
+}
+
+profile dad-pty-ps {
+  /etc/ld.so.cache r,
+  @{dad_lib}/{ld-linux-x86-64.so.2,libc.so.6,libm.so.6,libproc2.so.0*,libsystemd.so.0*,libnuma.so.1*} mr,
+  /dev/tty r,
+  /dev/null rw,
+  /proc/ r,
+  /proc/[0-9]*/{,stat,status} r,
+  /proc/sys/kernel/pid_max r,
+  /sys/devices/system/{cpu/possible,node/} r,
+  signal (receive) set=kill peer=dad-pty-session,
+  signal (receive) set=(term,kill,cont,hup) peer=unconfined,
+}
