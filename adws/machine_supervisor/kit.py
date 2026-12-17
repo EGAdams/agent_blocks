@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from shutil import which
 
 from supervisor_audit.adapters import GatewayRequestSource
 
@@ -21,9 +22,10 @@ from .adapters.catalog import JsonMachineCatalog
 from .adapters.handoffs import FileHandoffBoxes
 from .adapters.codex_agent import CodexCli
 from .adapters.continuation import (BoxedContinuationAgent, Bubblewrap, CloneWorkspace, GatewayRequestDesk)
+from .adapters.workspace_archive import WorkspaceArchive
 from .adapters.connection import SocketConnection
 from .adapters.live import PostOfficeSteps
-from .adapters.mailer import ChainMailer, GmailConnectorMailer, NoConnectorMailer, peer_mailers
+from .adapters.mailer import ChainMailer, GmailConnectorMailer, NoConnectorMailer, QuotaAwareMailer, peer_mailers
 from .adapters.probes import CommandProbe, HttpProbe, ProbeRegistry, TcpProbe, UnitProbe
 from .adapters.runtime import child_env
 from .adapters.self_probes import (AdwLogProbe, DiskProbe, StalledAdwProbe, HeartbeatProbe, HeldMailProbe, TodoAgeProbe,
@@ -36,6 +38,7 @@ from .adapters.usage_limit import ClaudeUsageLimit, CodexUsageLimit
 from .operations.alerting import AllMachinesAlerter
 from .operations.collect import Collector
 from .operations.continuation import Continuation
+from .operations.workspace_retention import WorkspaceRetention
 from .operations.courier import Courier
 from .operations.escalate import Escalation
 from .operations.escalation_mail import EscalationMail
@@ -58,6 +61,7 @@ class Kit:
         table = Path(os.environ.get("MACHINE_SUPERVISOR_MACHINES") or _PACKAGE / "machines.json")
         settings = Path(os.environ.get("MACHINE_SUPERVISOR_SETTINGS")
                         or Path.home() / ".config/machine_supervisor/settings.json")
+        self.provider_file = settings.with_name("agent_provider")
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.root = root
         self.catalog = JsonMachineCatalog(table, me)
@@ -86,18 +90,28 @@ class Kit:
 
         briefs = FileBriefWriter(self.catalog, _PACKAGE / "prompts")
         guard = _PACKAGE / "guards" / "bash_guard.py"
-        codex = machine.cli == "codex"                  # DAD: Codex on Dad's ChatGPT login, no Gmail connector
+        try:
+            override = self.provider_file.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            override = ""
+        self.agent_provider = override if override in ("claude", "codex") else machine.cli
+        codex = self.agent_provider == "codex"
+        binary = machine.codex or which("codex", path=child_env()["PATH"]) or str(Path.home() / ".local/bin/codex")
+        model_machine = machine.model_copy(update={"codex": binary}) if codex else machine
         self.steps = PostOfficeSteps(Path(os.environ.get("AGENT_POST_OFFICE_ROOT") or _ADWS / "adw_data" / "post_office")
                                      / "events.jsonl", machine.agent)
-        cli = CodexCli(machine, policy, guard, self.steps) if codex else ClaudeCli(machine, policy, guard, self.steps)
+        cli = CodexCli(model_machine, policy, guard, self.steps) if codex else ClaudeCli(machine, policy, guard, self.steps)
+        usage_limit = CodexUsageLimit() if codex else ClaudeUsageLimit()
         local = LocalRepairAgent(cli, briefs)
         self.agents = AgentDirectory(machine, local, self.courier, policy)
 
         self.toast = PowerShellToast()
         self.alerter = AllMachinesAlerter(self.catalog, self.toast, self.courier)
-        self.gmail = (NoConnectorMailer(machine) if codex
-                      else GmailConnectorMailer(machine, policy, settings, _PACKAGE / "guards" / "mail_guard.py"))
-        self.mailer = ChainMailer([self.gmail, *peer_mailers(self.catalog, self.courier)], self.outbox)
+        cooldowns = root / "mail_cooldowns"
+        self.gmail = (NoConnectorMailer(machine) if not machine.claude else
+                      QuotaAwareMailer(GmailConnectorMailer(machine, policy, settings, _PACKAGE / "guards" / "mail_guard.py"),
+                                       cooldowns / machine.name, self.clock, f"{machine.name} gmail"))
+        self.mailer = ChainMailer([self.gmail, *peer_mailers(self.catalog, self.courier, cooldowns, self.clock)], self.outbox)
 
         env, background = child_env(), root / "background.log"
         script = lambda name: str(_ADWS / name)                                   # noqa: E731
@@ -112,7 +126,7 @@ class Kit:
         }, work_todos, self.clock, self.log, Relay(self.catalog, self.boxes, carrier, self.clock, self.log))
         self.todo_poster = TodoPoster(self.catalog, self.courier)
         self.todo_worker = TodoWorker(self.catalog, self.boxes, LocalTodoAgent(cli, briefs), self.lock, self.log,
-                                      CodexUsageLimit() if codex else ClaudeUsageLimit(), self.clock,
+                                      usage_limit, self.clock,
                                       HeldResults(machine, self.outgoing, self.clock) if machine.collected_by
                                       else NoResults())
         self.collector = Collector(self.catalog, SshCollectionPoint(self.remote), self.boxes, self.receiver,
@@ -135,20 +149,29 @@ class Kit:
         # Working idle requests: Claude machines only, and only with the supervisor's own Gateway token.
         home = Path.home()
         work = home / "supervisor_work"
+        self.workspace_archive = WorkspaceArchive(work, home / "supervisor_work_archive")
+        self.workspace_retention = WorkspaceRetention(requests, self.workspace_archive, root / "workspace_sweep",
+                                                      self.lock, self.clock, self.log)
+        self.workspace_retention_paused = home / ".config/machine_supervisor/workspace_retention_paused"
         box = Bubblewrap(home, [_ADWS / "machine_supervisor" / "guards", home / "agent_blocks/lancedb_memory/.venv",
                                 home / "supervisor_venv",     # pytest and pydantic for the agent's own tests
                                 home / ".local/share/uv", home / ".bun"],
                          [home / ".claude", home / ".claude.json"])
-        boxed = lambda folder: ClaudeCli(machine, policy, guard, self.steps, box, folder)   # noqa: E731
+        def boxed(folder):
+            if codex:
+                return CodexCli(model_machine, policy, guard, self.steps, folder=folder)
+            return ClaudeCli(machine, policy, guard, self.steps, box, folder)
+
         desk_token = Path(os.environ.get("MACHINE_SUPERVISOR_DESK_TOKEN")
                           or home / ".config/agent_bridge/request_supervisor_token")
         self.request_desk = GatewayRequestDesk("https://bridge.americansjewelry.com/api/agent-bridge/v1", desk_token)
         self.continuation = Continuation(
             requests, self.request_desk,
-            CloneWorkspace(work, [Path(machine.repo), home / "letta-code"], box, machine),
+            CloneWorkspace(work, [Path(machine.repo), home / "letta-code"], box, machine, self.workspace_archive),
             BoxedContinuationAgent(boxed, briefs, machine, policy.continue_timeout),
             FileFollowUpLedger(root / "continuation.json"), self.lock, self.clock, self.log, policy.continue_timeout,
-            paused=(home / ".config/machine_supervisor/continuation_paused").exists)
+            paused=(home / ".config/machine_supervisor/continuation_paused").exists,
+            usage_limit=usage_limit, usage_provider=self.agent_provider)
         # Level 3: code only, on a systemd timer, watching the cron watch, the locks and the worker units.
         watch_argv = [machine.python, script("adw_machine_watch.py"), "--json"]
         self.cron_line = f"*/2 * * * * {machine.python} {script('adw_machine_watch.py')} >> {root / 'cron.log'} 2>&1"

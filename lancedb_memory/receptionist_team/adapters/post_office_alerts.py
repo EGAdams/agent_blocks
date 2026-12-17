@@ -24,7 +24,11 @@ class PostOfficeAlerts:
         from agent_comms.models import Alert
 
         outcome = self._check().run({"agent": self._agent})
-        return [{**data, "spoken": Alert.model_validate(data).spoken()} for data in outcome.data["alerts"]]
+        alerts = []
+        for data in outcome.data["alerts"]:
+            speech = Alert.model_validate(data).spoken()
+            alerts.append({**data, "spoken": speech, "speech": speech, "diagnostics": data["error"]})
+        return alerts
 
     def acknowledge(self, alert_ids: list[str] | None = None) -> int:
         self._check()

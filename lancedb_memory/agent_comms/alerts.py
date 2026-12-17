@@ -70,6 +70,8 @@ class CallerAlertForwarder:
             recipient = card.display_name if card else event.agent,
             task_type = task_type,
             error     = str( event.details.get( "error" ) or "no error recorded" ),
+            adw_id    = str( event.details.get( "adw_id" ) or "" ),
+            n8n_execution_id = str( event.details.get( "n8n_execution_id" ) or event.details.get( "n8n_id" ) or "" ),
             attempts  = int( event.details.get( "attempts" ) or 0 ),
         ))
 

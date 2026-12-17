@@ -167,6 +167,22 @@ def test_the_kit_puts_codex_behind_dads_supervisor(tmp_path, monkeypatch):
     assert all(m["name"] == "DAD" or m.get("cli", "claude") == "claude" for m in table["machines"])
 
 
+def test_a_local_provider_switch_changes_agent_work_without_switching_mail(tmp_path, monkeypatch):
+    from machine_supervisor import kit
+    from machine_supervisor.adapters.agent import ClaudeCli
+    from machine_supervisor.adapters.mailer import QuotaAwareMailer
+
+    monkeypatch.setenv("MACHINE_SUPERVISOR_ROOT", str(tmp_path / "root"))
+    monkeypatch.setenv("MACHINE_SUPERVISOR_SETTINGS", str(tmp_path / "settings.json"))
+    setting = tmp_path / "agent_provider"
+    for provider, cli in [("codex", CodexCli), ("claude", ClaudeCli), ("default", ClaudeCli)]:
+        setting.write_text(provider + "\n")
+        built = kit.Kit("SQMC")
+        assert isinstance(built.todo_worker._agent._cli, cli)
+        assert isinstance(built.continuation._agent._clis(tmp_path), cli)
+        assert isinstance(built.gmail, QuotaAwareMailer)
+
+
 LIVE = r'''#!/usr/bin/env python3
 import json, os, sys, time
 argv = sys.argv[1:]

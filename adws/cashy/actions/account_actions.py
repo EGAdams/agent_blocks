@@ -17,6 +17,7 @@ from urllib.parse import urljoin
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ..banks.directory import on_hosts
 from ..models import BankAccount, Intent, PageOption, PageSnapshot, Transaction
 from ..page.ranker import ACTIONABLE
 from .page_actions import arrive
@@ -342,7 +343,7 @@ def ensure_accounts_page( turn: "Turn" ) -> PageSnapshot | None:
         if not turn.services.clicker.press( turn, nav[ 0 ] ):
             return None
         return _final( turn )
-    if bank and bank.accounts_url and turn.services.banks.for_url( turn.browser().current_url ) == bank:
+    if bank and bank.accounts_url and on_hosts( turn.browser().current_url, bank.hosts ):
         turn.browser().navigate( bank.accounts_url )       # the bank's own accounts address, only while inside the bank's site
         return _final( turn )
     if not arrive( turn, "accounts" ):

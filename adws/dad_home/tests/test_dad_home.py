@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from dad_home.kit import Kit, Settings
 from dad_home.models import Answer
@@ -10,6 +11,20 @@ from dad_home.operations import catalog
 from dad_home.sources import PcMonitorSource, SshConnectionsSource, WorkerQueueSource
 from dad_home.stores import FileNoteStore, JsonPlanStore
 from dad_home.web.server import App
+
+
+def test_failed_adw_finishes_the_run():
+    from dad_home.adw import run_steps
+
+    with (patch("dad_home.adw.SssfConfigLoader"),
+          patch("dad_home.adw.SessionRunFactory") as factory,
+          patch("dad_home.adw.ManualContextPhaseExecutor") as executor):
+        run = factory.return_value.create.return_value
+        run.adw_id = "test-run"
+        executor.return_value.execute.side_effect = RuntimeError("note operation failed")
+        answer = run_steps([Mock()], {})
+    assert not answer.ok
+    run.finish.assert_called_once_with(accepted=False, reason="RuntimeError: note operation failed")
 
 
 class FakeRunner:

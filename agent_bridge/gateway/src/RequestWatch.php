@@ -174,8 +174,15 @@ final class RequestPolicy
             $read = self::json($t['result_details'] ?? null)['handoff_state']['id'] ?? null;
             return $read === null || !in_array($read, $given, true);
         }));
-        foreach (self::json($req['deliverables']) as $d) {
-            $row = $this->deliverable($d, $own, $outbox);
+        $requirements = self::json($req['deliverables']);
+        $byOperation = [];
+        foreach ($requirements as $d) {
+            $key = ($d['agent'] ?? '') . ':' . ($d['operation'] ?? '');
+            $byOperation[$key] = ($byOperation[$key] ?? 0) + 1;
+        }
+        foreach ($requirements as $d) {
+            $key = ($d['agent'] ?? '') . ':' . ($d['operation'] ?? '');
+            $row = $this->deliverable($d, $own, $outbox, $byOperation[$key] === 1);
             $deliver[] = $row;
             if ($row['status'] === 'met') {
                 $events[] = ['deliverable_met', 'deliverable_met@' . $row['key'], ['deliverable' => $row['label'],
@@ -395,7 +402,7 @@ final class RequestPolicy
     }
 
     /** One deliverable's status: missing, queued, running, submitted, unconfirmed, failed or met. */
-    private function deliverable(array $d, array $tasks, ?array $outbox): array
+    private function deliverable(array $d, array $tasks, ?array $outbox, bool $singleForOperation): array
     {
         $agent = (string) ($d['agent'] ?? '');
         $op    = (string) ($d['operation'] ?? '');
@@ -408,7 +415,8 @@ final class RequestPolicy
         // adopted one is. Within each kind the newest wins, as before.
         $found = null;
         foreach ($tasks as $t) {
-            if ($t['agent'] !== $agent || $t['operation'] !== $op || !self::matches($t, $match, $row['label'], $outbox)) {
+            if ($t['agent'] !== $agent || $t['operation'] !== $op
+                || !self::matches($t, $match, $row['label'], $outbox, $singleForOperation)) {
                 continue;
             }
             if ($found === null || self::preferred($t, $found)) {
@@ -582,12 +590,14 @@ final class RequestPolicy
      * carried no match, which meant "any of them". A deliverable must not be failed by work
      * that was never its own.
      *
-     * So: an explicit match must appear in the task's own words. Without one the deliverable's
-     * label supplies them, and one of its distinctive words is enough (compared on a five-letter
+     * An explicit match must still be satisfied. A declared task already names its request,
+     * so it can satisfy that request's sole deliverable for its agent and operation without
+     * a label match. Otherwise the deliverable's label supplies the words, and one of its
+     * distinctive words is enough (compared on a five-letter
      * stem, so "explanation" still recognises "explain"). A task that carries no words at all --
      * only an agent and an operation -- is claimed as before, since there is nothing to judge by.
      */
-    private static function matches(array $task, string $match, string $label, ?array $outbox): bool
+    private static function matches(array $task, string $match, string $label, ?array $outbox, bool $singleForOperation): bool
     {
         if ($task['agent'] === 'sheila' && strpos($match, 'sheila:') === 0) {
             $request = self::json($task['prompt'] ?? null);
@@ -604,6 +614,9 @@ final class RequestPolicy
         $hay = self::subject($task, $outbox);
         if ($match !== '') {
             return strpos($hay, $match) !== false;
+        }
+        if ($singleForOperation && ($task['link_origin'] ?? 'adopted') === 'declared') {
+            return true;
         }
         $terms = self::terms($label);
         if ($hay === '' || $terms === []) {

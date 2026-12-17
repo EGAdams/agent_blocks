@@ -12,7 +12,7 @@ from typing import ContextManager, Protocol
 
 from agent_comms.models import Envelope
 
-from .models import (AgentReport, Alert, Check, CheckResult, EscalationLedger, FollowUpLedger, Incident, Machine, Mail, MailReceipt,
+from .models import (AgentReport, Alert, Check, CheckResult, EscalationLedger, FollowUpLedger, Incident, Machine, Mail, MailReceipt, SavedPatch,
                      LockHolder, Policy, Ran, UnitStatus, WatchdogState, WatchState)
 
 
@@ -236,7 +236,14 @@ class IBox(Protocol):
 
 class IWorkspace(Protocol):
     def prepare(self, request_id: str) -> Path: ...
-    def keep(self, request_id: str) -> list[str]: ...                      # commits what changed; one line per repo
+    def keep(self, request_id: str) -> list[SavedPatch]: ...
+
+
+class IWorkspaceArchive(Protocol):
+    def folders(self) -> list[Path]: ...
+    def archive(self, folder: Path, untouched_since: float) -> Path | None: ...
+    def location(self, request_id: str) -> Path | None: ...
+    def restore(self, request_id: str) -> Path | None: ...
 
 
 class ICliFactory(Protocol):

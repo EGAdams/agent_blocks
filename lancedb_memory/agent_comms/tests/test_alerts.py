@@ -12,7 +12,7 @@ sys.path.insert( 0, str( Path( __file__ ).resolve().parents[ 2 ]))
 
 from agent_comms.adapters.launchers import outside_unit_prefix
 from agent_comms.executors.basic import ScriptedExecutor
-from agent_comms.models import TaskRequest, TaskResult, TaskStatus
+from agent_comms.models import Alert, TaskRequest, TaskResult, TaskStatus
 from agent_comms.operations.catalog import operations
 from agent_comms.tests.fakes import FakeRoleRunner
 from agent_comms.tests.test_post_office import Harness, run
@@ -29,7 +29,7 @@ def test_a_failed_task_raises_an_alert_for_the_agent_who_sent_it() -> None:
         alerts = h.kit.alerts.pending( "sydney" )
         assert [ a.task_id for a in alerts ] == [ plan.task_id ], alerts
         assert alerts[ 0 ].recipient == "Opus" and "does not support this model" in alerts[ 0 ].error
-        assert "plan I sent to Opus did not run" in alerts[ 0 ].spoken()
+        assert alerts[ 0 ].spoken().endswith( "failed because its model is unavailable." )
         assert h.kit.alerts.pending( "toyota" ) == []          # only the caller is told
     finally:
         h.close()
@@ -58,6 +58,15 @@ def test_a_recoverable_error_is_still_retried_without_an_alert() -> None:
         assert h.kit.alerts.pending( "toyota" ) == []
     finally:
         h.close()
+
+
+def test_voice_keeps_raw_diagnostics_and_correlation_values_out_of_speech() -> None:
+    alert = Alert( id="t_1234567890", agent="sydney", task_id="t_1234567890", recipient="Opus",
+                   task_type="plan", error="No recorded task progress for a private payload",
+                   adw_id="adw-private", n8n_execution_id="execution-private" )
+    assert alert.spoken() == "Task 123456 stalled."
+    assert alert.error.endswith( "a private payload" )
+    assert alert.adw_id == "adw-private" and alert.n8n_execution_id == "execution-private"
 
 
 def test_acknowledging_an_alert_clears_it_once() -> None:

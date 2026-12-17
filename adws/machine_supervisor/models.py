@@ -236,6 +236,15 @@ class Ran(BaseModel):
         return text[-1][:300] if text else f"exit {self.code}"
 
 
+class SavedPatch(BaseModel):
+    repository: str
+    revision: str
+    branch: str
+    workspace: str
+    main: str = ""
+    check: Literal["applies", "already present", "needs rebase", "check unavailable"] = "check unavailable"
+
+
 class FollowUp(BaseModel):
     """What one look at one idle request found. Kept per stall: request id + the time of its last progress."""
     request_id: str
@@ -246,12 +255,17 @@ class FollowUp(BaseModel):
     found: str = ""
     next_step: str = ""
     error: str = ""
+    patches: list[SavedPatch] = Field(default_factory=list)
+    review_owner: str = ""
+    provider: str = ""
 
 
 class FollowUpLedger(BaseModel):
     records: dict[str, FollowUp] = Field(default_factory=dict)
     runs: list[datetime] = Field(default_factory=list)      # agent runs in the last 24 hours
     mailed_on: str = ""                                     # local date of the last daily summary
+    model_available_at: datetime | None = None
+    model_provider: str = ""
 
 
 class FollowUpOutcome(BaseModel):
@@ -264,6 +278,7 @@ class FollowUpOutcome(BaseModel):
 
 class ContinuationOutcome(BaseModel):
     idle: int = 0
+    blocked: int = 0
     state: str = ""                     # outcomes.STATES; busy when another pass held the lock
     request_id: str = ""                # the one taken up this pass, if any
     note: str = ""

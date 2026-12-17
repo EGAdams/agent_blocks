@@ -9,14 +9,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
 
 from agent_comms.models import TaskStatus
 
 from ..errors import Undelivered
-from ..interfaces import IMachineCatalog, IMailer, IMessenger, IOutbox
+from ..interfaces import IClock, IMachineCatalog, IMailer, IMessenger, IOutbox
 from ..models import Machine, Mail, MailReceipt, Policy
 from .runtime import child_env, run
+from .stores import write_atomic
+from .usage_limit import ClaudeUsageLimit
 
 SEND_TOOL = "mcp__claude_ai_Gmail__send_message"
 
@@ -134,5 +137,28 @@ class ChainMailer:
         return MailReceipt(sent=False, detail="; ".join(tried)), "; ".join(tried)
 
 
-def peer_mailers(catalog: IMachineCatalog, messenger: IMessenger) -> list[IMailer]:
-    return [PeerMailer(peer, messenger, catalog.policy()) for peer in catalog.peers()]
+class QuotaAwareMailer:
+    """Keep a confirmed quota reset across flushes while other routes remain eligible."""
+    def __init__(self, mailer: IMailer, path: Path, clock: IClock, route: str) -> None:
+        self._mailer, self._path, self._clock, self._route = mailer, path, clock, route
+        self._quota = ClaudeUsageLimit()
+
+    def send(self, mail: Mail) -> MailReceipt:
+        now = self._clock.now()
+        try:
+            resume = datetime.fromisoformat(self._path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            resume = now
+        if resume.tzinfo is not None and resume > now:
+            return MailReceipt(sent=False, via=self._route, detail=f"usage limit until {resume.isoformat()}")
+        result = self._mailer.send(mail)
+        if not result.sent:
+            resume = self._quota.until(result.detail, self._clock.now())
+            if resume is not None:
+                write_atomic(self._path, resume.isoformat())
+        return result
+
+
+def peer_mailers(catalog: IMachineCatalog, messenger: IMessenger, cooldowns: Path, clock: IClock) -> list[IMailer]:
+    return [QuotaAwareMailer(PeerMailer(peer, messenger, catalog.policy()), cooldowns / peer.name, clock,
+                             f"{peer.name} gmail") for peer in catalog.peers()]

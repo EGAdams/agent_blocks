@@ -185,6 +185,28 @@ def test_machines_file_names_r46(tmp_path=None):
     assert Machine.load( path, "desktop-2obsqmc" ) is None
 
 
+def test_bati_names_no_cashy_agent_yet():
+    """The shipped `machines.json` does not (yet) give BATI a Cashy capability: the browser/relay strategy for
+    BATI's own debug Chrome is still an open decision, so nothing offers `cashy_agent` there until it is made."""
+    path = Path( __file__ ).resolve().parents[ 1 ] / "machines.json"
+    bati = Machine.load( path, "desktop-shdbati" )
+    assert bati.agent == "bati-desktop" and bati.cashy_agent == ""
+    assert "cashy-bati" not in Machine.lane_agents( path )
+
+
+def test_a_second_cashy_agent_can_live_alongside_a_machines_primary_agent( tmp_path ):
+    """A host's `cashy_agent` names a second, Cashy-shaped agent for that machine's lane (BATI, once wired),
+    without displacing its primary `agent` (`bati-desktop`). `lane_agents` keeps it pinned to its own machine."""
+    path = tmp_path / "machines.json"
+    path.write_text( json.dumps({ "desktop-shdbati": { "alias": "BATI", "agent": "bati-desktop",
+                                                        "cashy_agent": "cashy-bati" }}), encoding="utf-8" )
+    bati = Machine.load( path, "desktop-shdbati" )
+    assert bati.agent == "bati-desktop" and bati.cashy_agent == "cashy-bati"
+    assert { "bati-desktop", "cashy-bati" } <= Machine.lane_agents( path )
+    second = bati.model_copy( update={ "agent": bati.cashy_agent })
+    assert second.agent == "cashy-bati" and second.named( "BATI" ) and second.chrome_port == bati.chrome_port
+
+
 def test_machine_lane_takes_only_its_pins():
     lane = WorkerLane( name="machine" )
     assert lane.pinned and lane.skips([ "agent_blocks" ]) == []
