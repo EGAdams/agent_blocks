@@ -32,5 +32,36 @@
                "follow_up_gather_evidence", "follow_up_evaluate_baseline", "follow_up_record_and_report"],
     "params": {},
     "timeout_seconds": 60
+  },
+  "scala_file_scan": {
+    "name": "scala_file_scan",
+    "script": "adws/adw_interface_scala_file_scan.py",
+    "python": "~/agent_blocks/lancedb_memory/.venv/bin/python",
+    "cwd": "~/agent_blocks",
+    "prompt": "n8n: file one scanned page",
+    "agent": "scala",
+    "phases": ["check_seen", "check_mazda", "read_text", "classify", "file", "ask", "report"],
+    "content_param": "scan",
+    "params": {
+      "scan":   {"flag": "--scan", "kind": "path", "required": true},
+      "mode":   {"flag": "--mode", "kind": "choice", "default": "dry_run", "choices": ["dry_run", "file"]},
+      "folder": {"flag": "--folder", "kind": "text", "default": "", "max_length": 80}
+    },
+    "timeout_seconds": 600
+  },
+  "scala_freezer_scan": {
+    "name": "scala_freezer_scan",
+    "script": "adws/adw_interface_scala_file_scan.py",
+    "python": "~/agent_blocks/lancedb_memory/.venv/bin/python",
+    "cwd": "~/agent_blocks",
+    "prompt": "n8n: scan the freezer scanner and file it",
+    "agent": "scala",
+    "phases": ["capture", "check_seen", "check_mazda", "read_text", "classify", "file", "ask", "report"],
+    "params": {
+      "scanner": { "flag": "--scanner", "kind": "choice", "default": "freezer", "choices": ["freezer"] },
+      "mode": { "flag": "--mode", "kind": "choice", "default": "file", "choices": ["dry_run", "file"] },
+      "folder": { "flag": "--folder", "kind": "text", "default": "", "max_length": 80 }
+    },
+    "timeout_seconds": 900
   }
 }

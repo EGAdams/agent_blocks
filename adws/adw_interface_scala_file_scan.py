@@ -29,9 +29,14 @@ files it and teaches Haiku where pages like it go (`scala/questions.py`).
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
+import time
+import uuid
 from contextlib import ExitStack
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import Protocol
 from pathlib import Path
 
 _HERE = Path( __file__ ).resolve().parent
@@ -76,6 +81,8 @@ class ScanRequest:
     message_out: str
     config:      str
     adw_id:      str | None
+    result_out:  str = ""
+    scanner:     str = ""         # "freezer" or "window": start a real scan first, instead of reading --scan
 
 
 @dataclass
@@ -112,6 +119,67 @@ class _ScalaPhase( LifecycleLogged, IPhase ):
 
     def step( self, handle: IPhaseHandle ) -> str:
         raise NotImplementedError
+
+
+class IScanCapture( Protocol ):
+    """Starts one scan on the scanner hardware and returns its original image once captured."""
+
+    def capture( self, scanner: str, key: str ) -> tuple[ bytes, str ]: ...
+
+
+class FacadeScanCapture:
+    """IScanCapture over the dashboard's loopback scan facade (it holds the scanner; SQMC only)."""
+
+    ACTIVE = frozenset({ "queued", "scanning" })
+
+    def __init__( self, facade, deadline: float = 300.0, poll: float = 3.0 ):
+        self._facade, self._deadline, self._poll = facade, deadline, poll
+
+    def capture( self, scanner: str, key: str ) -> tuple[ bytes, str ]:
+        record = self._facade.start( scanner, key )
+        scan_id = str( record.get( "scan_id", "" ))
+        if not scan_id:
+            raise RuntimeError( "the scan facade answered without a scan id" )
+        end = time.monotonic() + self._deadline
+        while str( record.get( "status", "" )) in self.ACTIVE and time.monotonic() < end:
+            time.sleep( self._poll )
+            record = self._facade.status( scan_id )
+        status = str( record.get( "status", "" ))
+        if status != "captured":
+            raise RuntimeError( f"scan { scan_id } ended { status or 'unknown' }: { record.get( 'error_code' ) or 'no detail' }" )
+        mime = str( self._facade.document( scan_id ).get( "mime_type", "" ))
+        return self._facade.original( scan_id ), { "image/png": ".png", "application/pdf": ".pdf" }.get( mime, ".jpg" )
+
+
+class NoScanner:
+    """The capture source on a machine without the scan facade token: refuses by name."""
+
+    def capture( self, scanner: str, key: str ) -> tuple[ bytes, str ]:
+        raise RuntimeError( "this machine has no scanner API token (~/.config/scan_bridge/worker_token); run it on SQMC" )
+
+
+class CapturePhase( _ScalaPhase ):
+    name = "capture"
+    description = "Start the real scan, wait for it, keep the original"
+
+    def __init__( self, state: ScanRun, desk: ScalaDesk, logger: ILifecycleLog, source: IScanCapture, folder: Path ):
+        super().__init__( state, desk, logger )
+        self._source, self._folder = source, folder
+
+    def step( self, handle: IPhaseHandle ) -> str:
+        r = self._state.request
+        try:
+            data, suffix = self._source.capture( r.scanner, f"n8n-{ r.adw_id or uuid.uuid4().hex[ :8 ] }" )
+        except Exception as exc:                        # a scanner that did not scan is a result, not a traceback
+            self._state.outcome = self._desk.outcome( r.scan, "", Decision.ERROR, reason=f"the { r.scanner } scan failed: { exc }" )
+            return "failed"
+        self._folder.mkdir( parents=True, exist_ok=True )
+        path = self._folder / f"{ r.scanner }-{ r.adw_id or uuid.uuid4().hex[ :8 ] }{ suffix }"
+        path.write_bytes( data )
+        path.chmod( 0o600 )
+        self._state.request = replace( r, scan=path )
+        handle.log( bytes=len( data ))
+        return f"{ len( data ) } bytes"
 
 
 class CheckSeenPhase( _ScalaPhase ):
@@ -249,16 +317,25 @@ class ArgparseScanArgumentParser( LifecycleLogged, IArgumentParser ):
         parser = argparse.ArgumentParser( description=self._description,
                                           formatter_class=argparse.RawDescriptionHelpFormatter )
         parser.add_argument( "prompt", nargs="?", default="file a scan" )
-        parser.add_argument( "--scan", required=True, help="the scanned image or PDF" )
+        parser.add_argument( "--scan", default="", help="the scanned image or PDF (or use --scanner)" )
+        parser.add_argument( "--scanner", choices=[ "", "freezer", "window" ], default="",
+                             help="start a real scan on this scanner and file it" )
         parser.add_argument( "--folder", default="", help="file it here, e.g. bills_511/water" )
         parser.add_argument( "--dry-run", action="store_true" )
         parser.add_argument( "--message-out", default="" )
         parser.add_argument( "--config", default="adws/adw_sssf_config/sssf.config.yaml" )
         parser.add_argument( "--adw-id", default=None )
+        parser.add_argument( "--mode", choices=[ "file", "dry_run" ], default="file",
+                             help="dry_run is --dry-run, as a flag with a value (the n8n bridge passes one)" )
+        parser.add_argument( "--result-out", default="", help="write the run's outcome here as JSON (no values)" )
         parsed = parser.parse_args( argv )
-        return ScanRequest( prompt=utils.resolve_prompt( parsed.prompt ), scan=Path( parsed.scan ).resolve(),
-                            folder=parsed.folder.strip().strip( "/" ), dry_run=parsed.dry_run,
-                            message_out=parsed.message_out, config=parsed.config, adw_id=parsed.adw_id )
+        if not parsed.scan and not parsed.scanner:
+            parser.error( "give --scan or --scanner" )
+        return ScanRequest( prompt=utils.resolve_prompt( parsed.prompt ), scan=Path( parsed.scan or "." ).resolve(), scanner=parsed.scanner,
+                            folder=parsed.folder.strip().strip( "/" ),
+                            dry_run=parsed.dry_run or parsed.mode == "dry_run",
+                            message_out=parsed.message_out, config=parsed.config, adw_id=parsed.adw_id,
+                            result_out=parsed.result_out )
 
 
 # -- Composition root's one orchestrator -------------------------------------
@@ -271,7 +348,9 @@ class ScanApplication( LifecycleLogged, IApplication ):
                   phase_executor:  IPhaseExecutor,
                   desk:            ScalaDesk,
                   questions:       QuestionDesk,
-                  logger:          ILifecycleLog ):
+                  logger:          ILifecycleLog,
+                  scan_source:     IScanCapture | None = None,
+                  capture_folder:  Path | None = None ):
         LifecycleLogged.__init__( self, logger )
         self._argument_parser = argument_parser
         self._config_loader   = config_loader
@@ -279,6 +358,8 @@ class ScanApplication( LifecycleLogged, IApplication ):
         self._phase_executor  = phase_executor
         self._desk            = desk
         self._questions       = questions
+        self._scan_source     = scan_source or NoScanner()
+        self._capture_folder  = capture_folder or ( _HERE / "adw_data" / "n8n_bridge" / "captures" )
 
     def run( self, argv: list[ str ]) -> int:
         request = self._argument_parser.parse( argv )
@@ -288,7 +369,9 @@ class ScanApplication( LifecycleLogged, IApplication ):
         session_log: ILifecycleLog = ConsoleLifecycleLog( run )
 
         state = ScanRun( request=request )
-        phases = ( CheckSeenPhase(  state, self._desk, session_log ),
+        capture = ( CapturePhase( state, self._desk, session_log, self._scan_source, self._capture_folder ),) \
+                  if request.scanner else ()
+        phases = capture + ( CheckSeenPhase(  state, self._desk, session_log ),
                        CheckMazdaPhase( state, self._desk, session_log ),
                        ReadTextPhase(   state, self._desk, session_log ),
                        ClassifyPhase(   state, self._desk, session_log ),
@@ -304,11 +387,19 @@ class ScanApplication( LifecycleLogged, IApplication ):
             for phase in monitored:
                 self._phase_executor.execute( run, phase )
         if state.outcome is None:                       # a dry run: decided, nothing done
+            self._write_result( request, "dry_run" )
             return run.finish( accepted=True, reason=state.notes[ -1 ])
         if not request.dry_run:
             self._desk.record( state.outcome )          # every real run leaves exactly one ledger line
         accepted = state.outcome.decision is not Decision.ERROR
+        self._write_result( request, state.outcome.decision.value if accepted else "failed", 0 if accepted else 1 )
         return run.finish( accepted=accepted, reason=summary( state.outcome ))
+
+    @staticmethod
+    def _write_result( request: ScanRequest, outcome: str, problems: int = 0 ) -> None:
+        """The n8n bridge's result file: the outcome and a count, never a folder, a file name or text."""
+        if request.result_out:
+            Path( request.result_out ).write_text( json.dumps({ "outcome": outcome, "problems": [ "scan" ] * problems }))
 
 
 def _haiku( lessons: JsonlLessonBook ) -> HaikuClassifier:
@@ -323,6 +414,16 @@ def _haiku( lessons: JsonlLessonBook ) -> HaikuClassifier:
                             lessons=lambda: lessons_for_prompt( lessons.all()))
 
 
+def _scan_source() -> IScanCapture | None:
+    """The scan facade, when this machine has its token (SQMC); None elsewhere."""
+    token_file = Path.home() / ".config" / "scan_bridge" / "worker_token"
+    if not token_file.is_file():
+        return None
+    from agent_bridge_worker.adapters.http_scan_facade import HttpScanFacade, load_scan_token
+    url = os.environ.get( "SCAN_BRIDGE_URL", "http://127.0.0.1:8765/api/scan-bridge/v1" )
+    return FacadeScanCapture( HttpScanFacade( url, load_scan_token( token_file )))
+
+
 def build_application() -> IApplication:
     """Wire the concrete adapters into the application. The one spot that may."""
     bootstrap_log: ILifecycleLog = PrintLifecycleLog()
@@ -333,6 +434,7 @@ def build_application() -> IApplication:
                               asker=emailing_asker( TodoListAsker( JsonlTodoStore()), cabinet ),
                               cabinet=cabinet, ledger=ledger )
     return ScanApplication(
+        scan_source     = _scan_source(),
         argument_parser = ArgparseScanArgumentParser( __doc__, bootstrap_log ),
         config_loader   = SssfConfigLoader(              bootstrap_log          ),
         session_factory = SessionRunFactory(             bootstrap_log          ),

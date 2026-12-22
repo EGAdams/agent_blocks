@@ -1,0 +1,658 @@
+{
+  "id": "scalaFreezerScan001",
+  "name": "Scala \u00b7 Scan the Freezer and File It (ADW)",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Manual Test",
+      "id": "e7586717-bfde-5cd9-9df8-72b67648c35a",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "notes": "Press Execute workflow. Edit the next node to choose the scan.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n \"scanner\": \"freezer\",\n \"mode\": \"file\",\n \"folder\": \"\"\n}",
+        "options": {}
+      },
+      "name": "Scan to File",
+      "id": "10976db4-2b7f-5c7d-87ed-97fa786cf2f6",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        200
+      ],
+      "notes": "scanner: which scanner to start. mode: file copies the scan into its folder for real; dry_run only decides. folder: optional, e.g. bills_511/water, skips classification.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b9b72fdd-c52a-5d54-b3b7-48c9426ac225",
+              "name": "correlation_id",
+              "value": "={{ 'scala-scan-' + $execution.id }}",
+              "type": "string"
+            },
+            {
+              "id": "da10e25a-c49e-51c9-b5a8-c824fd3db1eb",
+              "name": "scanner",
+              "value": "={{ $json.scanner || 'freezer' }}",
+              "type": "string"
+            },
+            {
+              "id": "8525317e-ce57-5955-aedc-588216605274",
+              "name": "mode",
+              "value": "={{ $json.mode || 'file' }}",
+              "type": "string"
+            },
+            {
+              "id": "af3bac00-1601-5baf-8372-7e2041c05ec1",
+              "name": "folder",
+              "value": "={{ $json.folder || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Correlation",
+      "id": "e9a34592-6565-5ee3-bee3-7a2191ca910b",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        200
+      ],
+      "notes": "One id for this run in n8n, the bridge, the debugger and the supervisor.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5683/runs",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ adw: 'scala_freezer_scan', correlation_id: $json.correlation_id, params: { scanner: $json.scanner, mode: $json.mode, folder: $json.folder }, resume_url: $execution.resumeUrl, n8n_execution_id: $execution.id, n8n_workflow_id: $workflow.id }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "Start ADW Run",
+      "id": "c133e8cd-9e69-595a-97b5-37c7dc89a5a8",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        200
+      ],
+      "notes": "Starts adws/adw_interface_scala_file_scan.py once. Find the run in the ADW Object Debugger by the adw_id.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b518ce5b-8413-5db5-819b-c2aee495c597",
+              "leftValue": "={{ $json.adw_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Bridge Accepted?",
+      "id": "26a0fa9d-b0cc-5e4f-bf53-c22492e2832c",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ 'Bridge refused: ' + ( $json.error || 'no answer' ) }}"
+      },
+      "name": "Bridge Refused",
+      "id": "55376af3-41b4-529e-bf85-7d33278281cd",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "capture"
+        }
+      },
+      "name": "01 capture",
+      "id": "d2fbf461-a2d0-5ebe-a85d-2a482d97e38b",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        200
+      ],
+      "webhookId": "329055cb-aada-517f-addb-073169250791",
+      "notes": "Starts a real scan on the scanner, waits for it, keeps the original. Needs the scan token: SQMC only.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "check_seen"
+        }
+      },
+      "name": "02 check_seen",
+      "id": "1a2bed07-62cd-5cb2-aa74-8d706070bb89",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        40
+      ],
+      "webhookId": "0e8936eb-198a-5579-9fdd-b78a675c5e25",
+      "notes": "Refuse a missing or empty scan; stop here if this exact image was handled before.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "check_mazda"
+        }
+      },
+      "name": "03 check_mazda",
+      "id": "38be871d-4112-56c9-b03b-eb26461258e5",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        200
+      ],
+      "webhookId": "db43f866-4b50-5011-b2df-941c44156510",
+      "notes": "Receipts and statements are Mazda's. Skipped when a folder is named.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "read_text"
+        }
+      },
+      "name": "04 read_text",
+      "id": "202d8c9d-2814-54c1-b30b-09b9818c610c",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        40
+      ],
+      "webhookId": "95c43878-8c64-5d6c-a761-d9c8fe1bc61d",
+      "notes": "tesseract reads the page (skipped when Mazda or a folder already decided).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "classify"
+        }
+      },
+      "name": "05 classify",
+      "id": "c4300dbc-3a07-5e2a-a497-e0177893a19f",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        200
+      ],
+      "webhookId": "ba303327-afd6-5153-9733-df3e4f48e537",
+      "notes": "Pattern rules; Haiku only when they are under 0.90 sure.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "file"
+        }
+      },
+      "name": "06 file",
+      "id": "3e607ccf-c5f8-590e-8ed6-c55dc72e2849",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        40
+      ],
+      "webhookId": "2849bd40-186c-53c8-b466-24992fff4d5f",
+      "notes": "Copies (never moves) the scan into its folder, or the inbox. A dry run copies nothing.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "ask"
+        }
+      },
+      "name": "07 ask",
+      "id": "5f6e1a64-b41c-5eee-a22d-b6a76634e66a",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2420,
+        200
+      ],
+      "webhookId": "10dcac5b-0167-5b0a-83bc-0166890693b4",
+      "notes": "Puts an inbox scan to EG on the company to-do list. A dry run never gets here.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "report"
+        }
+      },
+      "name": "08 report",
+      "id": "96124e24-eb11-5d9f-87f7-32955663ad00",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        40
+      ],
+      "webhookId": "d2119ce2-443e-5490-b73f-2c3e9d4cab1b",
+      "notes": "The one line a person reads. It stays in the run folder, not in n8n.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "result"
+        }
+      },
+      "name": "Run Result",
+      "id": "148a04fe-58a2-5818-b948-f9f24a34545e",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        200
+      ],
+      "webhookId": "d9c94ac4-a72e-5f7e-92fe-eb317b4b0504",
+      "notes": "Outcome only (filed, inbox, mazda, duplicate, dry_run, failed) -- never a folder or text.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b6103c16-889c-592b-9f31-5e652e97e64a",
+              "leftValue": "={{ $json.body?.accepted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "ADW Accepted?",
+      "id": "714edf8d-6eb0-59fd-b852-a7b82b49658c",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3080,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b9b72fdd-c52a-5d54-b3b7-48c9426ac225",
+              "name": "correlation_id",
+              "value": "={{ $json.body.correlation_id }}",
+              "type": "string"
+            },
+            {
+              "id": "ce083337-4936-58dc-9571-373668154245",
+              "name": "adw_id",
+              "value": "={{ $json.body.adw_id }}",
+              "type": "string"
+            },
+            {
+              "id": "6d0d3a50-d825-576d-a60a-add409aafac7",
+              "name": "outcome",
+              "value": "={{ $json.body.outcome }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Done",
+      "id": "a35d427c-ea69-509c-b73b-c3e75b742872",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3300,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ 'Scala scan run ' + ( $json.body?.correlation_id ?? '?' ) + ' (ADW ' + ( $json.body?.adw_id ?? '?' ) + '): ' + ( $json.body?.error ?? 'no result before the time limit' ) }}"
+      },
+      "name": "ADW Failed",
+      "id": "f90dd505-33a1-5b98-ae34-ee38472ea1af",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3300,
+        320
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Scan to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scan to File": {
+      "main": [
+        [
+          {
+            "node": "Correlation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Correlation": {
+      "main": [
+        [
+          {
+            "node": "Start ADW Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start ADW Run": {
+      "main": [
+        [
+          {
+            "node": "Bridge Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bridge Accepted?": {
+      "main": [
+        [
+          {
+            "node": "01 capture",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Bridge Refused",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01 capture": {
+      "main": [
+        [
+          {
+            "node": "02 check_seen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 check_seen": {
+      "main": [
+        [
+          {
+            "node": "03 check_mazda",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 check_mazda": {
+      "main": [
+        [
+          {
+            "node": "04 read_text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 read_text": {
+      "main": [
+        [
+          {
+            "node": "05 classify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05 classify": {
+      "main": [
+        [
+          {
+            "node": "06 file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06 file": {
+      "main": [
+        [
+          {
+            "node": "07 ask",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "07 ask": {
+      "main": [
+        [
+          {
+            "node": "08 report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 report": {
+      "main": [
+        [
+          {
+            "node": "Run Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Result": {
+      "main": [
+        [
+          {
+            "node": "ADW Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ADW Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ADW Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "meta": {
+    "generatedBy": "adws/n8n_bridge/workflows/generate.py"
+  },
+  "tags": []
+}

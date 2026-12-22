@@ -14,6 +14,27 @@ def test_checked_in_files_match_the_generator() -> None:
     assert json.loads(( WORKFLOWS / "mazda-finance-intake.json" ).read_text()) == generate.intake_workflow()
     assert json.loads(( WORKFLOWS / "mazda-finance-intake-batch.json" ).read_text()) == generate.batch_workflow()
     assert json.loads(( WORKFLOWS / "recursive-self-improvement-demo.json" ).read_text()) == generate.improvement_demo_workflow()
+    assert json.loads(( WORKFLOWS / "scala-file-scan.json" ).read_text()) == generate.scala_file_scan_workflow()
+    assert json.loads(( WORKFLOWS / "scala-freezer-scan.json" ).read_text()) == generate.scala_file_scan_workflow( "scala_freezer_scan", "freezer" )
+
+
+def test_scala_file_scan_is_manual_defaults_to_dry_run_and_has_a_wait_per_phase() -> None:
+    workflow = generate.scala_file_scan_workflow()
+    assert [ n[ "type" ] for n in workflow[ "nodes" ] if n[ "type" ].lower().endswith( "trigger" )] == [ "n8n-nodes-base.manualTrigger" ]
+    waits = [ n[ "parameters" ][ "options" ][ "webhookSuffix" ] for n in workflow[ "nodes" ] if n[ "type" ] == "n8n-nodes-base.wait" ]
+    assert waits == [ *load_table()[ "scala_file_scan" ].phases, "result" ]
+    start = next( n for n in workflow[ "nodes" ] if n[ "name" ] == "Scan to File" )
+    assert json.loads( start[ "parameters" ][ "jsonOutput" ])[ "mode" ] == "dry_run"
+    assert load_table()[ "scala_file_scan" ].params[ "mode" ].default == "dry_run"
+
+
+def test_scala_freezer_scan_starts_a_real_scan_and_files_it() -> None:
+    workflow = generate.scala_file_scan_workflow( "scala_freezer_scan", "freezer" )
+    waits = [ n[ "parameters" ][ "options" ][ "webhookSuffix" ] for n in workflow[ "nodes" ] if n[ "type" ] == "n8n-nodes-base.wait" ]
+    assert waits == [ *load_table()[ "scala_freezer_scan" ].phases, "result" ] and waits[ 0 ] == "capture"
+    start = next( n for n in workflow[ "nodes" ] if n[ "name" ] == "Scan to File" )
+    assert json.loads( start[ "parameters" ][ "jsonOutput" ]) == { "scanner": "freezer", "mode": "file", "folder": "" }
+    assert "scan:" not in next( n for n in workflow[ "nodes" ] if n[ "name" ] == "Start ADW Run" )[ "parameters" ][ "jsonBody" ]
 
 
 def test_improvement_demo_is_manual_and_shows_both_generations() -> None:

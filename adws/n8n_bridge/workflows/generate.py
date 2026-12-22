@@ -236,10 +236,100 @@ def improvement_demo_workflow() -> dict:
              "meta": { "generatedBy": "adws/n8n_bridge/workflows/generate.py" }, "tags": []}
 
 
+SCALA_NOTES = {
+    "capture":     "Starts a real scan on the scanner, waits for it, keeps the original. Needs the scan token: SQMC only.",
+    "check_seen":  "Refuse a missing or empty scan; stop here if this exact image was handled before.",
+    "check_mazda": "Receipts and statements are Mazda's. Skipped when a folder is named.",
+    "read_text":   "tesseract reads the page (skipped when Mazda or a folder already decided).",
+    "classify":    "Pattern rules; Haiku only when they are under 0.90 sure.",
+    "file":        "Copies (never moves) the scan into its folder, or the inbox. A dry run copies nothing.",
+    "ask":         "Puts an inbox scan to EG on the company to-do list. A dry run never gets here.",
+    "report":      "The one line a person reads. It stays in the run folder, not in n8n.",
+}
+
+
+def scala_file_scan_workflow( row: str = "scala_file_scan", live: str = "" ) -> dict:
+    """Run one scan through Scala's file-scan ADW by hand, a Wait node per phase, to watch and debug it.
+
+    `live` names a scanner ("freezer"): the ADW then starts a real scan itself instead of reading a file."""
+    spec = load_table()[ row ]
+    minutes = max( 1, spec.timeout_seconds // 60 )
+    nodes = [
+        _node( "Manual Test", "n8n-nodes-base.manualTrigger", 1, 0, 200, {}, "Press Execute workflow. Edit the next node to choose the scan." ),
+        _node( "Scan to File", "n8n-nodes-base.set", 3.4, 220, 200, { "mode": "raw", "jsonOutput": json.dumps(
+               { "scanner": live, "mode": "file", "folder": "" } if live else
+               { "scan": "scan.jpg", "mode": "dry_run", "folder": "" }, indent=1 ), "options": {}},
+               ( "scanner: which scanner to start. mode: file copies the scan into its folder for real; dry_run only decides. "
+                 "folder: optional, e.g. bills_511/water, skips classification." ) if live else "scan: a file in the bridge's inbox (adws/adw_data/n8n_bridge/inbox) -- copy a freezer scan there first. "
+               "mode: dry_run decides and reports but copies and records nothing; file does it for real. "
+               "folder: optional, e.g. bills_511/water, skips classification." ),
+        _node( "Correlation", "n8n-nodes-base.set", 3.4, 440, 200, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "correlation_id", "={{ 'scala-scan-' + $execution.id }}" ),
+               _assign( "scan" if not live else "scanner", "={{ $json.scan }}" if not live else "={{ $json.scanner || '" + live + "' }}" ),
+               _assign( "mode", "={{ $json.mode || '" + ( "file" if live else "dry_run" ) + "' }}" ),
+               _assign( "folder", "={{ $json.folder || '' }}" )]}, "options": {}},
+               "One id for this run in n8n, the bridge, the debugger and the supervisor." ),
+        _node( "Start ADW Run", "n8n-nodes-base.httpRequest", 4.2, 660, 200, {
+               "method": "POST", "url": f"{ BRIDGE }/runs", "sendBody": True, "specifyBody": "json",
+               "jsonBody": "={{ JSON.stringify({ adw: '" + spec.name + "', correlation_id: $json.correlation_id,"
+                           + ( " params: { scanner: $json.scanner, mode: $json.mode, folder: $json.folder }," if live else
+                           " params: { scan: $json.scan, mode: $json.mode, folder: $json.folder }," )
+                           + " resume_url: $execution.resumeUrl, n8n_execution_id: $execution.id,"
+                             " n8n_workflow_id: $workflow.id }) }}",
+               "options": { "response": { "response": { "neverError": True }}, "timeout": 30000 }},
+               "Starts " + spec.script + " once. Find the run in the ADW Object Debugger by the adw_id." ),
+        _if( "Bridge Accepted?", 880, 200, "={{ $json.adw_id }}", "string", "exists" ),
+        _node( "Bridge Refused", "n8n-nodes-base.stopAndError", 1, 1100, 400,
+               { "errorType": "errorMessage", "errorMessage": "={{ 'Bridge refused: ' + ( $json.error || 'no answer' ) }}" }),
+    ]
+    connections: dict = {
+        "Manual Test": { "main": [[{ "node": "Scan to File", "type": "main", "index": 0 }]]},
+        "Scan to File": { "main": [[{ "node": "Correlation", "type": "main", "index": 0 }]]},
+        "Correlation": { "main": [[{ "node": "Start ADW Run", "type": "main", "index": 0 }]]},
+        "Start ADW Run": { "main": [[{ "node": "Bridge Accepted?", "type": "main", "index": 0 }]]},
+    }
+    previous, x = "Bridge Accepted?", 1100
+    for seq, phase in enumerate( spec.phases, start=1 ):
+        name = f"{ seq:02d} { phase }"
+        nodes.append( _wait( name, phase, x, 200 if seq % 2 else 40, minutes, SCALA_NOTES.get( phase, "" )))
+        outputs = [[{ "node": name, "type": "main", "index": 0 }]]
+        if previous == "Bridge Accepted?":
+            outputs.append([{ "node": "Bridge Refused", "type": "main", "index": 0 }])
+        connections[ previous ] = { "main": outputs }
+        previous, x = name, x + 220
+    nodes += [
+        _wait( "Run Result", "result", x, 200, minutes, "Outcome only (filed, inbox, mazda, duplicate, dry_run, failed) -- never a folder or text." ),
+        _if( "ADW Accepted?", x + 220, 200, "={{ $json.body?.accepted }}", "boolean", "true" ),
+        _node( "Done", "n8n-nodes-base.set", 3.4, x + 440, 120, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "correlation_id", "={{ $json.body.correlation_id }}" ),
+               _assign( "adw_id", "={{ $json.body.adw_id }}" ),
+               _assign( "outcome", "={{ $json.body.outcome }}" )]}, "options": {}}),
+        _node( "ADW Failed", "n8n-nodes-base.stopAndError", 1, x + 440, 320, { "errorType": "errorMessage",
+               "errorMessage": "={{ 'Scala scan run ' + ( $json.body?.correlation_id ?? '?' )"
+                               " + ' (ADW ' + ( $json.body?.adw_id ?? '?' ) + '): ' + ( $json.body?.error ?? 'no result before the time limit' ) }}" }),
+    ]
+    connections[ previous ] = { "main": [[{ "node": "Run Result", "type": "main", "index": 0 }]]}
+    connections[ "Run Result" ] = { "main": [[{ "node": "ADW Accepted?", "type": "main", "index": 0 }]]}
+    connections[ "ADW Accepted?" ] = { "main": [[{ "node": "Done", "type": "main", "index": 0 }],
+                                                 [{ "node": "ADW Failed", "type": "main", "index": 0 }]]}
+    return {
+        "id": "scalaFreezerScan001" if live else "scalaFileScan001",
+        "name": f"Scala · Scan the { live.title() } and File It (ADW)" if live else "Scala · File One Scan (ADW)", "nodes": nodes,
+        "connections": connections, "active": False, "pinData": {},
+        "settings": { "executionOrder": "v1", "saveManualExecutions": True,
+                      "saveDataSuccessExecution": "all", "saveDataErrorExecution": "all",
+                      "callerPolicy": "workflowsFromSameOwner" },
+        "meta": { "generatedBy": "adws/n8n_bridge/workflows/generate.py" },
+        "tags": [],
+    }
+
+
 def main() -> int:
     for name, workflow in (( "mazda-finance-intake.json", intake_workflow()),
                            ( "mazda-finance-intake-batch.json", batch_workflow()),
-                           ( "recursive-self-improvement-demo.json", improvement_demo_workflow())):
+                           ( "recursive-self-improvement-demo.json", improvement_demo_workflow()),
+                           ( "scala-file-scan.json", scala_file_scan_workflow()),
+                           ( "scala-freezer-scan.json", scala_file_scan_workflow( "scala_freezer_scan", "freezer" ))):
         ( HERE / name ).write_text( json.dumps( workflow, indent=2 ) + "\n" )
         print( HERE / name )
     return 0
