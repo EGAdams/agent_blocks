@@ -319,3 +319,16 @@ failed or never finished. Read `adws/supervisor_mirror/DESIGN.md`. The same day:
   instead of crashing. The escalations ADW is recorded as a run when it has something to say.
 - R46's `watchdog` check fails only after 4 watches: the timer needs up to 5 minutes after the computer wakes, and
   the old limit woke a supervisor for nothing.
+
+## BATI's Windows Tailscale (added 2026-12-22)
+
+`checks/bati_windows_tailscale.py`, a `command` check on BATI only. BATI's Windows host is its own tailnet node, and
+the dashboard is opened in a Windows browser, so `tailscaled` in WSL says nothing about it. The check prints one line
+each for: the Windows client Running, SQMC an online peer from Windows, and the dedicated admin SSH key still opening an
+elevated PowerShell with `ForceDaemon` true (unattended mode). It repairs by itself: with the admin channel up
+it runs one fixed command (`tailscale set --unattended`, then `tailscale up`; never logout or reinstall), at most once
+per 10 minutes, looks again, and mails EG (the configured `email_to`, through `adw_machine_mail.py`, started detached)
+that it worked -- or, at most once per six hours, that it could not. The supervisor's own Bash guard still forbids
+`ssh`, key files and `tailscale up`, so the model is never the one repairing; a fault the check cannot fix goes up the
+usual ladder. Verified live 2026-12-22: unattended mode switched off, the check repaired it in 17 s and the mail was
+sent. Cause of the first incident: unattended mode off, so Tailscale shut itself off whenever a client disconnected.
