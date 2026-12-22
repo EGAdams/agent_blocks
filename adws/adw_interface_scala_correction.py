@@ -54,7 +54,7 @@ from scala.corrections import ( MARK_END, MARK_START, Correction, CorrectionBook
 from scala.ocr import TesseractOcr
 
 LIVE_SCALA = _HERE.parent / "lancedb_memory" / "scala"
-DATA = _HERE / "adw_data" / "scala_corrections"
+DATA = Path( os.environ.get( "SCALA_CORRECTIONS_DIR", str( _HERE / "adw_data" / "scala_corrections" )))
 CAPTURES = _HERE / "adw_data" / "n8n_bridge" / "captures"
 PYTHON = _HERE.parent / "lancedb_memory" / ".venv" / "bin" / "python"
 
