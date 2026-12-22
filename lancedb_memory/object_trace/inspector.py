@@ -70,8 +70,10 @@ class Inspector:
                  "age_seconds": v.age_seconds, "reason": v.reason }
 
     def snapshot( self, *, kind: str | None = None, state: str | None = None, text: str | None = None,
-                  run_id: str | None = None, task_id: str | None = None, limit: int = 300, sssf: int = 25 ) -> dict:
-        objs = self._reader.objects( kind=kind, state=state, text=text, run_id=run_id, task_id=task_id, limit=limit )
+                  run_id: str | None = None, task_id: str | None = None, limit: int = 300, sssf: int = 25,
+                  exclude: tuple[ str, ... ] = () ) -> dict:
+        extra = { "exclude_implementations": exclude } if exclude else {}      # a reader that predates the ignore list never sees it
+        objs = self._reader.objects( kind=kind, state=state, text=text, run_id=run_id, task_id=task_id, limit=limit, **extra )
         groups: dict[ str, dict ] = {}
         for obj in objs:
             key = obj.run_id or ( f"adw:{ obj.adw_id }" if obj.adw_id else f"process:{ obj.process_session or '?' }" )

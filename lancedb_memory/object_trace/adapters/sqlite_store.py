@@ -206,9 +206,16 @@ class SqliteTraceStore:
 
     def objects( self, *, run_id: str | None = None, task_id: str | None = None, kind: str | None = None,
                  state: str | None = None, text: str | None = None, since: float | None = None,
-                 adw_id: str | None = None,
+                 adw_id: str | None = None, exclude_implementations: tuple[ str, ...] = (),
                  limit: int = 100 ) -> list[ TraceObject ]:
         where, args = [], []
+        if exclude_implementations:
+            # an ignored ADW's run object, and anything else carrying its adw_id (a primary-key lookup, not a scan)
+            marks = ", ".join( "?" * len( exclude_implementations ))
+            where.append( f"o.implementation NOT IN ( { marks } )" )
+            where.append( "NOT EXISTS ( SELECT 1 FROM trace_objects r WHERE r.object_id = 'adw.run:' || o.adw_id "
+                          f"AND r.implementation IN ( { marks } ))" )
+            args += list( exclude_implementations ) * 2
         if adw_id:
             where.append( "o.adw_id = ?" )
             args.append( adw_id )

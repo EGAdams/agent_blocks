@@ -6,7 +6,7 @@ Every request opens the store read-only (`mode=ro`) and closes it again, so
 no route can write and no connection is shared between threads. Routes:
 
     GET /api/health                     store counts, schema, build ids, last event time
-    GET /api/snapshot?kind=&state=&q=&run=&task=&limit=
+    GET /api/snapshot?kind=&state=&q=&run=&task=&limit=&exclude=<adw>,<adw>
                                         objects grouped by run, plus recent sssf ADW sessions
     GET /api/events?after_seq=&limit=   what changed since a cursor, and the objects it touched
     GET /api/live?after_seq=            WebSocket: the same changes, replayed from a cursor and then pushed (see live/)
@@ -200,7 +200,8 @@ class InspectionApp:
                 return h
             if path == "/api/snapshot":
                 return ins.snapshot( kind=q( "kind" ) or None, state=q( "state" ) or None, text=q( "q" ) or None,
-                                     run_id=q( "run" ) or None, task_id=q( "task" ) or None, limit=_int( q( "limit" ), 300 ))
+                                     run_id=q( "run" ) or None, task_id=q( "task" ) or None, limit=_int( q( "limit" ), 300 ),
+                                     exclude=_names( q( "exclude" )))
             if path == "/api/events":
                 return ins.changes( _int( q( "after_seq" ), 0 ), _int( q( "limit" ), 200 ))
             if path.startswith( "/api/objects/" ):
@@ -257,6 +258,11 @@ class InspectionApp:
     @staticmethod
     def _json( status: int, body: object ) -> tuple[ int, str, bytes ]:
         return status, "application/json", json.dumps( body, default=str ).encode()
+
+
+def _names( value: str | None ) -> tuple[ str, ... ]:
+    """`?exclude=a,b`: the ADW names the page's ignore list hides (at most 20, each at most 80 characters)."""
+    return tuple( n.strip()[ :80 ] for n in ( value or "" ).split( "," ) if n.strip())[ :20 ]
 
 
 def _int( value: str | None, default: int ) -> int:

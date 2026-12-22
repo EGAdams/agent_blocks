@@ -317,6 +317,20 @@ def test_snapshot_groups_by_run_and_changes_are_incremental() -> None:
     assert { o[ "object_id" ] for o in ch[ "objects" ]} == { "late:1" } and ch[ "max_seq" ] > cursor
 
 
+def test_snapshot_leaves_out_an_ignored_adw_and_everything_carrying_its_id() -> None:
+    store, _ = _store()
+    clock = Clock()
+    t = _tracer( store, clock )
+    t.begin( "adw.run", "adw.run:aaa11111", implementation="machine_supervisor", adw_id="aaa11111" ).succeed()
+    t.begin( "w.step", "step:aaa11111", implementation="supervisor_step", adw_id="aaa11111" ).succeed()
+    t.begin( "adw.run", "adw.run:bbb22222", implementation="adw_scan", adw_id="bbb22222" ).succeed()
+    ins = Inspector( store, clock, None, pid_alive=NO_PID )
+    def ids( snap ):
+        return { o[ "object_id" ] for g in snap[ "runs" ] for o in g[ "objects" ]}
+    assert ids( ins.snapshot()) == { "adw.run:aaa11111", "step:aaa11111", "adw.run:bbb22222" }
+    assert ids( ins.snapshot( exclude=( "machine_supervisor", ))) == { "adw.run:bbb22222" }
+
+
 # -- sssf reader and service --------------------------------------------------------------------
 
 def _sssf( path: Path ) -> None:
