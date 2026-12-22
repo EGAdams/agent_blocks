@@ -86,7 +86,7 @@ class ScalaDesk:
         sure = self.is_sure( verdict )
         try:
             if sure and self._cabinet.is_allowed( verdict.folder ):
-                destination, created = self._cabinet.file( image, verdict.folder, sha256 )
+                destination, created = self._cabinet.file( image, verdict.folder, sha256, verdict.title )
                 return self.outcome( image, sha256, Decision.FILED, verdict=verdict,
                                       destination=str( destination ), created_folder=created )
             destination = self._cabinet.inbox( image, sha256 )

@@ -54,6 +54,24 @@ RULES: tuple[ CategoryRule, ... ] = (
 )
 
 
+#: What a page is, by folder: the first entry whose words are all on the page names it.
+#: Ordered most specific first. Data, like RULES -- a new kind of page is a new line.
+TITLES: tuple[ tuple[ str, tuple[ str, ... ], str ], ... ] = (
+    ( "bills_511/mortgage", ( "escrow", "property tax" ),  "escrow_statement_property_tax" ),
+    ( "bills_511/mortgage", ( "escrow", "summer tax" ),    "escrow_statement_property_tax" ),
+    ( "bills_511/mortgage", ( "escrow", "winter tax" ),    "escrow_statement_property_tax" ),
+    ( "bills_511/mortgage", ( "escrow analysis", ),        "escrow_analysis" ),
+    ( "bills_511/mortgage", ( "mortgage statement", ),     "mortgage_statement" ),
+)
+
+
+def _title( folder: str, page: str ) -> str:
+    for where, words, title in TITLES:
+        if where == folder and all( w in page for w in words ):
+            return title
+    return ""
+
+
 def _normalise( text: str ) -> str:
     return " ".join( text.lower().split())
 
@@ -96,4 +114,5 @@ class RuleClassifier:
             confidence = min( confidence, 0.75 )
         words = ", ".join( sorted( strong | weak ))
         reason = f"words: { words }" + ( f"; also looks like { ', '.join( rivals ) }" if rivals else "" )
-        return Classification( folder=folder, confidence=confidence, method=Method.RULES, reason=reason )
+        return Classification( folder=folder, confidence=confidence, method=Method.RULES, reason=reason,
+                               title=_title( folder, page ))

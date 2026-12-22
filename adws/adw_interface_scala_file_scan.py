@@ -34,6 +34,7 @@ import os
 import sys
 import time
 import uuid
+from datetime import datetime
 from contextlib import ExitStack
 from dataclasses import dataclass, field, replace
 from typing import Protocol
@@ -174,7 +175,8 @@ class CapturePhase( _ScalaPhase ):
             self._state.outcome = self._desk.outcome( r.scan, "", Decision.ERROR, reason=f"the { r.scanner } scan failed: { exc }" )
             return "failed"
         self._folder.mkdir( parents=True, exist_ok=True )
-        path = self._folder / f"{ r.scanner }-{ r.adw_id or uuid.uuid4().hex[ :8 ] }{ suffix }"
+        stamp = datetime.now().strftime( "%Y-%m-%d_%H%M" )
+        path = self._folder / f"scan_{ stamp }_{ r.adw_id or uuid.uuid4().hex[ :8 ] }{ suffix }"
         path.write_bytes( data )
         path.chmod( 0o600 )
         self._state.request = replace( r, scan=path )

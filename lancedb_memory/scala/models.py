@@ -51,6 +51,7 @@ class Classification( BaseModel ):
     confidence: float = Field( ge=0.0, le=1.0 )
     method:     Method
     reason:     str = ""
+    title:      str = ""                    # what the page is, as a file-name slug; "" when nobody can say
     answered:   bool = True                 # False: the model was never reached, so ask again later
 
 

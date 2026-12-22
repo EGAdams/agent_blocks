@@ -21,7 +21,7 @@ import yaml
 sys.path.insert( 0, str( Path( __file__ ).resolve().parents[ 2 ]))
 
 from scala.cabinet import FilingCabinet
-from scala.desk import ScalaDesk
+from scala.desk import ScalaDesk, sha256_of
 from scala.haiku import HaikuClassifier, parse_reply
 from scala.ledger import InMemoryScalaLedger, JsonlScalaLedger, summary
 from scala.mazda_verdicts import RecentReportVerdicts
@@ -127,6 +127,45 @@ async def test_a_sure_rule_files_without_asking_haiku():
         assert Path( outcome.destination ).parent == tmp / "cabinet" / "bills_511" / "electric"
         assert Path( outcome.destination ).read_bytes() == make_scan( tmp ).read_bytes()
         assert len( ledger.outcomes ) == 1
+
+
+ESCROW_TAX = """CITY OF GRAND RAPIDS  An escrow agent (mortgage company) has requested this bill for payment.
+PROPERTY TAX STATEMENT - FOR INFORMATIONAL PURPOSES ONLY (TAXES ESCROWED)  Total Due $77.83"""
+
+
+async def test_a_page_the_rules_can_name_is_filed_under_what_it_is():
+    rules = RuleClassifier()
+    verdict = rules.classify( ESCROW_TAX, Path( "x.jpg" ))
+    assert verdict.folder == "bills_511/mortgage" and verdict.title == "escrow_statement_property_tax", verdict
+    assert rules.classify( ELECTRIC, Path( "x.jpg" )).title == ""
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path( raw )
+        desk, _, _ = desk_for( tmp, ESCROW_TAX )
+        first = Path( desk.handle( make_scan( tmp )).destination )
+        assert first.name.endswith( "_mortgage_escrow_statement_property_tax.jpg" ), first.name
+        assert "freezer" not in first.name and first.read_bytes() == make_scan( tmp ).read_bytes()
+
+
+async def test_two_different_pages_with_one_title_never_overwrite_or_skip():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path( raw )
+        cabinet = FilingCabinet( tmp / "cabinet" )
+        one, two = tmp / "a.jpg", tmp / "b.jpg"
+        one.write_bytes( b"page one" ); two.write_bytes( b"page two" )
+        a, _ = cabinet.file( one, "bills_511/mortgage", sha256_of( one ), "escrow_analysis" )
+        b, _ = cabinet.file( two, "bills_511/mortgage", sha256_of( two ), "escrow_analysis" )
+        again, _ = cabinet.file( one, "bills_511/mortgage", sha256_of( one ), "escrow_analysis" )
+        assert a != b and b.name.endswith( "_escrow_analysis_2.jpg" ), ( a, b )
+        assert a.read_bytes() == b"page one" and b.read_bytes() == b"page two"
+        assert again == a, "the same bytes land on the same name"
+
+
+async def test_a_bad_title_falls_back_to_the_hash_name():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path( raw )
+        scan = tmp / "a.jpg"; scan.write_bytes( b"x" )
+        put, _ = FilingCabinet( tmp / "cabinet" ).file( scan, "bills_511/water", "f" * 64, "../evil" )
+        assert "_water_ffffffffffff" in put.name and put.parent == tmp / "cabinet" / "bills_511" / "water"
 
 
 async def test_haiku_creates_the_water_folder_the_first_time():
