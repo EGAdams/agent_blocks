@@ -81,6 +81,7 @@ def test_the_workshop_rejects_a_patch_outside_the_section_and_accepts_a_good_one
         for entry in SCALA.parent.iterdir():                       # the rest of lancedb_memory, as the suite needs it
             if entry.name not in ( "scala", "__pycache__", ".venv" ):
                 ( live.parent / entry.name ).symlink_to( entry )
+        ( tmp / "adws" ).symlink_to( HERE.parents[ 3 ] / "adws" )     # the suite also runs one ADW
         adw.LIVE_SCALA, adw.DATA = live, tmp / "data"
         book = fresh_book( tmp )
 
@@ -109,6 +110,24 @@ def test_the_workshop_rejects_a_patch_outside_the_section_and_accepts_a_good_one
         good = run_with( P( R, R + rule ), P( T, T + title ))
         assert good.outcome == "awaiting_approval", ( good.outcome, good.summary )
         assert [ g[ "name" ] for g in good.gates ] == [ "patch_policy", "privacy", "replay", "suite" ] and "zoning" in good.diff
+
+        # EG says yes: the approved rules go live, the suite and every correction pass, and the old file is kept
+        from types import SimpleNamespace
+        applying = adw.CorrectionRun( request=SimpleNamespace( cycle="cyc" ))
+        w = adw.Workshop( FilingCabinet( tmp / "cab" ), book, None )
+        assert w.apply( applying ) == "written" and "zoning" in ( live / "rules.py" ).read_text()
+        assert w.verify( applying ) == "live" and applying.outcome == "applied", ( applying.outcome, applying.summary )
+        assert "zoning" not in ( adw.DATA / "cycles" / "cyc" / "rules_before_apply.py" ).read_text()
+        # a second apply of the same proposal is refused: the live rules are no longer the ones it was made from
+        again = adw.CorrectionRun( request=SimpleNamespace( cycle="cyc" ))
+        assert w.apply( again ) == "stale" and again.outcome == "rejected"
+        # and a bad candidate is put back
+        ( adw.DATA / "cycles" / "cyc" / "rules_before_apply.py" ).write_text( ( adw.DATA / "cycles" / "cyc" / "base_rules.py" ).read_text())
+        ( adw.DATA / "cycles" / "cyc" / "base_rules.py" ).write_text( ( live / "rules.py" ).read_text())
+        ( adw.DATA / "cycles" / "cyc" / "candidate_rules.py" ).write_text( ( live / "rules.py" ).read_text().replace( "documents_511/zoning", "documents_511/other", 1 ))
+        bad = adw.CorrectionRun( request=SimpleNamespace( cycle="cyc" ))
+        assert w.apply( bad ) == "written" and w.verify( bad ) == "rolled back" and bad.outcome == "rolled_back"
+        assert "zoning" in ( live / "rules.py" ).read_text()
 
 
 if __name__ == "__main__":
