@@ -27,6 +27,7 @@ from .models import FINANCE, UNSURE, CategoryRule, Classification, Method
 
 MAILERS = "documents_511/mailers"
 
+# >>> improvable: RULES and TITLES. The correction cycle may change text between these two marker lines, and nothing else.
 RULES: tuple[ CategoryRule, ... ] = (
     # First, so that a tie goes to it: an ad that talks about water or electric service is not a bill.
     CategoryRule( folder=MAILERS,
@@ -85,6 +86,9 @@ TITLES: tuple[ tuple[ str, tuple[ str, ... ], str ], ... ] = (
     ( "documents_511/probate", ( "certificate of completion", ),        "probate_certificate_of_completion" ),
     ( "documents_511/probate", ( "acknowledged before me", "personal representative" ), "probate_deed_notary_page" ),
 )
+
+
+# <<< end improvable
 
 
 def _title( folder: str, page: str ) -> str:

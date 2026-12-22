@@ -78,6 +78,36 @@ class ImprovementDemoSummary( BaseModel ):
     gates:                       dict[ str, Literal[ "allow", "block", "needs_human" ]]
 
 
+class FiledWhere( BaseModel ):
+    """Where a scan ended up, for the person who must check it. Goes to n8n's result, never to the ledger."""
+    machine:     str = ""
+    place:       str = ""        # filed, inbox, left_to_mazda, already_handled, dry_run, failed
+    folder:      str = ""
+    destination: str = ""        # the copy's full path (the original's, when nothing was copied)
+    file_name:   str = ""
+    original:    str = ""        # the scan as it came off the scanner
+    method:      str = ""
+    confidence:  float | None = None
+    reason:      str = ""
+
+
+class GateLine( BaseModel ):
+    name:   str
+    status: str
+    detail: str = ""
+
+
+class ProposalSummary( BaseModel ):
+    """What a correction run proposes, for EG to read in n8n before saying yes: keywords and gate results."""
+    cycle:     str = ""
+    summary:   str = ""
+    diff:      str = ""
+    tests:     str = ""
+    gates:     list[ GateLine ] = Field( default_factory=list )
+    filed_as:  str = ""
+    filed_in:  str = ""
+
+
 class RunSummary( BaseModel ):
     """What the ADW's result file may tell n8n: outcomes and counts, no values."""
     accepted:          bool = False
@@ -90,6 +120,8 @@ class RunSummary( BaseModel ):
     problem_count:     int = 0
     replayed:          bool = False         # the finance journal had already done this work
     improvement:       ImprovementDemoSummary | None = None
+    filed:             FiledWhere | None = None     # n8n only: the ledger never copies it
+    proposal:          ProposalSummary | None = None  # n8n only, like `filed`
 
 
 class RunRecord( BaseModel ):

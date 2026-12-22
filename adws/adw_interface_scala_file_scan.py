@@ -389,19 +389,39 @@ class ScanApplication( LifecycleLogged, IApplication ):
             for phase in monitored:
                 self._phase_executor.execute( run, phase )
         if state.outcome is None:                       # a dry run: decided, nothing done
-            self._write_result( request, "dry_run" )
+            self._write_result( request, "dry_run", filed=_where( state.request, None, state.verdict ))
             return run.finish( accepted=True, reason=state.notes[ -1 ])
         if not request.dry_run:
             self._desk.record( state.outcome )          # every real run leaves exactly one ledger line
         accepted = state.outcome.decision is not Decision.ERROR
-        self._write_result( request, state.outcome.decision.value if accepted else "failed", 0 if accepted else 1 )
+        self._write_result( request, state.outcome.decision.value if accepted else "failed", 0 if accepted else 1,
+                            filed=_where( state.request, state.outcome, state.verdict ))
         return run.finish( accepted=accepted, reason=summary( state.outcome ))
 
     @staticmethod
-    def _write_result( request: ScanRequest, outcome: str, problems: int = 0 ) -> None:
-        """The n8n bridge's result file: the outcome and a count, never a folder, a file name or text."""
+    def _write_result( request: ScanRequest, outcome: str, problems: int = 0, filed: dict | None = None ) -> None:
+        """The n8n bridge's result file: the outcome and a count, plus `filed` -- where the page went, which
+        the person running the workflow checks. The bridge sends `filed` to n8n and keeps it out of its ledger."""
         if request.result_out:
-            Path( request.result_out ).write_text( json.dumps({ "outcome": outcome, "problems": [ "scan" ] * problems }))
+            Path( request.result_out ).write_text( json.dumps(
+                { "outcome": outcome, "problems": [ "scan" ] * problems, "filed": filed or {} }))
+
+
+_PLACE = { "filed": "filed", "inbox": "inbox", "mazda": "left_to_mazda", "duplicate": "already_handled", "error": "failed" }
+
+
+def _where( request: ScanRequest, outcome: FilingOutcome | None, verdict: Classification | None ) -> dict:
+    """The one fact a person checks in the file system after pressing Execute: which machine, which path."""
+    import socket
+    if outcome is None:                                  # a dry run copied nothing
+        return { "machine": socket.gethostname(), "place": "dry_run", "original": str( request.scan ),
+                 "folder": verdict.folder if verdict else "", "reason": verdict.reason if verdict else "" }
+    destination = outcome.destination or ""
+    return { "machine": socket.gethostname(), "place": _PLACE.get( outcome.decision.value, outcome.decision.value ),
+             "folder": outcome.folder, "destination": destination,
+             "file_name": ( destination.replace( "\\", "/" ).rsplit( "/", 1 )[ -1 ] if destination else "" ),
+             "original": str( request.scan ), "method": outcome.method.value,
+             "confidence": outcome.confidence, "reason": outcome.reason }
 
 
 def _haiku( lessons: JsonlLessonBook ) -> HaikuClassifier:

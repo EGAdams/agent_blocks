@@ -412,42 +412,6 @@
     },
     {
       "parameters": {
-        "mode": "manual",
-        "assignments": {
-          "assignments": [
-            {
-              "id": "b9b72fdd-c52a-5d54-b3b7-48c9426ac225",
-              "name": "correlation_id",
-              "value": "={{ $json.body.correlation_id }}",
-              "type": "string"
-            },
-            {
-              "id": "ce083337-4936-58dc-9571-373668154245",
-              "name": "adw_id",
-              "value": "={{ $json.body.adw_id }}",
-              "type": "string"
-            },
-            {
-              "id": "6d0d3a50-d825-576d-a60a-add409aafac7",
-              "name": "outcome",
-              "value": "={{ $json.body.outcome }}",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "name": "Done",
-      "id": "a35d427c-ea69-509c-b73b-c3e75b742872",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [
-        3300,
-        120
-      ]
-    },
-    {
-      "parameters": {
         "errorType": "errorMessage",
         "errorMessage": "={{ 'Scala scan run ' + ( $json.body?.correlation_id ?? '?' ) + ' (ADW ' + ( $json.body?.adw_id ?? '?' ) + '): ' + ( $json.body?.error ?? 'no result before the time limit' ) }}"
       },
@@ -457,8 +421,857 @@
       "typeVersion": 1,
       "position": [
         3300,
-        320
+        520
       ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a47da106-cc87-55a8-bae5-f74e16367a6f",
+              "name": "machine",
+              "value": "={{ $json.body.filed?.machine ?? '?' }}",
+              "type": "string"
+            },
+            {
+              "id": "61f29ec4-38a6-579f-a56c-c46050f9fc56",
+              "name": "what_happened",
+              "value": "={{ $json.body.filed?.place ?? $json.body.outcome }}",
+              "type": "string"
+            },
+            {
+              "id": "af3bac00-1601-5baf-8372-7e2041c05ec1",
+              "name": "folder",
+              "value": "={{ $json.body.filed?.folder ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "367554c7-ee2f-5115-a56e-076b224666ab",
+              "name": "file_name",
+              "value": "={{ $json.body.filed?.file_name ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "ac0492da-3d8e-5a04-8a1d-38cbddc111b3",
+              "name": "path",
+              "value": "={{ $json.body.filed?.destination || $json.body.filed?.original || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6f1d46a5-2e62-5629-bd66-176f5fecb5bf",
+              "name": "original_scan",
+              "value": "={{ $json.body.filed?.original ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "bb5544db-04b4-586b-bfc4-27afbbcd9256",
+              "name": "why",
+              "value": "={{ $json.body.filed?.reason ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "ce083337-4936-58dc-9571-373668154245",
+              "name": "adw_id",
+              "value": "={{ $json.body.adw_id }}",
+              "type": "string"
+            },
+            {
+              "id": "d9fe9b43-8200-58ab-bfa1-3f1d321bb918",
+              "name": "answer_here",
+              "value": "={{ $execution.resumeFormUrl }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Where It Went",
+      "id": "a52488d1-4cfb-5c89-bd7c-6c212f07eba2",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3300,
+        120
+      ],
+      "notes": "Look in the file system for `path` on `machine`. Left to Mazda or a duplicate means nothing new was filed; the original scan is the path.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "form",
+        "formTitle": "Is this the right place and name?",
+        "formDescription": "={{ '<b>' + $('Where It Went').first().json.what_happened + '</b> on <b>' + $('Where It Went').first().json.machine + '</b><br>' + 'Folder: ' + $('Where It Went').first().json.folder + '<br>File: ' + $('Where It Went').first().json.file_name + '<br>Path: ' + $('Where It Went').first().json.path + '<br>Why: ' + $('Where It Went').first().json.why }}",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Is this right?",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Yes"
+                  },
+                  {
+                    "option": "No"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Correct folder",
+              "fieldType": "text",
+              "requiredField": false,
+              "placeholder": "only if No -- e.g. documents_511/probate"
+            },
+            {
+              "fieldLabel": "Correct file name",
+              "fieldType": "text",
+              "requiredField": false,
+              "placeholder": "only if No -- words, e.g. probate affidavit of heirship"
+            },
+            {
+              "fieldLabel": "What was wrong",
+              "fieldType": "textarea",
+              "requiredField": false,
+              "placeholder": "optional"
+            }
+          ]
+        },
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 90,
+        "resumeUnit": "minutes",
+        "options": {}
+      },
+      "name": "Is This Right?",
+      "id": "e0184281-2674-57c4-96b8-8d08c717b750",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3520,
+        120
+      ],
+      "webhookId": "95f9d376-3907-5f70-8463-b530d6c07e2b",
+      "notes": "Answer Yes and the run is finished. Answer No with the folder and the name you wanted: the page is moved, and Sonnet proposes a rules change for you to approve.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4ad3911e-422a-52de-943d-ac9dc82707a0",
+              "leftValue": "={{ $json['Is this right?'] }}",
+              "rightValue": "Yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Right?",
+      "id": "a5a9ff26-eafb-5b38-821a-2f62ff80f32d",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3740,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "090639e0-8835-5957-a9cc-39735130890e",
+              "name": "result",
+              "value": "Confirmed. Nothing else to do; run it again for the next scan.",
+              "type": "string"
+            },
+            {
+              "id": "ac0492da-3d8e-5a04-8a1d-38cbddc111b3",
+              "name": "path",
+              "value": "={{ $('Where It Went').first().json.path }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Confirmed",
+      "id": "e040cb8a-60be-553d-b241-2f94ad0dbb9b",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3960,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4311da62-fea5-52da-9dfe-9b23ed97431e",
+              "name": "filed",
+              "value": "={{ $('Where It Went').first().json.path }}",
+              "type": "string"
+            },
+            {
+              "id": "af3bac00-1601-5baf-8372-7e2041c05ec1",
+              "name": "folder",
+              "value": "={{ ( $json['Correct folder'] || '' ).trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "f3ca8e7e-5567-5a5d-a431-95970625ec08",
+              "name": "title",
+              "value": "={{ ( $json['Correct file name'] || '' ).trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "7324e912-68de-52bb-9dc1-49c6406d54b7",
+              "name": "note",
+              "value": "={{ ( $json['What was wrong'] || '' ).trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Your Correction",
+      "id": "a7164050-fcc0-5c0c-8ffd-8af11476c924",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3960,
+        240
+      ],
+      "notes": "The folder is one of the filing cabinet's (bills_511/..., documents_511/...). The name becomes the words after the date and folder.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5683/runs",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ adw: 'scala_correction', correlation_id: 'scala-fix-' + $execution.id, params: { filed: $('Your Correction').first().json.filed, folder: $('Your Correction').first().json.folder, title: $('Your Correction').first().json.title, note: $('Your Correction').first().json.note }, resume_url: $execution.resumeUrl, n8n_execution_id: $execution.id, n8n_workflow_id: $workflow.id }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "Fix Start",
+      "id": "a5a781c7-8d64-547e-a023-1f444b3e306b",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4180,
+        240
+      ],
+      "notes": "Starts adws/adw_interface_scala_correction.py",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cf177825-e527-51b1-ba5d-87f9079366e9",
+              "leftValue": "={{ $json.adw_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Fix Accepted?",
+      "id": "ff02aef4-92bc-55bb-9c29-e66c7c44730c",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4400,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ 'Bridge refused: ' + ( $json.error || 'no answer' ) }}"
+      },
+      "name": "Fix Refused",
+      "id": "8f9733c8-6e14-589b-b6c1-751e74146472",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        4620,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "record"
+        }
+      },
+      "name": "Fix 01 record",
+      "id": "5664a35b-d366-592f-ac10-1e01bc68f95f",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4620,
+        240
+      ],
+      "webhookId": "8417b00e-7ce8-5891-9aa7-99165d761bf9",
+      "notes": "Puts the page where you said (the original scan is never touched) and keeps your answer.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "propose"
+        }
+      },
+      "name": "Fix 02 propose",
+      "id": "062c8196-adf4-54b5-a9ab-63065e48b544",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4840,
+        80
+      ],
+      "webhookId": "70b9d592-f9ad-5e71-b4d4-09b99bb74821",
+      "notes": "Sonnet, with no tools, proposes a small edit to the sorting keywords.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "check"
+        }
+      },
+      "name": "Fix 03 check",
+      "id": "860bc256-3b85-5282-a65d-234ace2f7a6d",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        5060,
+        240
+      ],
+      "webhookId": "7b7b275e-df70-54af-b74c-0a711f016932",
+      "notes": "The judge, which Sonnet cannot reach: the edit stays in its section, quotes nothing, files every corrected page right, and Scala's tests stay green.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "report"
+        }
+      },
+      "name": "Fix 04 report",
+      "id": "83628a6b-b23b-510d-80f0-abdc9092f472",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        5280,
+        80
+      ],
+      "webhookId": "e98b2fff-8f20-5a5c-bb0f-7bcb1ed6177b",
+      "notes": "The one line a person reads. It stays in the run folder, not in n8n.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "result"
+        }
+      },
+      "name": "Fix Result",
+      "id": "0f44cf87-727c-55a3-9138-2571f5f7b911",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        5500,
+        240
+      ],
+      "webhookId": "6bfdcf7e-e945-599c-a97a-91fa25a3339f",
+      "notes": "The run's outcome, and what it proposes.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fb9ffdbd-5fa9-5fb3-b9d0-9f19bfe1af7f",
+              "leftValue": "={{ $json.body?.outcome }}",
+              "rightValue": "awaiting_approval",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Change Proposed?",
+      "id": "065239b3-95d3-59ff-baba-38eab05cd871",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5720,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6d0d3a50-d825-576d-a60a-add409aafac7",
+              "name": "outcome",
+              "value": "={{ $json.body?.outcome }}",
+              "type": "string"
+            },
+            {
+              "id": "bb5544db-04b4-586b-bfc4-27afbbcd9256",
+              "name": "why",
+              "value": "={{ $json.body?.proposal?.summary ?? $json.body?.error ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "7a64ab55-43b9-5960-b6f3-0376a054bbca",
+              "name": "page_now_at",
+              "value": "={{ ( $json.body?.proposal?.filed_in ?? '' ) + '/' + ( $json.body?.proposal?.filed_as ?? '' ) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Page Fixed, Rules Unchanged",
+      "id": "64b95393-a454-5e18-b0d8-948eaf34de8e",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        5940,
+        440
+      ],
+      "notes": "The page was moved as you said, but no sorting change was made: Sonnet's edit was rejected by a gate, or the rules already file this kind of page right.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f74cbdde-db58-5497-b64e-a222d54bb9f0",
+              "name": "cycle",
+              "value": "={{ $json.body.proposal.cycle }}",
+              "type": "string"
+            },
+            {
+              "id": "dff83178-b6c5-584b-b4b4-e771da0663bb",
+              "name": "summary",
+              "value": "={{ $json.body.proposal.summary }}",
+              "type": "string"
+            },
+            {
+              "id": "8258bb17-2c5c-565c-a64b-f1e61108c40b",
+              "name": "diff",
+              "value": "={{ $json.body.proposal.diff }}",
+              "type": "string"
+            },
+            {
+              "id": "38cdc482-56ad-5be3-b999-30371a1097b6",
+              "name": "gates",
+              "value": "={{ $json.body.proposal.gates.map( g => g.name + ': ' + g.status + ' (' + g.detail + ')' ).join( '; ' ) }}",
+              "type": "string"
+            },
+            {
+              "id": "7a64ab55-43b9-5960-b6f3-0376a054bbca",
+              "name": "page_now_at",
+              "value": "={{ $json.body.proposal.filed_in + '/' + $json.body.proposal.filed_as }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Proposed Change",
+      "id": "a97bf471-4d76-556e-a904-4b1d92d5b6d9",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        5940,
+        240
+      ],
+      "notes": "Sonnet's change to the keywords, and what each gate said. Nothing is live yet.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "form",
+        "formTitle": "Let Scala use this rule change?",
+        "formDescription": "={{ '<b>' + $('Proposed Change').first().json.summary + '</b><br>' + 'Gates: ' + $('Proposed Change').first().json.gates + '<br><pre>' + $('Proposed Change').first().json.diff + '</pre>' }}",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Apply it?",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Yes"
+                  },
+                  {
+                    "option": "No"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 90,
+        "resumeUnit": "minutes",
+        "options": {}
+      },
+      "name": "Apply This Change?",
+      "id": "b57ebbc4-6c6f-5d76-a493-5bddb66a8618",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        6160,
+        240
+      ],
+      "webhookId": "9e451027-8db1-5666-bf10-0c5b5a1dfdf8",
+      "notes": "Yes writes the keywords into Scala's live rules, runs the tests again and puts the old rules back if they fail. No leaves the rules as they are.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f2dd1d4d-1a27-5fe7-b41f-30e7ff408e9c",
+              "leftValue": "={{ $json['Apply it?'] }}",
+              "rightValue": "Yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Approved?",
+      "id": "2c24a347-9a97-5624-9244-4d48ef21d51f",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6380,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "090639e0-8835-5957-a9cc-39735130890e",
+              "name": "result",
+              "value": "Not applied. The page is fixed; the rules are unchanged.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Not Applied",
+      "id": "9cc2741d-a018-5c33-ba2c-35ecbd47cc7d",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        6600,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5683/runs",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ adw: 'scala_correction_apply', correlation_id: 'scala-apply-' + $execution.id, params: { cycle: $('Proposed Change').first().json.cycle }, resume_url: $execution.resumeUrl, n8n_execution_id: $execution.id, n8n_workflow_id: $workflow.id }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "Apply Start",
+      "id": "428c786d-645a-5da5-ade4-ae2f3bf16b7a",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6600,
+        40
+      ],
+      "notes": "Starts adws/adw_interface_scala_correction.py",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "94d12c7a-e676-5da7-a559-6d073de4ce62",
+              "leftValue": "={{ $json.adw_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Apply Accepted?",
+      "id": "e6fa0771-01b4-5cb6-bebb-eb09ad4cf4f9",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6820,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ 'Bridge refused: ' + ( $json.error || 'no answer' ) }}"
+      },
+      "name": "Apply Refused",
+      "id": "341ff6a6-42a7-5720-881f-79c78fd31cda",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        7040,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 10,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "apply"
+        }
+      },
+      "name": "Apply 01 apply",
+      "id": "ae073631-9296-5861-b42e-acc2a0209f2a",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        7040,
+        40
+      ],
+      "webhookId": "1d56ea6d-9e3f-59ef-b237-e1b6af959810",
+      "notes": "Writes the approved keywords into the live rules, keeping the old file.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 10,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "verify"
+        }
+      },
+      "name": "Apply 02 verify",
+      "id": "5ad4c47c-8b0d-5098-91f3-81bee3e3f85c",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        7260,
+        -120
+      ],
+      "webhookId": "e4f2ca56-8a42-579a-a13b-4ac4a95037c5",
+      "notes": "Runs Scala's tests on the live rules; puts the old rules back if anything fails.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 10,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "result"
+        }
+      },
+      "name": "Apply Result",
+      "id": "7ab9fc49-7361-5dd5-a78b-2068bb1bc543",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        7480,
+        40
+      ],
+      "webhookId": "fda00d6a-241f-594e-b820-db8d93435045",
+      "notes": "The run's outcome, and what it proposes.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6d0d3a50-d825-576d-a60a-add409aafac7",
+              "name": "outcome",
+              "value": "={{ $json.body?.outcome }}",
+              "type": "string"
+            },
+            {
+              "id": "7d3106b8-8798-5b10-9a2f-61d67a34939c",
+              "name": "what_it_did",
+              "value": "={{ $json.body?.proposal?.summary ?? $json.body?.error ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "73f93176-cc61-502e-91db-264ca1d165a5",
+              "name": "tests",
+              "value": "={{ $json.body?.proposal?.tests ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Rules Result",
+      "id": "d8d7e222-f663-5d9f-ba20-2e6f2c627615",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        7700,
+        40
+      ],
+      "notes": "applied, or rolled_back with the reason.",
+      "notesInFlow": true
     }
   ],
   "connections": {
@@ -627,7 +1440,7 @@
       "main": [
         [
           {
-            "node": "Done",
+            "node": "Where It Went",
             "type": "main",
             "index": 0
           }
@@ -635,6 +1448,261 @@
         [
           {
             "node": "ADW Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Where It Went": {
+      "main": [
+        [
+          {
+            "node": "Is This Right?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is This Right?": {
+      "main": [
+        [
+          {
+            "node": "Right?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Right?": {
+      "main": [
+        [
+          {
+            "node": "Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Your Correction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix Start": {
+      "main": [
+        [
+          {
+            "node": "Fix Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Fix 01 record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fix Refused",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix 01 record": {
+      "main": [
+        [
+          {
+            "node": "Fix 02 propose",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix 02 propose": {
+      "main": [
+        [
+          {
+            "node": "Fix 03 check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix 03 check": {
+      "main": [
+        [
+          {
+            "node": "Fix 04 report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix 04 report": {
+      "main": [
+        [
+          {
+            "node": "Fix Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your Correction": {
+      "main": [
+        [
+          {
+            "node": "Fix Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix Result": {
+      "main": [
+        [
+          {
+            "node": "Change Proposed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Change Proposed?": {
+      "main": [
+        [
+          {
+            "node": "Proposed Change",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Page Fixed, Rules Unchanged",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Proposed Change": {
+      "main": [
+        [
+          {
+            "node": "Apply This Change?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply This Change?": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Start": {
+      "main": [
+        [
+          {
+            "node": "Apply Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Apply 01 apply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Apply Refused",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply 01 apply": {
+      "main": [
+        [
+          {
+            "node": "Apply 02 verify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply 02 verify": {
+      "main": [
+        [
+          {
+            "node": "Apply Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Apply Start",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not Applied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Result": {
+      "main": [
+        [
+          {
+            "node": "Rules Result",
             "type": "main",
             "index": 0
           }

@@ -72,6 +72,53 @@ def _if( name: str, x: int, y: int, left: str, kind: str, operation: str, right:
         "combinator": "and" }, "options": {}})
 
 
+def _form( name: str, x: int, y: int, title: str, description: str, fields: list, minutes: int, notes: str ) -> dict:
+    """A Wait node that stops at a form: a person answers, then the run goes on."""
+    return _node( name, "n8n-nodes-base.wait", 1.1, x, y, {
+        "resume": "form", "formTitle": title, "formDescription": description,
+        "formFields": { "values": fields }, "limitWaitTime": True, "limitType": "afterTimeInterval",
+        "resumeAmount": minutes, "resumeUnit": "minutes", "options": {}}, notes )
+
+
+def _field( label: str, kind: str = "text", options: tuple = (), required: bool = False, placeholder: str = "" ) -> dict:
+    field = { "fieldLabel": label, "fieldType": kind, "requiredField": required }
+    if options:
+        field[ "fieldOptions" ] = { "values": [ { "option": o } for o in options ]}
+    if placeholder:
+        field[ "placeholder" ] = placeholder
+    return field
+
+
+def _adw_chain( prefix: str, row: str, x: int, y: int, params_js: str, corr: str ) -> tuple[ list, dict, str, str, int ]:
+    """Start one ADW from the table, one Wait per phase, one for the result. Returns
+    ( nodes, connections, first node, last node, next x ). The caller connects into the first and out of the last."""
+    spec = load_table()[ row ]
+    minutes = max( 1, spec.timeout_seconds // 60 )
+    start = f"{ prefix } Start"
+    nodes = [ _node( start, "n8n-nodes-base.httpRequest", 4.2, x, y, {
+        "method": "POST", "url": f"{ BRIDGE }/runs", "sendBody": True, "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ adw: '" + spec.name + "', correlation_id: '" + corr + "' + $execution.id, params: " + params_js
+                    + ", resume_url: $execution.resumeUrl, n8n_execution_id: $execution.id, n8n_workflow_id: $workflow.id }) }}",
+        "options": { "response": { "response": { "neverError": True }}, "timeout": 30000 }}, "Starts " + spec.script ),
+              _if( f"{ prefix } Accepted?", x + 220, y, "={{ $json.adw_id }}", "string", "exists" ),
+              _node( f"{ prefix } Refused", "n8n-nodes-base.stopAndError", 1, x + 440, y + 200,
+                     { "errorType": "errorMessage", "errorMessage": "={{ 'Bridge refused: ' + ( $json.error || 'no answer' ) }}" })]
+    conns: dict = { start: { "main": [[ { "node": f"{ prefix } Accepted?", "type": "main", "index": 0 } ]]}}
+    previous, px = f"{ prefix } Accepted?", x + 440
+    for seq, phase in enumerate( spec.phases, start=1 ):
+        name = f"{ prefix } { str( seq ).zfill( 2 ) } { phase }"
+        nodes.append( _wait( name, phase, px, y if seq % 2 else y - 160, minutes, SCALA_NOTES.get( phase, "" )))
+        outs = [[ { "node": name, "type": "main", "index": 0 } ]]
+        if previous.endswith( "Accepted?" ):
+            outs.append( [ { "node": f"{ prefix } Refused", "type": "main", "index": 0 } ])
+        conns[ previous ] = { "main": outs }
+        previous, px = name, px + 220
+    result = f"{ prefix } Result"
+    nodes.append( _wait( result, "result", px, y, minutes, "The run's outcome, and what it proposes." ))
+    conns[ previous ] = { "main": [[ { "node": result, "type": "main", "index": 0 } ]]}
+    return nodes, conns, start, result, px + 220
+
+
 def intake_workflow() -> dict:
     spec = load_table()[ "finance_intake" ]
     minutes = max( 1, spec.timeout_seconds // 60 )
@@ -245,7 +292,100 @@ SCALA_NOTES = {
     "file":        "Copies (never moves) the scan into its folder, or the inbox. A dry run copies nothing.",
     "ask":         "Puts an inbox scan to EG on the company to-do list. A dry run never gets here.",
     "report":      "The one line a person reads. It stays in the run folder, not in n8n.",
+    "record":      "Puts the page where you said (the original scan is never touched) and keeps your answer.",
+    "propose":     "Sonnet, with no tools, proposes a small edit to the sorting keywords.",
+    "check":       "The judge, which Sonnet cannot reach: the edit stays in its section, quotes nothing, files every corrected page right, and Scala's tests stay green.",
+    "apply":       "Writes the approved keywords into the live rules, keeping the old file.",
+    "verify":      "Runs Scala's tests on the live rules; puts the old rules back if anything fails.",
 }
+
+
+def _add_review( nodes: list, connections: dict, x: int, minutes: int ) -> None:
+    """After the scan: show where it went and ask whether that is right. Yes: finished, ready for the next scan.
+    No: EG's answer fixes the file, Sonnet proposes a change to the sorting keywords, and EG approves or not."""
+    where = "$('Where It Went').first().json"
+    nodes += [
+        _node( "Where It Went", "n8n-nodes-base.set", 3.4, x, 120, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "machine", "={{ $json.body.filed?.machine ?? '?' }}" ),
+               _assign( "what_happened", "={{ $json.body.filed?.place ?? $json.body.outcome }}" ),
+               _assign( "folder", "={{ $json.body.filed?.folder ?? '' }}" ),
+               _assign( "file_name", "={{ $json.body.filed?.file_name ?? '' }}" ),
+               _assign( "path", "={{ $json.body.filed?.destination || $json.body.filed?.original || '' }}" ),
+               _assign( "original_scan", "={{ $json.body.filed?.original ?? '' }}" ),
+               _assign( "why", "={{ $json.body.filed?.reason ?? '' }}" ),
+               _assign( "adw_id", "={{ $json.body.adw_id }}" ),
+               _assign( "answer_here", "={{ $execution.resumeFormUrl }}" )]}, "options": {}},
+               "Look in the file system for `path` on `machine`. Left to Mazda or a duplicate means nothing new was filed; the original scan is the path." ),
+        _form( "Is This Right?", x + 220, 120, "Is this the right place and name?",
+               "={{ '<b>' + " + where + ".what_happened + '</b> on <b>' + " + where + ".machine + '</b><br>' + 'Folder: ' + " + where
+               + ".folder + '<br>File: ' + " + where + ".file_name + '<br>Path: ' + " + where + ".path + '<br>Why: ' + " + where + ".why }}",
+               [ _field( "Is this right?", "dropdown", ( "Yes", "No" ), True ),
+                 _field( "Correct folder", placeholder="only if No -- e.g. documents_511/probate" ),
+                 _field( "Correct file name", placeholder="only if No -- words, e.g. probate affidavit of heirship" ),
+                 _field( "What was wrong", "textarea", placeholder="optional" ) ], minutes * 6,
+               "Answer Yes and the run is finished. Answer No with the folder and the name you wanted: the page is moved, and Sonnet proposes a rules change for you to approve." ),
+        _if( "Right?", x + 440, 120, "={{ $json['Is this right?'] }}", "string", "equals", "Yes" ),
+        _node( "Confirmed", "n8n-nodes-base.set", 3.4, x + 660, 40, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "result", "Confirmed. Nothing else to do; run it again for the next scan." ),
+               _assign( "path", "={{ " + where + ".path }}" )]}, "options": {}}),
+        _node( "Your Correction", "n8n-nodes-base.set", 3.4, x + 660, 240, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "filed", "={{ " + where + ".path }}" ),
+               _assign( "folder", "={{ ( $json['Correct folder'] || '' ).trim() }}" ),
+               _assign( "title", "={{ ( $json['Correct file name'] || '' ).trim() }}" ),
+               _assign( "note", "={{ ( $json['What was wrong'] || '' ).trim() }}" )]}, "options": {}},
+               "The folder is one of the filing cabinet's (bills_511/..., documents_511/...). The name becomes the words after the date and folder." ),
+    ]
+    connections[ "ADW Accepted?" ] = { "main": [[ { "node": "Where It Went", "type": "main", "index": 0 } ],
+                                                 [ { "node": "ADW Failed", "type": "main", "index": 0 } ]]}
+    connections[ "Where It Went" ] = { "main": [[ { "node": "Is This Right?", "type": "main", "index": 0 } ]]}
+    connections[ "Is This Right?" ] = { "main": [[ { "node": "Right?", "type": "main", "index": 0 } ]]}
+    connections[ "Right?" ] = { "main": [[ { "node": "Confirmed", "type": "main", "index": 0 } ],
+                                          [ { "node": "Your Correction", "type": "main", "index": 0 } ]]}
+    corr = "$('Your Correction').first().json"
+    c_nodes, c_conns, c_first, c_last, cx = _adw_chain( "Fix", "scala_correction", x + 880, 240,
+        "{ filed: " + corr + ".filed, folder: " + corr + ".folder, title: " + corr + ".title, note: " + corr + ".note }", "scala-fix-" )
+    nodes += c_nodes
+    connections.update( c_conns )
+    connections[ "Your Correction" ] = { "main": [[ { "node": c_first, "type": "main", "index": 0 } ]]}
+    shown = "$('Proposed Change').first().json"
+    nodes += [
+        _if( "Change Proposed?", cx, 240, "={{ $json.body?.outcome }}", "string", "equals", "awaiting_approval" ),
+        _node( "Page Fixed, Rules Unchanged", "n8n-nodes-base.set", 3.4, cx + 220, 440, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "outcome", "={{ $json.body?.outcome }}" ),
+               _assign( "why", "={{ $json.body?.proposal?.summary ?? $json.body?.error ?? '' }}" ),
+               _assign( "page_now_at", "={{ ( $json.body?.proposal?.filed_in ?? '' ) + '/' + ( $json.body?.proposal?.filed_as ?? '' ) }}" )]}, "options": {}},
+               "The page was moved as you said, but no sorting change was made: Sonnet's edit was rejected by a gate, or the rules already file this kind of page right." ),
+        _node( "Proposed Change", "n8n-nodes-base.set", 3.4, cx + 220, 240, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "cycle", "={{ $json.body.proposal.cycle }}" ),
+               _assign( "summary", "={{ $json.body.proposal.summary }}" ),
+               _assign( "diff", "={{ $json.body.proposal.diff }}" ),
+               _assign( "gates", "={{ $json.body.proposal.gates.map( g => g.name + ': ' + g.status + ' (' + g.detail + ')' ).join( '; ' ) }}" ),
+               _assign( "page_now_at", "={{ $json.body.proposal.filed_in + '/' + $json.body.proposal.filed_as }}" )]}, "options": {}},
+               "Sonnet's change to the keywords, and what each gate said. Nothing is live yet." ),
+        _form( "Apply This Change?", cx + 440, 240, "Let Scala use this rule change?",
+               "={{ '<b>' + " + shown + ".summary + '</b><br>' + 'Gates: ' + " + shown + ".gates + '<br><pre>' + " + shown + ".diff + '</pre>' }}",
+               [ _field( "Apply it?", "dropdown", ( "Yes", "No" ), True ) ], minutes * 6,
+               "Yes writes the keywords into Scala's live rules, runs the tests again and puts the old rules back if they fail. No leaves the rules as they are." ),
+        _if( "Approved?", cx + 660, 240, "={{ $json['Apply it?'] }}", "string", "equals", "Yes" ),
+        _node( "Not Applied", "n8n-nodes-base.set", 3.4, cx + 880, 440, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "result", "Not applied. The page is fixed; the rules are unchanged." )]}, "options": {}}),
+    ]
+    connections[ c_last ] = { "main": [[ { "node": "Change Proposed?", "type": "main", "index": 0 } ]]}
+    connections[ "Change Proposed?" ] = { "main": [[ { "node": "Proposed Change", "type": "main", "index": 0 } ],
+                                                    [ { "node": "Page Fixed, Rules Unchanged", "type": "main", "index": 0 } ]]}
+    connections[ "Proposed Change" ] = { "main": [[ { "node": "Apply This Change?", "type": "main", "index": 0 } ]]}
+    connections[ "Apply This Change?" ] = { "main": [[ { "node": "Approved?", "type": "main", "index": 0 } ]]}
+    a_nodes, a_conns, a_first, a_last, ax = _adw_chain( "Apply", "scala_correction_apply", cx + 880, 40,
+        "{ cycle: " + shown + ".cycle }", "scala-apply-" )
+    nodes += a_nodes
+    connections.update( a_conns )
+    connections[ "Approved?" ] = { "main": [[ { "node": a_first, "type": "main", "index": 0 } ],
+                                             [ { "node": "Not Applied", "type": "main", "index": 0 } ]]}
+    nodes.append( _node( "Rules Result", "n8n-nodes-base.set", 3.4, ax, 40, { "mode": "manual", "assignments": { "assignments": [
+        _assign( "outcome", "={{ $json.body?.outcome }}" ),
+        _assign( "what_it_did", "={{ $json.body?.proposal?.summary ?? $json.body?.error ?? '' }}" ),
+        _assign( "tests", "={{ $json.body?.proposal?.tests ?? '' }}" )]}, "options": {}}, "applied, or rolled_back with the reason." ))
+    connections[ a_last ] = { "main": [[ { "node": "Rules Result", "type": "main", "index": 0 } ]]}
 
 
 def scala_file_scan_workflow( row: str = "scala_file_scan", live: str = "" ) -> dict:
@@ -300,18 +440,21 @@ def scala_file_scan_workflow( row: str = "scala_file_scan", live: str = "" ) -> 
     nodes += [
         _wait( "Run Result", "result", x, 200, minutes, "Outcome only (filed, inbox, mazda, duplicate, dry_run, failed) -- never a folder or text." ),
         _if( "ADW Accepted?", x + 220, 200, "={{ $json.body?.accepted }}", "boolean", "true" ),
-        _node( "Done", "n8n-nodes-base.set", 3.4, x + 440, 120, { "mode": "manual", "assignments": { "assignments": [
-               _assign( "correlation_id", "={{ $json.body.correlation_id }}" ),
-               _assign( "adw_id", "={{ $json.body.adw_id }}" ),
-               _assign( "outcome", "={{ $json.body.outcome }}" )]}, "options": {}}),
-        _node( "ADW Failed", "n8n-nodes-base.stopAndError", 1, x + 440, 320, { "errorType": "errorMessage",
+        _node( "ADW Failed", "n8n-nodes-base.stopAndError", 1, x + 440, 520, { "errorType": "errorMessage",
                "errorMessage": "={{ 'Scala scan run ' + ( $json.body?.correlation_id ?? '?' )"
                                " + ' (ADW ' + ( $json.body?.adw_id ?? '?' ) + '): ' + ( $json.body?.error ?? 'no result before the time limit' ) }}" }),
     ]
     connections[ previous ] = { "main": [[{ "node": "Run Result", "type": "main", "index": 0 }]]}
     connections[ "Run Result" ] = { "main": [[{ "node": "ADW Accepted?", "type": "main", "index": 0 }]]}
-    connections[ "ADW Accepted?" ] = { "main": [[{ "node": "Done", "type": "main", "index": 0 }],
-                                                 [{ "node": "ADW Failed", "type": "main", "index": 0 }]]}
+    if not live:
+        nodes.append( _node( "Done", "n8n-nodes-base.set", 3.4, x + 440, 120, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "correlation_id", "={{ $json.body.correlation_id }}" ),
+               _assign( "adw_id", "={{ $json.body.adw_id }}" ),
+               _assign( "outcome", "={{ $json.body.outcome }}" )]}, "options": {}}))
+        connections[ "ADW Accepted?" ] = { "main": [[{ "node": "Done", "type": "main", "index": 0 }],
+                                                     [{ "node": "ADW Failed", "type": "main", "index": 0 }]]}
+    else:
+        _add_review( nodes, connections, x + 440, minutes )
     return {
         "id": "scalaFreezerScan001" if live else "scalaFileScan001",
         "name": f"Scala · Scan the { live.title() } and File It (ADW)" if live else "Scala · File One Scan (ADW)", "nodes": nodes,

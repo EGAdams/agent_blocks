@@ -387,6 +387,20 @@
     },
     {
       "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ 'Scala scan run ' + ( $json.body?.correlation_id ?? '?' ) + ' (ADW ' + ( $json.body?.adw_id ?? '?' ) + '): ' + ( $json.body?.error ?? 'no result before the time limit' ) }}"
+      },
+      "name": "ADW Failed",
+      "id": "f90dd505-33a1-5b98-ae34-ee38472ea1af",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3080,
+        520
+      ]
+    },
+    {
+      "parameters": {
         "mode": "manual",
         "assignments": {
           "assignments": [
@@ -419,20 +433,6 @@
       "position": [
         3080,
         120
-      ]
-    },
-    {
-      "parameters": {
-        "errorType": "errorMessage",
-        "errorMessage": "={{ 'Scala scan run ' + ( $json.body?.correlation_id ?? '?' ) + ' (ADW ' + ( $json.body?.adw_id ?? '?' ) + '): ' + ( $json.body?.error ?? 'no result before the time limit' ) }}"
-      },
-      "name": "ADW Failed",
-      "id": "f90dd505-33a1-5b98-ae34-ee38472ea1af",
-      "type": "n8n-nodes-base.stopAndError",
-      "typeVersion": 1,
-      "position": [
-        3080,
-        320
       ]
     }
   ],

@@ -30,11 +30,34 @@ def test_scala_file_scan_is_manual_defaults_to_dry_run_and_has_a_wait_per_phase(
 
 def test_scala_freezer_scan_starts_a_real_scan_and_files_it() -> None:
     workflow = generate.scala_file_scan_workflow( "scala_freezer_scan", "freezer" )
-    waits = [ n[ "parameters" ][ "options" ][ "webhookSuffix" ] for n in workflow[ "nodes" ] if n[ "type" ] == "n8n-nodes-base.wait" ]
+    waits = [ n[ "parameters" ][ "options" ][ "webhookSuffix" ] for n in workflow[ "nodes" ]
+              if n[ "type" ] == "n8n-nodes-base.wait" and n[ "parameters" ].get( "resume" ) == "webhook"
+              and not n[ "name" ].startswith(( "Fix ", "Apply " ))]
     assert waits == [ *load_table()[ "scala_freezer_scan" ].phases, "result" ] and waits[ 0 ] == "capture"
     start = next( n for n in workflow[ "nodes" ] if n[ "name" ] == "Scan to File" )
     assert json.loads( start[ "parameters" ][ "jsonOutput" ]) == { "scanner": "freezer", "mode": "file", "folder": "" }
     assert "scan:" not in next( n for n in workflow[ "nodes" ] if n[ "name" ] == "Start ADW Run" )[ "parameters" ][ "jsonBody" ]
+
+
+def test_freezer_scan_asks_where_it_went_and_routes_a_no_to_a_sonnet_proposal_that_waits_for_approval() -> None:
+    workflow = generate.scala_file_scan_workflow( "scala_freezer_scan", "freezer" )
+    by_name = { n[ "name" ]: n for n in workflow[ "nodes" ]}
+    forms = [ n[ "name" ] for n in workflow[ "nodes" ] if n[ "parameters" ].get( "resume" ) == "form" ]
+    assert forms == [ "Is This Right?", "Apply This Change?" ]
+    link = workflow[ "connections" ]
+    assert link[ "ADW Accepted?" ][ "main" ][ 0 ][ 0 ][ "node" ] == "Where It Went"
+    assert [ o[ 0 ][ "node" ] for o in link[ "Right?" ][ "main" ]] == [ "Confirmed", "Your Correction" ]
+    assert link[ "Your Correction" ][ "main" ][ 0 ][ 0 ][ "node" ] == "Fix Start"
+    assert [ o[ 0 ][ "node" ] for o in link[ "Approved?" ][ "main" ]] == [ "Apply Start", "Not Applied" ]
+    body = by_name[ "Fix Start" ][ "parameters" ][ "jsonBody" ]
+    assert "scala_correction" in body and "scala_correction_apply" in by_name[ "Apply Start" ][ "parameters" ][ "jsonBody" ]
+    assert "Machine" not in json.dumps( by_name[ "Where It Went" ])  # it shows the machine the ADW named, nothing hard-coded
+    phases = [ n[ "parameters" ][ "options" ][ "webhookSuffix" ] for n in workflow[ "nodes" ]
+               if n[ "name" ].startswith( "Fix " ) and n[ "parameters" ].get( "resume" ) == "webhook" ]
+    assert phases == [ *load_table()[ "scala_correction" ].phases, "result" ]
+    apply_phases = [ n[ "parameters" ][ "options" ][ "webhookSuffix" ] for n in workflow[ "nodes" ]
+                     if n[ "name" ].startswith( "Apply " ) and n[ "parameters" ].get( "resume" ) == "webhook" ]
+    assert apply_phases == [ *load_table()[ "scala_correction_apply" ].phases, "result" ]
 
 
 def test_improvement_demo_is_manual_and_shows_both_generations() -> None:
@@ -72,3 +95,14 @@ def test_every_webhook_node_has_a_fixed_id_so_its_path_is_the_one_written() -> N
               if n[ "type" ] in ( "n8n-nodes-base.webhook", "n8n-nodes-base.wait" )]
     assert all( n.get( "webhookId" ) for n in hooks )
     assert len({ n[ "webhookId" ] for n in hooks }) == len( hooks )
+
+
+def test_the_result_reader_keeps_where_a_page_went_and_the_ledger_never_sees_it(tmp_path) -> None:
+    from n8n_bridge.result_summary import ResultFileSummary
+    path = tmp_path / "result.json"
+    path.write_text( json.dumps({ "outcome": "filed", "problems": [], "filed": { "machine": "M", "place": "filed", "folder": "documents_511/x",
+                                  "destination": "/c/documents_511/x/2026-01-01_x_title.jpg", "file_name": "2026-01-01_x_title.jpg" }}))
+    summary = ResultFileSummary().read( path )
+    assert summary is not None and summary.filed.machine == "M" and summary.filed.file_name.endswith( "title.jpg" )
+    from n8n_bridge import ledger
+    assert "filed" not in json.dumps( ledger.__dict__.get( "FIELDS", "" )) and "filed" not in open( ledger.__file__ ).read()

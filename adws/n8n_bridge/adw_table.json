@@ -7,15 +7,54 @@
     "cwd": "~/agent_blocks",
     "prompt": "n8n: process one scanned finance document",
     "agent": "mazda",
-    "phases": ["normalize", "classify", "extract", "resolve", "judge", "validate",
-               "commit", "project", "verify", "publish"],
+    "phases": [
+      "normalize",
+      "classify",
+      "extract",
+      "resolve",
+      "judge",
+      "validate",
+      "commit",
+      "project",
+      "verify",
+      "publish"
+    ],
     "content_param": "scan",
     "params": {
-      "scan":     {"flag": "--scan", "kind": "path", "required": true},
-      "source":   {"flag": "--source", "kind": "text", "default": "n8n Inbox", "max_length": 60},
-      "doc_kind": {"flag": "--doc-kind", "kind": "choice", "default": "",
-                   "choices": ["", "receipt", "invoice", "statement", "tax_document", "other"]},
-      "org_id":   {"flag": "--org-id", "kind": "int", "default": 1, "choices": ["1", "2", "3"]}
+      "scan": {
+        "flag": "--scan",
+        "kind": "path",
+        "required": true
+      },
+      "source": {
+        "flag": "--source",
+        "kind": "text",
+        "default": "n8n Inbox",
+        "max_length": 60
+      },
+      "doc_kind": {
+        "flag": "--doc-kind",
+        "kind": "choice",
+        "default": "",
+        "choices": [
+          "",
+          "receipt",
+          "invoice",
+          "statement",
+          "tax_document",
+          "other"
+        ]
+      },
+      "org_id": {
+        "flag": "--org-id",
+        "kind": "int",
+        "default": 1,
+        "choices": [
+          "1",
+          "2",
+          "3"
+        ]
+      }
     },
     "timeout_seconds": 3600
   },
@@ -26,10 +65,22 @@
     "cwd": "~/agent_blocks",
     "prompt": "n8n: demonstrate two generations of recursive self-improvement",
     "agent": "sydney-demo",
-    "phases": ["resolve_target", "gather_evidence", "evaluate_baseline", "propose_improvement",
-               "prepare_candidate", "run_experiment", "apply_gates", "activate_and_verify",
-               "reject_or_roll_back", "record_and_report", "follow_up_resolve_target",
-               "follow_up_gather_evidence", "follow_up_evaluate_baseline", "follow_up_record_and_report"],
+    "phases": [
+      "resolve_target",
+      "gather_evidence",
+      "evaluate_baseline",
+      "propose_improvement",
+      "prepare_candidate",
+      "run_experiment",
+      "apply_gates",
+      "activate_and_verify",
+      "reject_or_roll_back",
+      "record_and_report",
+      "follow_up_resolve_target",
+      "follow_up_gather_evidence",
+      "follow_up_evaluate_baseline",
+      "follow_up_record_and_report"
+    ],
     "params": {},
     "timeout_seconds": 60
   },
@@ -40,12 +91,37 @@
     "cwd": "~/agent_blocks",
     "prompt": "n8n: file one scanned page",
     "agent": "scala",
-    "phases": ["check_seen", "check_mazda", "read_text", "classify", "file", "ask", "report"],
+    "phases": [
+      "check_seen",
+      "check_mazda",
+      "read_text",
+      "classify",
+      "file",
+      "ask",
+      "report"
+    ],
     "content_param": "scan",
     "params": {
-      "scan":   {"flag": "--scan", "kind": "path", "required": true},
-      "mode":   {"flag": "--mode", "kind": "choice", "default": "dry_run", "choices": ["dry_run", "file"]},
-      "folder": {"flag": "--folder", "kind": "text", "default": "", "max_length": 80}
+      "scan": {
+        "flag": "--scan",
+        "kind": "path",
+        "required": true
+      },
+      "mode": {
+        "flag": "--mode",
+        "kind": "choice",
+        "default": "dry_run",
+        "choices": [
+          "dry_run",
+          "file"
+        ]
+      },
+      "folder": {
+        "flag": "--folder",
+        "kind": "text",
+        "default": "",
+        "max_length": 80
+      }
     },
     "timeout_seconds": 600
   },
@@ -56,12 +132,111 @@
     "cwd": "~/agent_blocks",
     "prompt": "n8n: scan the freezer scanner and file it",
     "agent": "scala",
-    "phases": ["capture", "check_seen", "check_mazda", "read_text", "classify", "file", "ask", "report"],
+    "phases": [
+      "capture",
+      "check_seen",
+      "check_mazda",
+      "read_text",
+      "classify",
+      "file",
+      "ask",
+      "report"
+    ],
     "params": {
-      "scanner": { "flag": "--scanner", "kind": "choice", "default": "freezer", "choices": ["freezer"] },
-      "mode": { "flag": "--mode", "kind": "choice", "default": "file", "choices": ["dry_run", "file"] },
-      "folder": { "flag": "--folder", "kind": "text", "default": "", "max_length": 80 }
+      "scanner": {
+        "flag": "--scanner",
+        "kind": "choice",
+        "default": "freezer",
+        "choices": [
+          "freezer"
+        ]
+      },
+      "mode": {
+        "flag": "--mode",
+        "kind": "choice",
+        "default": "file",
+        "choices": [
+          "dry_run",
+          "file"
+        ]
+      },
+      "folder": {
+        "flag": "--folder",
+        "kind": "text",
+        "default": "",
+        "max_length": 80
+      }
     },
     "timeout_seconds": 900
+  },
+  "scala_correction": {
+    "name": "scala_correction",
+    "script": "adws/adw_interface_scala_correction.py",
+    "python": "~/agent_blocks/lancedb_memory/.venv/bin/python",
+    "cwd": "~/agent_blocks",
+    "agent": "scala",
+    "prompt": "n8n: EG corrected where a scan was filed; fix it and propose a rules change",
+    "phases": [
+      "record",
+      "propose",
+      "check",
+      "report"
+    ],
+    "params": {
+      "filed": {
+        "flag": "--filed",
+        "kind": "text",
+        "required": true,
+        "max_length": 400
+      },
+      "folder": {
+        "flag": "--folder",
+        "kind": "text",
+        "required": true,
+        "max_length": 80
+      },
+      "title": {
+        "flag": "--title",
+        "kind": "text",
+        "default": "",
+        "max_length": 80
+      },
+      "note": {
+        "flag": "--note",
+        "kind": "text",
+        "default": "",
+        "max_length": 300
+      }
+    },
+    "timeout_seconds": 900
+  },
+  "scala_correction_apply": {
+    "name": "scala_correction_apply",
+    "script": "adws/adw_interface_scala_correction.py",
+    "python": "~/agent_blocks/lancedb_memory/.venv/bin/python",
+    "cwd": "~/agent_blocks",
+    "agent": "scala",
+    "prompt": "n8n: EG approved a proposed rules change; apply it",
+    "phases": [
+      "apply",
+      "verify"
+    ],
+    "params": {
+      "stage": {
+        "flag": "--stage",
+        "kind": "choice",
+        "default": "apply",
+        "choices": [
+          "apply"
+        ]
+      },
+      "cycle": {
+        "flag": "--cycle",
+        "kind": "text",
+        "required": true,
+        "max_length": 40
+      }
+    },
+    "timeout_seconds": 600
   }
 }

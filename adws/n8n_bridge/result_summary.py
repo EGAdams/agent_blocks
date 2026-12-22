@@ -9,9 +9,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .models import RunSummary
+from .models import FiledWhere, ProposalSummary, RunSummary
 
-NOT_ACCEPTED = ( "failed", "halted" )
+NOT_ACCEPTED = ( "failed", "halted", "rolled_back" )
 WAITING_ON_A_PERSON = ( "awaiting_vendor_review", "needs_human_review" )
 
 
@@ -37,6 +37,8 @@ class ResultFileSummary:
                 review_pending=bool( raw.get( "review_id" )) or outcome in WAITING_ON_A_PERSON,
                 problem_count=len( raw.get( "problems" ) or []),
                 replayed=bool( raw.get( "replayed" )),
-                improvement=raw.get( "improvement" ))
-        except ( TypeError, ValueError ):
+                improvement=raw.get( "improvement" ),
+                filed=FiledWhere.model_validate( raw[ "filed" ]) if isinstance( raw.get( "filed" ), dict ) else None,
+                proposal=ProposalSummary.model_validate( raw[ "proposal" ]) if isinstance( raw.get( "proposal" ), dict ) else None)
+        except ( TypeError, ValueError ):   # pydantic's ValidationError is a ValueError
             return None
