@@ -67,6 +67,7 @@ TITLES: tuple[ tuple[ str, tuple[ str, ... ], str ], ... ] = (
     ( "documents_511/probate", ( "notice to creditors", ),       "probate_notice_to_creditors" ),
     ( "documents_511/probate", ( "letters of authority", ),      "probate_letters_of_authority" ),
     ( "documents_511/probate", ( "sworn statement to close", ),  "probate_sworn_statement_to_close" ),
+    ( "documents_511/probate", ( "affidavit of identity", ),     "probate_affidavit_of_identity_same_person" ),
 )
 
 

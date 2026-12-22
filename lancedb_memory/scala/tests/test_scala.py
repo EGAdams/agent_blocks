@@ -155,6 +155,15 @@ async def test_a_probate_court_objection_is_named_for_what_it_is():
     assert verdict.folder == "documents_511/probate" and verdict.title == "probate_court_objection", verdict
 
 
+PROBATE_AFFIDAVIT = """STATE OF MICHIGAN  COUNTY OF KENT  AFFIDAVIT OF IDENTITY AND SAME PERSON
+being first duly sworn, depose and state  Personal Representative  Kent County Probate Court"""
+
+
+async def test_an_affidavit_of_identity_is_named_for_what_it_is():
+    verdict = RuleClassifier().classify( PROBATE_AFFIDAVIT, Path( "x.jpg" ))
+    assert verdict.folder == "documents_511/probate" and verdict.title == "probate_affidavit_of_identity_same_person", verdict
+
+
 async def test_two_different_pages_with_one_title_never_overwrite_or_skip():
     with tempfile.TemporaryDirectory() as raw:
         tmp = Path( raw )
