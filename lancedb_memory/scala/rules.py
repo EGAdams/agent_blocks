@@ -62,6 +62,11 @@ TITLES: tuple[ tuple[ str, tuple[ str, ... ], str ], ... ] = (
     ( "bills_511/mortgage", ( "escrow", "winter tax" ),    "escrow_statement_property_tax" ),
     ( "bills_511/mortgage", ( "escrow analysis", ),        "escrow_analysis" ),
     ( "bills_511/mortgage", ( "mortgage statement", ),     "mortgage_statement" ),
+    ( "documents_511/probate", ( "objection", "i object to" ),   "probate_court_objection" ),
+    ( "documents_511/probate", ( "proof of claim", "claimant" ), "probate_proof_of_claim" ),
+    ( "documents_511/probate", ( "notice to creditors", ),       "probate_notice_to_creditors" ),
+    ( "documents_511/probate", ( "letters of authority", ),      "probate_letters_of_authority" ),
+    ( "documents_511/probate", ( "sworn statement to close", ),  "probate_sworn_statement_to_close" ),
 )
 
 

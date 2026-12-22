@@ -146,6 +146,15 @@ async def test_a_page_the_rules_can_name_is_filed_under_what_it_is():
         assert "freezer" not in first.name and first.read_bytes() == make_scan( tmp ).read_bytes()
 
 
+PROBATE_OBJECTION = """RECEIVED AND FILED KENT COUNTY PROBATE COURT  STATE OF MICHIGAN  OBJECTION
+In the matter of Estate, Deceased  Claimant  2. I object to Sworn Statement to Close Unsupervised Administration"""
+
+
+async def test_a_probate_court_objection_is_named_for_what_it_is():
+    verdict = RuleClassifier().classify( PROBATE_OBJECTION, Path( "x.jpg" ))
+    assert verdict.folder == "documents_511/probate" and verdict.title == "probate_court_objection", verdict
+
+
 async def test_two_different_pages_with_one_title_never_overwrite_or_skip():
     with tempfile.TemporaryDirectory() as raw:
         tmp = Path( raw )
