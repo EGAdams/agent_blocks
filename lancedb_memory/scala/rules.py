@@ -25,7 +25,15 @@ from pathlib import Path
 from .models import FINANCE, UNSURE, CategoryRule, Classification, Method
 
 
+MAILERS = "documents_511/mailers"
+
 RULES: tuple[ CategoryRule, ... ] = (
+    # First, so that a tie goes to it: an ad that talks about water or electric service is not a bill.
+    CategoryRule( folder=MAILERS,
+                  strong=( "protection program", "protection plan", "enroll today", "enrollment form",
+                           "optional home protection", "oncourse", "limited time offer", "pre-approved",
+                           "this is not a bill", "no obligation" ),
+                  weak=( "optional", "enroll", "enrollment", "coverage", "per month" )),
     CategoryRule( folder="bills_511/electric",
                   strong=( "kwh", "kilowatt hour", "kilowatt hours", "electric service", "electric charges" ),
                   weak=( "electric", "electricity", "consumers energy", "meter reading" )),
@@ -62,6 +70,8 @@ TITLES: tuple[ tuple[ str, tuple[ str, ... ], str ], ... ] = (
     ( "bills_511/mortgage", ( "escrow", "winter tax" ),    "escrow_statement_property_tax" ),
     ( "bills_511/mortgage", ( "escrow analysis", ),        "escrow_analysis" ),
     ( "bills_511/mortgage", ( "mortgage statement", ),     "mortgage_statement" ),
+    ( MAILERS, ( "oncourse", "water line" ),  "oncourse_water_line_protection_mailer" ),
+    ( MAILERS, ( "oncourse", ),               "oncourse_home_protection_mailer" ),
     ( "documents_511/probate", ( "objection", "i object to" ),   "probate_court_objection" ),
     ( "documents_511/probate", ( "proof of claim", "claimant" ), "probate_proof_of_claim" ),
     ( "documents_511/probate", ( "notice to creditors", ),       "probate_notice_to_creditors" ),
@@ -122,7 +132,7 @@ class RuleClassifier:
         scored.sort( key=lambda s: s[ 0 ], reverse=True )
         confidence, folder, strong, weak = scored[ 0 ]
         rivals = [ s[ 1 ] for s in scored[ 1: ] if s[ 2 ]]
-        if rivals:
+        if rivals and folder != MAILERS:   # an ad that outscores a bill is not a close call
             confidence = min( confidence, 0.75 )
         words = ", ".join( sorted( strong | weak ))
         reason = f"words: { words }" + ( f"; also looks like { ', '.join( rivals ) }" if rivals else "" )

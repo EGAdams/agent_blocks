@@ -177,6 +177,20 @@ async def test_the_other_probate_pages_are_named_for_what_they_are():
         if verdict.folder == "documents_511/probate":
             assert verdict.title == title, ( title, verdict )
 
+async def test_an_ad_about_water_lines_is_a_mailer_and_a_real_water_bill_is_not():
+    front = ( "Oncourse Home Solutions  your property is not protected with exterior water and sewer service line "
+              "coverage  repairs to a water line  Enroll today by returning the enclosed enrollment form" )
+    faq = ( "Frequently Asked Questions  Who is Oncourse Home Solutions? optional home protection  What is a water service "
+            "line? sewer  The Water Line and Sewer Line Protection Program covers repairs" )
+    bill = "City Water Department  water usage 4 cubic feet  sewer charges  amount due  meter reading"
+    for text in ( front, faq ):
+        v = RuleClassifier().classify( text, Path( "x.jpg" ))
+        assert v.folder == "documents_511/mailers" and v.confidence >= 0.90, v
+        assert v.title == "oncourse_water_line_protection_mailer" or v.title == "oncourse_home_protection_mailer", v
+    assert RuleClassifier().classify( front, Path( "x.jpg" )).title == "oncourse_water_line_protection_mailer"
+    assert RuleClassifier().classify( bill, Path( "x.jpg" )).folder == "bills_511/water"
+
+
 async def test_two_different_pages_with_one_title_never_overwrite_or_skip():
     with tempfile.TemporaryDirectory() as raw:
         tmp = Path( raw )
