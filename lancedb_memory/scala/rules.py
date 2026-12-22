@@ -68,6 +68,12 @@ TITLES: tuple[ tuple[ str, tuple[ str, ... ], str ], ... ] = (
     ( "documents_511/probate", ( "letters of authority", ),      "probate_letters_of_authority" ),
     ( "documents_511/probate", ( "sworn statement to close", ),  "probate_sworn_statement_to_close" ),
     ( "documents_511/probate", ( "affidavit of identity", ),     "probate_affidavit_of_identity_same_person" ),
+    ( "documents_511/probate", ( "personal representative's deed", ), "probate_personal_representatives_deed" ),
+    ( "documents_511/probate", ( "deed of distribution", ),             "probate_personal_representatives_deed" ),
+    ( "documents_511/probate", ( "property transfer affidavit", ),      "probate_property_transfer_affidavit" ),
+    ( "documents_511/probate", ( "order sustaining", ),                 "probate_order_sustaining_objection" ),
+    ( "documents_511/probate", ( "certificate of completion", ),        "probate_certificate_of_completion" ),
+    ( "documents_511/probate", ( "acknowledged before me", "personal representative" ), "probate_deed_notary_page" ),
 )
 
 

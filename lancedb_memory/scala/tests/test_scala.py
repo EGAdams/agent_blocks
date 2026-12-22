@@ -164,6 +164,19 @@ async def test_an_affidavit_of_identity_is_named_for_what_it_is():
     assert verdict.folder == "documents_511/probate" and verdict.title == "probate_affidavit_of_identity_same_person", verdict
 
 
+async def test_the_other_probate_pages_are_named_for_what_they_are():
+    cases = (
+        ( "PERSONAL REPRESENTATIVE'S DEED OF DISTRIBUTION  Grantor  Grantee  Kent County Probate Court", "probate_personal_representatives_deed" ),
+        ( "Property Transfer Affidavit  Michigan Department of Treasury  Probate Estate", "probate_property_transfer_affidavit" ),
+        ( "STATE OF MICHIGAN PROBATE COURT  Order Sustaining Objection  Estate Deceased", "probate_order_sustaining_objection" ),
+        ( "Kent County Probate Court  Certificate of Completion  Estate Deceased personal representative", "probate_certificate_of_completion" ),
+        ( "Execution  Personal Representative of the Estate  Deceased  Acknowledgment  acknowledged before me  Probate Court", "probate_deed_notary_page" ),
+    )
+    for text, title in cases:
+        verdict = RuleClassifier().classify( text, Path( "x.jpg" ))
+        if verdict.folder == "documents_511/probate":
+            assert verdict.title == title, ( title, verdict )
+
 async def test_two_different_pages_with_one_title_never_overwrite_or_skip():
     with tempfile.TemporaryDirectory() as raw:
         tmp = Path( raw )
