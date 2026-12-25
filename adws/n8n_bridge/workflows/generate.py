@@ -44,7 +44,7 @@ def _id( name: str ) -> str:
 def _node( name: str, kind: str, version: float, x: int, y: int, parameters: dict, notes: str = "" ) -> dict:
     node = { "parameters": parameters, "name": name, "id": _id( name ), "type": kind,
              "typeVersion": version, "position": [ x, y ]}
-    if kind in ( "n8n-nodes-base.webhook", "n8n-nodes-base.wait" ):
+    if kind in ( "n8n-nodes-base.webhook", "n8n-nodes-base.wait", "n8n-nodes-base.formTrigger" ):
         node[ "webhookId" ] = _id( f"webhook-{ name }" )    # without one, n8n prefixes the path with workflow and node
     if notes:
         node.update({ "notes": notes, "notesInFlow": True })
@@ -467,12 +467,186 @@ def scala_file_scan_workflow( row: str = "scala_file_scan", live: str = "" ) -> 
     }
 
 
+def omaps_prompt_workflow() -> dict:
+    """Form -> the prompt writer ADW -> one copy-ready OMAPS prompt. Nothing is sent to any agent."""
+    spec = load_table()[ "omaps_prompt" ]
+    minutes = max( 1, spec.timeout_seconds // 60 )
+    labels = { "request": "Rough request", "mode": "Mode" }
+    unchosen = "Let the writer choose"
+    notes = {
+        "screen":  "Code refuses text that carries a secret's value, before any model sees it.",
+        "draft":   "The one model call: a tool-less writer fills the OMAPS template.",
+        "check":   "Code grades the draft: seven sections in order, one mode, no blanks left.",
+        "publish": "Write the result; the prompt travels back in the result event.",
+    }
+    nodes = [
+        _node( "Prompt Request Form", "n8n-nodes-base.formTrigger", 2.7, 0, 200, {
+               "path": "omaps-prompt-writer", "formTitle": "Write an OMAPS prompt",
+               "formDescription": "Paste your rough request. The prompt comes back in this run's last node, "
+                                  "\"Prompt Ready\" -- copy it from there. Nothing is sent to any agent.",
+               "formFields": { "values": [
+                   { "fieldLabel": labels[ "request" ], "fieldType": "textarea", "requiredField": True,
+                     "placeholder": "What you want done, in your own words." },
+                   { "fieldLabel": labels[ "mode" ], "fieldType": "dropdown", "requiredField": False,
+                     "fieldOptions": { "values": [{ "option": unchosen }, { "option": "DESIGN ONLY" }, { "option": "IMPLEMENT" }]}}]},
+               "responseMode": "onReceived",
+               "options": { "respondWithOptions": { "values": { "respondWith": "text", "formSubmittedText":
+                   "Writing your prompt. Open this run's execution and copy \"Prompt Ready\"." }}}},
+               "Public to whoever holds the form link: keep it off the Funnel." ),
+        _node( "Manual Test", "n8n-nodes-base.manualTrigger", 1, 0, 400, {}),
+        _node( "Test Request", "n8n-nodes-base.set", 3.4, 220, 400, { "mode": "raw", "jsonOutput": json.dumps(
+               { labels[ "request" ]: "Make the dashboard's Notes page show the last edit time.", labels[ "mode" ]: "DESIGN ONLY" },
+               indent=1 ), "options": {}}, "A harmless request for trying the workflow without the form." ),
+        _node( "Correlation", "n8n-nodes-base.set", 3.4, 440, 200, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "correlation_id", "={{ 'omaps-' + $execution.id }}" ),
+               _assign( "text", f"={{{{ $json[ '{ labels[ 'request' ]}' ] }}}}" ),
+               _assign( "mode", f"={{{{ [ 'DESIGN ONLY', 'IMPLEMENT' ].includes( $json[ '{ labels[ 'mode' ]}' ] )"
+                                f" ? $json[ '{ labels[ 'mode' ]}' ] : '' }}}}" )]}, "options": {}},
+               "One id for this run in n8n, the bridge, the debugger and the supervisor." ),
+        _node( "Start ADW Run", "n8n-nodes-base.httpRequest", 4.2, 660, 200, {
+               "method": "POST", "url": f"{ BRIDGE }/runs", "sendBody": True, "specifyBody": "json",
+               "jsonBody": "={{ JSON.stringify({ adw: '" + spec.name + "', correlation_id: $json.correlation_id,"
+                           " params: { text: $json.text, mode: $json.mode }, resume_url: $execution.resumeUrl,"
+                           " n8n_execution_id: $execution.id, n8n_workflow_id: $workflow.id }) }}",
+               "options": { "response": { "response": { "neverError": True }}, "timeout": 30000 }},
+               "Starts " + spec.script + " once. A repeated id returns the run already started." ),
+        _if( "Bridge Accepted?", 880, 200, "={{ $json.adw_id }}", "string", "exists" ),
+        _node( "Bridge Refused", "n8n-nodes-base.stopAndError", 1, 1100, 400,
+               { "errorType": "errorMessage", "errorMessage": "={{ 'Bridge refused: ' + ( $json.error || 'no answer' ) }}" }),
+    ]
+    nodes[ 0 ][ "webhookId" ] = "omaps-prompt-writer"     # a Form Trigger's URL path is its webhookId, whatever `path` says
+    connections: dict = {
+        "Prompt Request Form": { "main": [[{ "node": "Correlation", "type": "main", "index": 0 }]]},
+        "Manual Test": { "main": [[{ "node": "Test Request", "type": "main", "index": 0 }]]},
+        "Test Request": { "main": [[{ "node": "Correlation", "type": "main", "index": 0 }]]},
+        "Correlation": { "main": [[{ "node": "Start ADW Run", "type": "main", "index": 0 }]]},
+        "Start ADW Run": { "main": [[{ "node": "Bridge Accepted?", "type": "main", "index": 0 }]]},
+    }
+    previous, x = "Bridge Accepted?", 1100
+    for seq, phase in enumerate( spec.phases, start=1 ):
+        name = f"{ seq:02d} { phase }"
+        nodes.append( _wait( name, phase, x, 200 if seq % 2 else 40, minutes, notes.get( phase, "" )))
+        outputs = [[{ "node": name, "type": "main", "index": 0 }]]
+        if previous == "Bridge Accepted?":
+            outputs.append([{ "node": "Bridge Refused", "type": "main", "index": 0 }])
+        connections[ previous ] = { "main": outputs }
+        previous, x = name, x + 220
+    nodes += [
+        _wait( "Run Result", "result", x, 200, minutes, "The drafted prompt, its mode and its open questions." ),
+        _if( "ADW Accepted?", x + 220, 200, "={{ $json.body?.accepted }}", "boolean", "true" ),
+        _node( "Prompt Ready", "n8n-nodes-base.set", 3.4, x + 440, 120, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "prompt", "={{ $json.body.drafted_prompt }}" ),
+               _assign( "mode", "={{ $json.body.mode }}" ),
+               _assign( "task_name", "={{ $json.body.task_name }}" ),
+               _assign( "open_questions", "={{ ( $json.body.open_questions || [] ).join( '\\n' ) }}" ),
+               _assign( "adw_id", "={{ $json.body.adw_id }}" )]}, "options": {}},
+               "Copy `prompt` into the on-machine agent. Answer `open_questions` first if there are any." ),
+        _node( "ADW Failed", "n8n-nodes-base.stopAndError", 1, x + 440, 320, { "errorType": "errorMessage",
+               "errorMessage": "={{ 'Prompt writer run ' + ( $json.body?.correlation_id ?? '?' ) + ' (ADW '"
+                               " + ( $json.body?.adw_id ?? '?' ) + '): ' + ( $json.body?.error ?? 'no prompt before the time limit' ) }}" }),
+    ]
+    connections[ previous ] = { "main": [[{ "node": "Run Result", "type": "main", "index": 0 }]]}
+    connections[ "Run Result" ] = { "main": [[{ "node": "ADW Accepted?", "type": "main", "index": 0 }]]}
+    connections[ "ADW Accepted?" ] = { "main": [[{ "node": "Prompt Ready", "type": "main", "index": 0 }],
+                                                 [{ "node": "ADW Failed", "type": "main", "index": 0 }]]}
+    return {
+        "id": "omapsPromptWriter01", "name": "OMAPS · Prompt Writer (ADW)", "nodes": nodes,
+        "connections": connections, "active": False, "pinData": {},
+        "settings": { "executionOrder": "v1", "saveManualExecutions": True,
+                      "saveDataSuccessExecution": "all", "saveDataErrorExecution": "all",
+                      "callerPolicy": "workflowsFromSameOwner" },
+        "meta": { "generatedBy": "adws/n8n_bridge/workflows/generate.py" },
+        "tags": [],
+    }
+
+
+def dashboard_startup_workflow() -> dict:
+    """A dashboard start (or a hand) -> the startup watch ADW, a Wait node per milestone. It only looks."""
+    spec = load_table()[ "dashboard_startup" ]
+    minutes = max( 1, spec.timeout_seconds // 60 )
+    notes = {
+        "host_reachable":   "The dashboard's computer answers on the network.",
+        "host_linux":       "Its Linux (WSL) runs a command.",
+        "host_memory":      "It is not out of RAM with swap full.",
+        "host_tailscale":   "Tailscale is active there.",
+        "reachable_from_here": "The page loads from this n8n's machine.",
+        "service_up":       "systemd says dashboard-server.service is active.",
+        "serving":          "The port answers with the page.",
+        "background_tasks": "Each boot thread printed its banner.",
+        "agent_list":       "/api/agents answers (pre-warmed from Letta).",
+        "agent_blocks":     "The Agent Blocks documentation server on :8931 answers.",
+        "server_status":    "/api/servers answers.",
+        "report_verdicts":  "The one-shot report audit finished.",
+        "boot_errors":      "No traceback in this start's log.",
+        "publish":          "Started, or a count of what was missed.",
+    }
+    nodes = [
+        _node( "Dashboard Started", "n8n-nodes-base.webhook", 2, 0, 100,
+               { "httpMethod": "POST", "path": "dashboard-startup", "responseMode": "onReceived", "options": {}},
+               "Called by the unit's ExecStartPost (dashboard_startup/systemd)." ),
+        _node( "Manual Test", "n8n-nodes-base.manualTrigger", 1, 0, 300, {}, "Watches the start that is running now." ),
+        _node( "Correlation", "n8n-nodes-base.set", 3.4, 440, 200, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "correlation_id", "={{ 'dashboard-start-' + $execution.id }}" )]}, "options": {}},
+               "One id for this run in n8n, the bridge, the debugger and the supervisor." ),
+        _node( "Start ADW Run", "n8n-nodes-base.httpRequest", 4.2, 660, 200, {
+               "method": "POST", "url": f"{ BRIDGE }/runs", "sendBody": True, "specifyBody": "json",
+               "jsonBody": "={{ JSON.stringify({ adw: '" + spec.name + "', correlation_id: $json.correlation_id,"
+                           " params: {}, resume_url: $execution.resumeUrl, n8n_execution_id: $execution.id,"
+                           " n8n_workflow_id: $workflow.id }) }}",
+               "options": { "response": { "response": { "neverError": True }}, "timeout": 30000 }},
+               "Starts " + spec.script + " once. Find the run in the ADW Object Debugger by the adw_id." ),
+        _if( "Bridge Accepted?", 880, 200, "={{ $json.adw_id }}", "string", "exists" ),
+        _node( "Bridge Refused", "n8n-nodes-base.stopAndError", 1, 1100, 400,
+               { "errorType": "errorMessage", "errorMessage": "={{ 'Bridge refused: ' + ( $json.error || 'no answer' ) }}" }),
+    ]
+    connections: dict = {
+        "Dashboard Started": { "main": [[{ "node": "Correlation", "type": "main", "index": 0 }]]},
+        "Manual Test": { "main": [[{ "node": "Correlation", "type": "main", "index": 0 }]]},
+        "Correlation": { "main": [[{ "node": "Start ADW Run", "type": "main", "index": 0 }]]},
+        "Start ADW Run": { "main": [[{ "node": "Bridge Accepted?", "type": "main", "index": 0 }]]},
+    }
+    previous, x = "Bridge Accepted?", 1100
+    for seq, phase in enumerate( spec.phases, start=1 ):
+        name = f"{ seq:02d} { phase }"
+        nodes.append( _wait( name, phase, x, 200 if seq % 2 else 40, minutes, notes[ phase ]))
+        outputs = [[{ "node": name, "type": "main", "index": 0 }]]
+        if previous == "Bridge Accepted?":
+            outputs.append([{ "node": "Bridge Refused", "type": "main", "index": 0 }])
+        connections[ previous ] = { "main": outputs }
+        previous, x = name, x + 220
+    nodes += [
+        _wait( "Run Result", "result", x, 200, minutes, "Outcome and a count of missed milestones." ),
+        _if( "ADW Accepted?", x + 220, 200, "={{ $json.body?.accepted }}", "boolean", "true" ),
+        _node( "Dashboard Is Up", "n8n-nodes-base.set", 3.4, x + 440, 120, { "mode": "manual", "assignments": { "assignments": [
+               _assign( "adw_id", "={{ $json.body.adw_id }}" ),
+               _assign( "outcome", "={{ $json.body.outcome }}" )]}, "options": {}}),
+        _node( "Dashboard Problem", "n8n-nodes-base.stopAndError", 1, x + 440, 320, { "errorType": "errorMessage",
+               "errorMessage": "={{ $json.body?.cause ? $json.body.cause + ' [ADW ' + $json.body.adw_id + ']'"
+                               " : 'Dashboard watch: ' + ( $json.body?.error ?? 'no result before the time limit' ) }}" }),
+    ]
+    connections[ previous ] = { "main": [[{ "node": "Run Result", "type": "main", "index": 0 }]]}
+    connections[ "Run Result" ] = { "main": [[{ "node": "ADW Accepted?", "type": "main", "index": 0 }]]}
+    connections[ "ADW Accepted?" ] = { "main": [[{ "node": "Dashboard Is Up", "type": "main", "index": 0 }],
+                                                 [{ "node": "Dashboard Problem", "type": "main", "index": 0 }]]}
+    return {
+        "id": "dashboardStartup01", "name": "Dashboard · Watch It Start (ADW)", "nodes": nodes,
+        "connections": connections, "active": False, "pinData": {},
+        "settings": { "executionOrder": "v1", "saveManualExecutions": True,
+                      "saveDataSuccessExecution": "all", "saveDataErrorExecution": "all",
+                      "callerPolicy": "workflowsFromSameOwner" },
+        "meta": { "generatedBy": "adws/n8n_bridge/workflows/generate.py" },
+        "tags": [],
+    }
+
+
 def main() -> int:
     for name, workflow in (( "mazda-finance-intake.json", intake_workflow()),
                            ( "mazda-finance-intake-batch.json", batch_workflow()),
                            ( "recursive-self-improvement-demo.json", improvement_demo_workflow()),
                            ( "scala-file-scan.json", scala_file_scan_workflow()),
-                           ( "scala-freezer-scan.json", scala_file_scan_workflow( "scala_freezer_scan", "freezer" ))):
+                           ( "scala-freezer-scan.json", scala_file_scan_workflow( "scala_freezer_scan", "freezer" )),
+                           ( "omaps-prompt-writer.json", omaps_prompt_workflow()),
+                           ( "dashboard-startup.json", dashboard_startup_workflow())):
         ( HERE / name ).write_text( json.dumps( workflow, indent=2 ) + "\n" )
         print( HERE / name )
     return 0

@@ -37,8 +37,13 @@ class ResultFileSummary:
                 review_pending=bool( raw.get( "review_id" )) or outcome in WAITING_ON_A_PERSON,
                 problem_count=len( raw.get( "problems" ) or []),
                 replayed=bool( raw.get( "replayed" )),
+                mode=str( raw.get( "mode" ) or "" ),
+                task_name=str( raw.get( "task_name" ) or "" ),
+                drafted_prompt=str( raw.get( "drafted_prompt" ) or "" ),
+                open_questions=[ str( q ) for q in ( raw.get( "open_questions" ) or [])],
                 improvement=raw.get( "improvement" ),
                 filed=FiledWhere.model_validate( raw[ "filed" ]) if isinstance( raw.get( "filed" ), dict ) else None,
-                proposal=ProposalSummary.model_validate( raw[ "proposal" ]) if isinstance( raw.get( "proposal" ), dict ) else None)
+                proposal=ProposalSummary.model_validate( raw[ "proposal" ]) if isinstance( raw.get( "proposal" ), dict ) else None,
+                cause=str( raw.get( "cause" ) or "" )[ :600 ])
         except ( TypeError, ValueError ):   # pydantic's ValidationError is a ValueError
             return None

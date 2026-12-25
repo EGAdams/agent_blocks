@@ -40,7 +40,9 @@ def build_argv( spec: AdwSpec, params: dict[ str, str | int ], inbox: Path ) -> 
             if rule.required:
                 raise RequestRefused( f"{ name } is required" )
             continue
-        argv += [ rule.flag, _checked( name, rule, value, inbox )]
+        checked = _checked( name, rule, value, inbox )
+        # a block may begin with "-" (a bullet list): joined to its flag, argparse cannot take it for an option
+        argv += [ f"{ rule.flag }={ checked }" ] if rule.kind == "block" else [ rule.flag, checked ]
     return argv
 
 
@@ -54,6 +56,9 @@ def _checked( name: str, rule: ParamSpec, value: str | int, inbox: Path ) -> str
     if rule.kind == "text":
         if len( text ) > rule.max_length or any( ord( c ) < 32 for c in text ) or text.startswith( "-" ):
             raise RequestRefused( f"{ name } must be plain text of at most { rule.max_length } characters" )
+    if rule.kind == "block":
+        if len( text ) > rule.max_length or any( ord( c ) < 32 and c not in "\n\r\t" for c in text ):
+            raise RequestRefused( f"{ name } must be text of at most { rule.max_length } characters, without control characters" )
     if rule.kind == "path":
         return str( inbox_file( text, inbox ))
     return text

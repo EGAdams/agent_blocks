@@ -20,7 +20,7 @@ class ParamSpec( BaseModel ):
     """One argument n8n may give an ADW. `path` values must name a file under the table's inbox."""
     model_config = ConfigDict( extra="forbid" )
     flag:       str
-    kind:       Literal[ "path", "text", "int", "choice" ]
+    kind:       Literal[ "path", "text", "block", "int", "choice" ]   # block: text that may span lines
     required:   bool = False
     default:    str | int | None = None
     choices:    list[ str ] = Field( default_factory=list )
@@ -119,9 +119,14 @@ class RunSummary( BaseModel ):
     review_pending:    bool = False
     problem_count:     int = 0
     replayed:          bool = False         # the finance journal had already done this work
+    mode:              str = ""             # prompt writer: the one OMAPS mode of the drafted prompt
+    task_name:         str = ""
+    drafted_prompt:    str = ""             # prompt writer only: the one row whose text must reach n8n (never in the ledger)
+    open_questions:    list[ str ] = Field( default_factory=list )
     improvement:       ImprovementDemoSummary | None = None
     filed:             FiledWhere | None = None     # n8n only: the ledger never copies it
     proposal:          ProposalSummary | None = None  # n8n only, like `filed`
+    cause:             str = ""             # dashboard watch: why it is broken (memory figures, process names)
 
 
 class RunRecord( BaseModel ):

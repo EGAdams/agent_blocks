@@ -1,0 +1,4 @@
+{
+  "_comment": "Where the dashboard runs, keyed by the watching machine's hostname. No entry = this machine.",
+  "DESKTOP-SHDBATI": {"windows": "NewUser@100.118.122.75", "distro": "Ubuntu-26.04", "url_from_here": "http://localhost:8765"}
+}

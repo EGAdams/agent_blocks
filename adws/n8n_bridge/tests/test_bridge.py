@@ -9,7 +9,7 @@ import pytest
 
 from n8n_bridge.bridge import AdwBridge, RunConflict, outbox
 from n8n_bridge.ledger import JsonRunLedger, ledger_row
-from n8n_bridge.models import PhaseState, RunSummary, StartRequest
+from n8n_bridge.models import PhaseState, RunRecord, RunSummary, StartRequest
 from n8n_bridge.notifier import N8nResumeNotifier
 from n8n_bridge.result_summary import ResultFileSummary
 from n8n_bridge.run_store import SqliteRunStore
@@ -233,3 +233,33 @@ def test_the_ledger_file_is_a_list_the_supervisor_can_read( rig, tmp_path ):
     rows = json.loads( path.read_text())
     assert [ r[ "status" ] for r in rows ] == [ "running" ]
     assert isinstance( rows[ 0 ][ "attempts" ], int ) and isinstance( rows[ 0 ][ "last_update" ], float )
+
+
+# ── the prompt writer: a multi-line block in, one prompt out ────────────────
+
+def test_a_block_param_keeps_its_lines_and_cannot_be_taken_for_a_flag( tmp_path ):
+    spec = load_table()[ "omaps_prompt" ]
+    argv = build_argv( spec, { "text": "- first\nsecond", "mode": "IMPLEMENT" }, tmp_path )
+    assert argv == [ "--text=- first\nsecond", "--mode", "IMPLEMENT" ]
+
+
+@pytest.mark.parametrize( "params", [
+    { "text": "x" * 20001 }, { "text": "bad\x00byte" }, { "text": "" }, { "text": "ok", "mode": "BOTH" },
+    { "text": "ok", "flag": "--x" }])
+def test_a_bad_block_is_refused_before_a_process_starts( params, tmp_path ):
+    with pytest.raises( RequestRefused ):
+        build_argv( load_table()[ "omaps_prompt" ], params, tmp_path )
+
+
+def test_the_prompt_reaches_n8n_but_never_the_ledger( tmp_path ):
+    path = tmp_path / "result.json"
+    path.write_text( json.dumps({ "outcome": "drafted", "mode": "DESIGN ONLY", "task_name": "Add a thing",
+                                  "drafted_prompt": "# On-Machine Agent Task: SECRET PLAN", "open_questions": [ "which repo?" ]}))
+    summary = ResultFileSummary().read( path )
+    assert summary.accepted and summary.drafted_prompt.startswith( "# On-Machine" ) and summary.open_questions == [ "which repo?" ]
+    assert summary.model_dump( exclude_none=True )[ "drafted_prompt" ]          # the result event body n8n receives
+    record = RunRecord( correlation_id="c", adw="omaps_prompt", adw_id="a", agent="omaps_writer", content_sha256="",
+                        run_dir=str( tmp_path ), started_at=0.0, last_update=0.0, last_progress_at=0.0,
+                        status="succeeded", summary=summary )
+    row_text = json.dumps( ledger_row( record ))
+    assert "SECRET" not in row_text and "which repo" not in row_text and "Add a thing" not in row_text

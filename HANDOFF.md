@@ -1,3 +1,13 @@
+# Agent Assignments Letta OAuth recovery — 2026-12-19 UTC
+
+- Renewed the live `chatgpt-plus-pro` credential through the Letta provider
+  API on BATI. The replacement came from BATI's Codex login. Verified the
+  account ID and email matched the expired provider and the ChatGPT usage
+  probe accepted the replacement. Letta readback matched the update.
+- The SQMC dashboard reports the Letta provider valid and the tab up. Chrome
+  rendered all 21 Agent Assignments rows with no Letta expiry warning. The
+  dashboard host's separate W11 Codex login still reports expired.
+
 # Dad Bridge recovery — 2026-12-12 UTC
 
 - On dadscomputer, PID 6091 started at 18:11. Chrome and i3 installed at

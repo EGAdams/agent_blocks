@@ -338,6 +338,14 @@ The top-level areas are:
     gone through it.
   - Tests: `cd adws && uv run --quiet --with pydantic --with pytest pytest -q
     n8n_bridge/tests`.
+  `adws/adw_interface_omaps_prompt.py` (package `adws/omaps_prompt/`) is the OMAPS prompt writer: a rough request
+  in, one copy-ready OMAPS v1.0 prompt out, through four phases (`screen` refuses a secret's value, `draft` is one
+  tool-less `claude -p` call with `adw_data/prompt_engineering/omaps_writer/system.md`, `check` is code that grades
+  the draft -- seven sections in order, exactly one mode -- and `publish`). It is not Roy's interpreter, whose
+  prompts are about the Digi scoreboard. n8n reaches it as the bridge row `omaps_prompt` and workflow
+  `workflows/omaps-prompt-writer.json` (a Form Trigger; read `n8n_bridge/DESIGN.md`). Verified end to end on a
+  scratch n8n and bridge 2026-12-18; not yet imported into SQMC's n8n. Tests: `cd adws && uv run --quiet --with
+  pydantic --with pytest --with pyyaml --with rich --with python-dotenv pytest -q omaps_prompt/tests n8n_bridge/tests`.
   `adws/failure_triage/` is Failure Triage (read its `DESIGN.md` first): a 15-minute pass (`adw_failure_triage.py`,
   systemd user timer `failure-triage` on SQMC, no model in it) reads every failed post-office envelope, groups them
   by agent and normalised error into a ledger (`adws/adw_data/failure_triage/clusters.json`, gitignored), sends each

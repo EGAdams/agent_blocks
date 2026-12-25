@@ -238,5 +238,34 @@
       }
     },
     "timeout_seconds": 600
+  },
+  "omaps_prompt": {
+    "name": "omaps_prompt",
+    "script": "adws/adw_interface_omaps_prompt.py",
+    "python": "~/agent_blocks/lancedb_memory/.venv/bin/python",
+    "cwd": "~/agent_blocks",
+    "prompt": "n8n: turn a rough request into one copy-ready OMAPS prompt",
+    "agent": "omaps_writer",
+    "phases": ["screen", "draft", "check", "publish"],
+    "params": {
+      "text": {"flag": "--text", "kind": "block", "required": true, "max_length": 20000},
+      "mode": {"flag": "--mode", "kind": "choice", "default": "",
+               "choices": ["", "DESIGN ONLY", "IMPLEMENT"]}
+    },
+    "timeout_seconds": 900
+  },
+  "dashboard_startup": {
+    "name": "dashboard_startup",
+    "script": "adws/adw_interface_dashboard_startup.py",
+    "python": "~/agent_blocks/lancedb_memory/.venv/bin/python",
+    "cwd": "~/agent_blocks",
+    "prompt": "n8n: watch the dashboard start",
+    "agent": "dashboard",
+    "phases": ["host_reachable", "host_linux", "host_memory", "host_tailscale",
+               "service_up", "serving", "background_tasks", "agent_list", "agent_blocks",
+               "server_status", "report_verdicts", "boot_errors",
+               "reachable_from_here", "publish"],
+    "params": {},
+    "timeout_seconds": 900
   }
 }

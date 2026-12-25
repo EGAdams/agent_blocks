@@ -37,6 +37,7 @@ def test_scala_freezer_scan_starts_a_real_scan_and_files_it() -> None:
     start = next( n for n in workflow[ "nodes" ] if n[ "name" ] == "Scan to File" )
     assert json.loads( start[ "parameters" ][ "jsonOutput" ]) == { "scanner": "freezer", "mode": "file", "folder": "" }
     assert "scan:" not in next( n for n in workflow[ "nodes" ] if n[ "name" ] == "Start ADW Run" )[ "parameters" ][ "jsonBody" ]
+    assert json.loads(( WORKFLOWS / "omaps-prompt-writer.json" ).read_text()) == generate.omaps_prompt_workflow()
 
 
 def test_freezer_scan_asks_where_it_went_and_routes_a_no_to_a_sonnet_proposal_that_waits_for_approval() -> None:
@@ -106,3 +107,27 @@ def test_the_result_reader_keeps_where_a_page_went_and_the_ledger_never_sees_it(
     assert summary is not None and summary.filed.machine == "M" and summary.filed.file_name.endswith( "title.jpg" )
     from n8n_bridge import ledger
     assert "filed" not in json.dumps( ledger.__dict__.get( "FIELDS", "" )) and "filed" not in open( ledger.__file__ ).read()
+
+
+def test_the_prompt_writer_workflow_waits_per_phase_and_holds_no_logic() -> None:
+    workflow = generate.omaps_prompt_workflow()
+    waits = [ n[ "parameters" ][ "options" ][ "webhookSuffix" ] for n in workflow[ "nodes" ]
+              if n[ "type" ] == "n8n-nodes-base.wait" ]
+    assert waits == [ *load_table()[ "omaps_prompt" ].phases, "result" ]
+    kinds = { n[ "type" ] for n in workflow[ "nodes" ]}
+    assert not kinds & { "n8n-nodes-base.code", "n8n-nodes-base.function", "n8n-nodes-base.mySql",
+                         "n8n-nodes-base.executeCommand", "n8n-nodes-base.readWriteFile" }
+    assert "n8n-nodes-base.formTrigger" in kinds
+    calls = [ n for n in workflow[ "nodes" ] if n[ "type" ] == "n8n-nodes-base.httpRequest" ]
+    assert [ c[ "parameters" ][ "url" ] for c in calls ] == [ "http://127.0.0.1:5683/runs" ]
+    names = { n[ "name" ] for n in workflow[ "nodes" ]}
+    for source, outputs in workflow[ "connections" ].items():
+        assert source in names and all( link[ "node" ] in names for branch in outputs[ "main" ] for link in branch )
+
+
+def test_the_dashboard_startup_workflow_is_generated_and_waits_per_milestone() -> None:
+    workflow = generate.dashboard_startup_workflow()
+    assert json.loads(( WORKFLOWS / "dashboard-startup.json" ).read_text()) == workflow
+    waits = [ n[ "parameters" ][ "options" ][ "webhookSuffix" ] for n in workflow[ "nodes" ]
+              if n[ "type" ] == "n8n-nodes-base.wait" ]
+    assert waits == [ *load_table()[ "dashboard_startup" ].phases, "result" ]

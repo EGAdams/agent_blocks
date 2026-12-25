@@ -67,6 +67,11 @@ up to 100 recent saved executions per source within the trace store's
    or a field from the document (`ResultFileSummary`, tested by
    `test_the_ledger_carries_ids_and_counts_never_the_money`). Errors are worded without
    values: "ended failed with 2 problem(s); see run <adw_id>".
+   **One row is the exception, on purpose:** `omaps_prompt` exists to hand
+   a written prompt back, so its result event carries `drafted_prompt`,
+   `mode`, `task_name` and `open_questions`. The ledger still never does
+   (`test_the_prompt_reaches_n8n_but_never_the_ledger`), and the bridge's
+   own run record holds the prompt, which is the user's own request rewritten.
 3. **Real time, not polling.** The bridge sleeps on a kernel notification
    on `sssf.db`/`sssf.db-wal` (the dashboard's `FileTopics`, inotify) and on
    ADW exit; the 15-second heartbeat exists only to rewrite the ledger so
@@ -133,6 +138,20 @@ gates. The second generation uses the activated revision and stops at
 failed training checks and gate decisions. The demo uses an in-memory prompt
 and a separate RSI database under each bridge run's directory.
 
+`workflows/omaps-prompt-writer.json` (id `omapsPromptWriter01`) is the OMAPS
+prompt writer: a **Form Trigger** (path `/form/omaps-prompt-writer`; the node's
+`webhookId` is that path, because n8n ignores `path` when a `webhookId` is set)
+takes a rough request and an optional mode, the bridge starts
+`adws/adw_interface_omaps_prompt.py` (phases `screen`, `draft`, `check`,
+`publish`), and the last node, **Prompt Ready**, holds one copy-ready OMAPS
+prompt to paste to the on-machine agent. Nothing is sent to any agent. The form
+answers at once ("Writing your prompt..."); the prompt is read from the
+execution, not from the form page. The table's `block` param kind carries the
+multi-line request (joined to its flag as `--text=...`, so a leading `-` is safe).
+The Form URL is open to whoever holds it: keep it off the Funnel.
+Verified 2026-12-18 on a scratch n8n and bridge (spare ports, real model call);
+not installed on SQMC.
+
 ## Running
 
 ```
@@ -177,3 +196,22 @@ Not verified yet:
 - a financial document stored through this path;
 - n8n's UI view, which needs EG's owner account. Execution status was read
   from n8n's database instead.
+
+## Dashboard · Watch It Start
+
+`workflows/dashboard-startup.json` (id `dashboardStartup01`) runs `adws/adw_interface_dashboard_startup.py`, one
+phase per step. First the machine under it (answers, WSL runs commands, not out of memory, Tailscale active; over SSH
+per `dashboard_startup/hosts.json` when it is another machine), then the startup milestones: unit active, page served, the boot threads' banners, `/api/agents`, Agent Blocks
+(:8931), `/api/servers`, the report audit, no traceback, and the page loading from the watcher. The first failure is
+the `cause`, the one sentence the red `Dashboard Problem` node shows. It only looks. It starts from
+`POST /webhook/dashboard-startup` or **Manual Trigger**; the latter reports on the start already running. A missed
+milestone fails the execution, and that phase's Wait node shows `status: fail`. Seconds-after-start are in the run's
+`result.json`, and mean something only when the watch began with the start.
+
+BATI has it installed to watch SQMC (2026-12-25). Install on the dashboard's machine (SQMC): pull, `systemctl --user restart adw-n8n-bridge`, import and publish the
+workflow, then copy `dashboard_startup/systemd/50-startup-eyes.conf` into
+`~/.config/systemd/user/dashboard-server.service.d/` and `daemon-reload`.
+
+Verified 2026-12-25 on BATI with a scratch n8n and bridge: the whole chain ran and ended red, correctly, since BATI
+serves no dashboard of its own. The ADW passed all phases against a stand-in server. Not yet run against the real
+dashboard; in particular the banner check assumes its output reaches `/tmp/dashboard_8765.log` unbuffered.
