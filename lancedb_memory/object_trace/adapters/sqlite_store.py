@@ -19,6 +19,8 @@ import json
 import sqlite3
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from ..models import TERMINAL, TraceEvent, TraceObject
@@ -129,21 +131,32 @@ class SqliteTraceStore:
     def close( self ) -> None:
         self._conn.close()
 
+    @contextmanager
+    def _write( self ) -> Iterator[ None ]:
+        """One transaction: committed whole, or rolled back. Left open, a failed write would hold its snapshot,
+        fail every later write on this connection and keep every process from checkpointing the log."""
+        with self._lock:
+            try:
+                yield
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
+
     # -- ITraceSink ---------------------------------------------------------------------
 
     def put_object( self, obj: TraceObject ) -> None:
         row = obj.model_dump()
         values = [ json.dumps( row[ c ]) if c in _JSON and row[ c ] is not None else row[ c ] for c in _COLUMNS ]
         updates = ", ".join( f"{ c } = excluded.{ c }" for c in _COLUMNS if c not in ( "object_id", "created_at" ))
-        with self._lock:
+        with self._write():
             self._conn.execute( f"INSERT INTO trace_objects ( { ', '.join( _COLUMNS )} ) VALUES ( { ', '.join( '?' * len( _COLUMNS ))} ) "
                                 f"ON CONFLICT ( object_id ) DO UPDATE SET { updates }", values )
             self._conn.executemany( "INSERT OR IGNORE INTO trace_deps ( object_id, depends_on ) VALUES ( ?, ? )",
                                     [( obj.object_id, d ) for d in obj.deps ])
-            self._conn.commit()
 
     def put_event( self, event: TraceEvent ) -> bool:
-        with self._lock:
+        with self._write():
             cur = self._conn.execute(
                 "INSERT OR IGNORE INTO trace_events ( event_id, object_id, at, kind, state, message, data, run_id, task_id ) "
                 "VALUES ( ?, ?, ?, ?, ?, ?, ?, ?, ? )",
@@ -159,7 +172,6 @@ class SqliteTraceStore:
                     "last_event_kind = CASE WHEN COALESCE( last_event_at, 0 ) <= ? THEN ? ELSE last_event_kind END, "
                     "state = COALESCE( ?, state ) WHERE object_id = ?",
                     ( event.at, event.at, event.kind, event.state, event.object_id ))
-            self._conn.commit()
             self._writes += 1
             due = self._prune_every and self._writes % self._prune_every == 0
         if due:
@@ -170,14 +182,13 @@ class SqliteTraceStore:
         """Retention: drop events older than the horizon, then finished objects with nothing left. (events, objects)"""
         cutoff = ( now or time.time()) - ( horizon_seconds or self._horizon )
         terminal = tuple( TERMINAL )
-        with self._lock:
+        with self._write():
             events = self._conn.execute( "DELETE FROM trace_events WHERE at < ?", ( cutoff, )).rowcount
             objects = self._conn.execute(
                 f"DELETE FROM trace_objects WHERE COALESCE( last_event_at, created_at ) < ? "
                 f"AND ( state IN ( { ', '.join( '?' * len( terminal ))} ) OR kind = 'unknown' ) "
                 "AND object_id NOT IN ( SELECT DISTINCT object_id FROM trace_events )", ( cutoff, *terminal )).rowcount
             self._conn.execute( "DELETE FROM trace_deps WHERE object_id NOT IN ( SELECT object_id FROM trace_objects )" )
-            self._conn.commit()
         return events, objects
 
     # -- ITraceReader -------------------------------------------------------------------
