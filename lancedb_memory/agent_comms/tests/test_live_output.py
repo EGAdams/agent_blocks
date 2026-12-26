@@ -98,7 +98,7 @@ def test_a_read_only_request_may_succeed_without_changes_and_nothing_else_may() 
     asked = "Read-only inventory of the images folder. Do not modify anything."
     assert answered( asked, reply )
     assert not answered( "Add a gallery page.", reply )                       # a build is not a question
-    assert not answered( asked, "OUTCOME: NO_CHANGES - already so" )
+    assert not answered( "Fix the read-only page.", "OUTCOME: NO_CHANGES - already so" )
     assert not answered( "Fix the gallery. Do not deploy, commit or push.", reply )
     assert answered( "How many ZIPs are there? Change no files.", reply )
     assert not answered( "Fix the gallery title and change nothing else.", reply )
@@ -110,6 +110,28 @@ def test_a_read_only_request_may_succeed_without_changes_and_nothing_else_may() 
     assert not build.ok and build.details[ "verdict" ] == "completed_without_changes"
     question = asyncio.run( JudgedExecutor( _Says( reply )).execute( _envelope().model_copy( update={ "text": asked })))
     assert question.ok and question.details[ "verdict" ] == "answered"
+
+
+def test_a_look_only_request_that_ends_no_changes_is_answered() -> None:
+    """2026-11-28 to 12-22: finished read-only diagnostics were filed as failed, and each blocked its request."""
+    done = "INBOX holds no messages.\nOUTCOME: NO_CHANGES - Read-only diagnosis completed"
+    for asked in ( "Read-only diagnostic only; do not edit anything or restart services.",       # t_2e1217aa
+                   "READ ONLY INSPECTION. Do not modify files or services.",                      # t_a2bd9867
+                   "Perform read-only diagnostics in intent; no changes to configuration.",       # t_846b9865
+                   "Return the listing. This is a read-only inspection.",                         # t_6aa6384e
+                   "Read-only on dadscomputer. No changes whatsoever.",                           # t_1cdf2cd2
+                   "This is a discovery-only request: do not create files." ):                    # t_d09fb5d5
+        result = asyncio.run( JudgedExecutor( _Says( done )).execute( _envelope().model_copy( update={ "text": asked })))
+        assert result.ok and result.details[ "verdict" ] == "answered", asked
+        assert answered( asked, done ), asked
+    for asked in ( "Add a gallery page.", "Implement a read-only API endpoint.", "Open the study in vi, read-only mode.",
+                   "Restore the margins. If they already match, report measurements only.",
+                   "Read-only check first, then fix the margins." ):
+        result = asyncio.run( JudgedExecutor( _Says( done )).execute( _envelope().model_copy( update={ "text": asked })))
+        assert not result.ok and not answered( asked, done ), asked
+    stuck = "No access.\nOUTCOME: BLOCKED - EG must add a key"
+    look  = _envelope().model_copy( update={ "text": "Read-only inspection of the inbox." })
+    assert not asyncio.run( JudgedExecutor( _Says( stuck )).execute( look )).ok
 
 
 def test_detail_stays_local_and_secrets_are_withheld() -> None:

@@ -40,14 +40,31 @@ _CHANGE_NOTHING = re.compile(
     r"|\b(?:modify|change|edit) (?:nothing|no files)\b(?! (?:else|other|outside|except|besides|beyond|but|in)\b)",
     re.IGNORECASE )
 
+# Stricter: the whole request is a look, so "no changes" is its right ending and not a job left undone.
+# "Implement a read-only endpoint" or "check first, then fix" must not match.
+_LOOK_ONLY = re.compile(
+    r"\b(?:read|discovery|inspection|diagnostic)[- ]only\s+(?:(?:inspection|diagnostics?|diagnosis|discovery|inventory"
+    r"|verification|audit|review|request)\b(?!\s+first\b)|on\s+\w+)|\bno changes whatsoever\b", re.IGNORECASE )
+
 
 def asked_for_no_changes( request: str ) -> bool:
     return _CHANGE_NOTHING.search( request ) is not None
 
 
+def settled( request: str, verdict: str ) -> str:
+    """The agent's verdict, held against what was asked.
+
+    A look-only request that ends NO_CHANGES was answered. ANSWERED on a request for work is not an answer."""
+    if verdict == UNCHANGED and _LOOK_ONLY.search( request ):
+        return ANSWERED
+    if verdict == ANSWERED and not asked_for_no_changes( request ):
+        return UNCHANGED
+    return verdict
+
+
 def answered( request: str, answer: str ) -> bool:
     """A read-only request, answered: the one case where a write task may succeed with nothing changed."""
-    return judge( answer )[ 0 ] == ANSWERED and asked_for_no_changes( request )
+    return settled( request, judge( answer )[ 0 ]) == ANSWERED
 
 
 def judge( answer: str ) -> tuple[ str, str ]:
@@ -78,8 +95,7 @@ class JudgedExecutor:
         if not result.ok or envelope.task_type not in WRITE_TASKS:
             return result
         verdict, reason = judge( result.text )
-        if verdict == ANSWERED and not asked_for_no_changes( envelope.text ):
-            verdict = UNCHANGED
+        verdict = settled( envelope.text, verdict )
         details = { **result.details, "verdict": verdict }
         if verdict in ( DONE, ANSWERED ):
             return result.model_copy( update={ "details": details })
