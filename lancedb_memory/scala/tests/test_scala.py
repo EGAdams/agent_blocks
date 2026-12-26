@@ -20,6 +20,7 @@ import yaml
 
 sys.path.insert( 0, str( Path( __file__ ).resolve().parents[ 2 ]))
 
+from scala.backfill import backfill
 from scala.cabinet import FilingCabinet
 from scala.desk import ScalaDesk, sha256_of
 from scala.haiku import HaikuClassifier, parse_reply
@@ -366,6 +367,34 @@ async def test_removing_a_page_takes_its_folder_with_it():
         assert cabinet.category_of( page ) == "bills_511/electric"
         cabinet.remove( page )
         assert not page.parent.exists() and ( tmp / "cabinet" / "bills_511" / "electric" ).is_dir()
+
+
+class ByName:
+    """OCR that answers by file name, for a cabinet with several loose pages."""
+    def __init__( self, texts: dict[ str, str ] ) -> None:
+        self.texts = texts
+
+    def read( self, image: Path ) -> str:
+        return self.texts.get( image.name, "" )
+
+
+async def test_backfill_gives_old_flat_pages_a_folder_and_flags_repeats_without_deleting():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path( raw )
+        mailers = tmp / "cabinet" / "documents_511" / "mailers"
+        mailers.mkdir( parents=True )
+        for name, data in ( ( "2026-12-21_m_1.jpg", b"a" ), ( "2026-12-21_m_2.jpg", b"b" ), ( "2026-12-25_m.jpg", b"c" )):
+            ( mailers / name ).write_bytes( data )
+        cabinet = FilingCabinet( tmp / "cabinet" )
+        ocr = ByName({ "2026-12-21_m_1.jpg": MAILER, "2026-12-21_m_2.jpg": MAILER_FAQ, "2026-12-25_m.jpg": MAILER_RESCAN })
+        assert "would move" in backfill( cabinet, ocr, False )[ 0 ] and ( mailers / "2026-12-25_m.jpg" ).is_file()
+        lines = backfill( cabinet, ocr, True )
+        assert any( "2026-12-25_m.jpg" in l and "moved" in l for l in lines )
+        assert any( "reads as the same page as 2026-12-21_m_1.jpg" in l for l in lines ), lines
+        assert ( mailers / "2026-12-25_m" / "2026-12-25_m.jpg" ).is_file()
+        assert summary_beside( mailers / "2026-12-25_m" / "2026-12-25_m.jpg" )[ "folder" ] == "documents_511/mailers"
+        assert len( list( cabinet.summaries())) == 3
+        assert backfill( cabinet, ocr, True ) == [ "nothing to backfill" ]
 
 
 async def test_haiku_replies_are_read_strictly():
