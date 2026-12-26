@@ -448,6 +448,37 @@ def test_a_refusal_other_than_409_is_not_resent() -> None:
     assert gateway.sends == 1
 
 
+def test_a_missed_heartbeat_is_sent_again_soon_and_not_a_third_of_a_lease_later() -> None:
+    """2026-12-26, t_60793d18: beats dropped during a DNS outage and the lease ran out under a live agent."""
+    gateway = FakeGateway()
+    h = Harness( gateway )
+    try:
+        h.run.task = gateway.claim( TASK_ID, "worker-test" )               # a 60 s lease: a beat every 20 s
+        sent: list[ float ] = []
+        down = True
+
+        def heartbeat( task: ClaimedTask ) -> Beat:
+            sent.append( h.clock.monotonic())
+            if down:
+                raise _unreachable()
+            return Beat( cancel_requested=False )
+
+        gateway.heartbeat = heartbeat
+        h.clock.on_sleep  = None
+        assert h.run._heartbeat() == "continue"
+        for _ in range( 5 ):
+            h.clock.sleep( 1.0 )
+            h.run._heartbeat()
+        assert len( sent ) == 2 and sent[ 1 ] - sent[ 0 ] == 5.0, sent
+        down = False
+        h.clock.sleep( 5.0 )
+        assert h.run._heartbeat() == "continue" and len( sent ) == 3
+        h.clock.sleep( 19.0 )
+        assert h.run._heartbeat() == "continue" and len( sent ) == 3, "a beat that arrived keeps the usual pace"
+    finally:
+        h.close()
+
+
 def test_a_reset_while_reading_the_answer_is_unreachable() -> None:
     def reset( *args, **kw ):
         raise ConnectionResetError( 104, "Connection reset by peer" )

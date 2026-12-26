@@ -30,6 +30,7 @@ from .ports import (GatewayError, IAgentAdapter, IClock, IExecutionPolicy, ITask
 
 MAX_EVENTS = 25
 PUBLISH_RETRY_SECONDS = 5.0     # between sends of a result the gateway never answered
+MISSED_BEAT_RETRY_SECONDS = 5.0 # after a heartbeat the gateway never answered
 
 
 def is_sheila_memory_write( task: ClaimedTask ) -> bool:
@@ -316,7 +317,9 @@ class BridgeTaskRun:
                 return "lost"
             if force and self._claim_next is not None:
                 raise
-            return "continue"     # a network blip: the lease outlives a few missed beats
+            # A network blip. The lease is still running out, so the next try is soon, not a full interval away.
+            self._next_beat = self._clock.monotonic() + min( self._beat_interval(), MISSED_BEAT_RETRY_SECONDS )
+            return "continue"
         return "cancel" if beat.cancel_requested else "continue"
 
     def _note( self, kind: str, message: str ) -> None:
