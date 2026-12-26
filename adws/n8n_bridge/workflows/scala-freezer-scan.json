@@ -261,18 +261,43 @@
         "resumeAmount": 15,
         "resumeUnit": "minutes",
         "options": {
-          "webhookSuffix": "classify"
+          "webhookSuffix": "check_text"
         }
       },
-      "name": "05 classify",
-      "id": "c4300dbc-3a07-5e2a-a497-e0177893a19f",
+      "name": "05 check_text",
+      "id": "33e42498-deb3-5daa-b310-0892571abae3",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
         1980,
         200
       ],
-      "webhookId": "ba303327-afd6-5153-9733-df3e4f48e537",
+      "webhookId": "a53b9887-4f56-5714-8fea-4533d8d5ebe3",
+      "notes": "Stop here if the page says the same thing as one already filed (a re-scan): compares the words kept in each filed page's summary.json.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "classify"
+        }
+      },
+      "name": "06 classify",
+      "id": "bc8cd866-bf47-520c-b7f8-58d497ddf653",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        40
+      ],
+      "webhookId": "852d47b7-e55c-5908-9c02-496d5fe327f1",
       "notes": "Pattern rules; Haiku only when they are under 0.90 sure.",
       "notesInFlow": true
     },
@@ -289,16 +314,16 @@
           "webhookSuffix": "file"
         }
       },
-      "name": "06 file",
-      "id": "3e607ccf-c5f8-590e-8ed6-c55dc72e2849",
+      "name": "07 file",
+      "id": "f8681d31-80a8-574f-b3bb-df6d620b0db6",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2200,
-        40
+        2420,
+        200
       ],
-      "webhookId": "2849bd40-186c-53c8-b466-24992fff4d5f",
-      "notes": "Copies (never moves) the scan into its folder, or the inbox. A dry run copies nothing.",
+      "webhookId": "687c92eb-96c3-5ed8-b45f-a0d3e12d7235",
+      "notes": "Copies (never moves) the scan into a folder of its own, with its summary.json, or into the inbox. A dry run copies nothing.",
       "notesInFlow": true
     },
     {
@@ -314,15 +339,15 @@
           "webhookSuffix": "ask"
         }
       },
-      "name": "07 ask",
-      "id": "5f6e1a64-b41c-5eee-a22d-b6a76634e66a",
+      "name": "08 ask",
+      "id": "19b4baef-1235-5791-969a-8d36a56a6f1d",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2420,
-        200
+        2640,
+        40
       ],
-      "webhookId": "10dcac5b-0167-5b0a-83bc-0166890693b4",
+      "webhookId": "38b8e748-ea6a-58e0-9f53-5cfc5343108f",
       "notes": "Puts an inbox scan to EG on the company to-do list. A dry run never gets here.",
       "notesInFlow": true
     },
@@ -339,15 +364,15 @@
           "webhookSuffix": "report"
         }
       },
-      "name": "08 report",
-      "id": "96124e24-eb11-5d9f-87f7-32955663ad00",
+      "name": "09 report",
+      "id": "6d7f6330-3c52-572c-935c-d0848bc18d5f",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2640,
-        40
+        2860,
+        200
       ],
-      "webhookId": "d2119ce2-443e-5490-b73f-2c3e9d4cab1b",
+      "webhookId": "9b7a6f06-a3e7-59a9-bbfd-c9abe3e19343",
       "notes": "The one line a person reads. It stays in the run folder, not in n8n.",
       "notesInFlow": true
     },
@@ -369,7 +394,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2860,
+        3080,
         200
       ],
       "webhookId": "d9c94ac4-a72e-5f7e-92fe-eb317b4b0504",
@@ -406,7 +431,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3080,
+        3300,
         200
       ]
     },
@@ -420,7 +445,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        3300,
+        3520,
         520
       ]
     },
@@ -492,7 +517,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        3300,
+        3520,
         120
       ],
       "notes": "Look in the file system for `path` on `machine`. Left to Mazda or a duplicate means nothing new was filed; the original scan is the path.",
@@ -551,7 +576,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        3520,
+        3740,
         120
       ],
       "webhookId": "95f9d376-3907-5f70-8463-b530d6c07e2b",
@@ -587,7 +612,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3740,
+        3960,
         120
       ]
     },
@@ -617,7 +642,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        3960,
+        4180,
         40
       ]
     },
@@ -659,7 +684,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        3960,
+        4180,
         240
       ],
       "notes": "The folder is one of the filing cabinet's (bills_511/..., documents_511/...). The name becomes the words after the date and folder.",
@@ -686,7 +711,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        4180,
+        4400,
         240
       ],
       "notes": "Starts adws/adw_interface_scala_correction.py",
@@ -722,7 +747,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        4400,
+        4620,
         240
       ]
     },
@@ -736,7 +761,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        4620,
+        4840,
         440
       ]
     },
@@ -758,7 +783,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        4620,
+        4840,
         240
       ],
       "webhookId": "8417b00e-7ce8-5891-9aa7-99165d761bf9",
@@ -783,7 +808,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        4840,
+        5060,
         80
       ],
       "webhookId": "70b9d592-f9ad-5e71-b4d4-09b99bb74821",
@@ -808,7 +833,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        5060,
+        5280,
         240
       ],
       "webhookId": "7b7b275e-df70-54af-b74c-0a711f016932",
@@ -833,7 +858,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        5280,
+        5500,
         80
       ],
       "webhookId": "e98b2fff-8f20-5a5c-bb0f-7bcb1ed6177b",
@@ -858,7 +883,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        5500,
+        5720,
         240
       ],
       "webhookId": "6bfdcf7e-e945-599c-a97a-91fa25a3339f",
@@ -894,7 +919,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        5720,
+        5940,
         240
       ]
     },
@@ -930,7 +955,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        5940,
+        6160,
         440
       ],
       "notes": "The page was moved as you said, but no sorting change was made: Sonnet's edit was rejected by a gate, or the rules already file this kind of page right.",
@@ -980,7 +1005,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        5940,
+        6160,
         240
       ],
       "notes": "Sonnet's change to the keywords, and what each gate said. Nothing is live yet.",
@@ -1021,7 +1046,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        6160,
+        6380,
         240
       ],
       "webhookId": "9e451027-8db1-5666-bf10-0c5b5a1dfdf8",
@@ -1057,7 +1082,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        6380,
+        6600,
         240
       ]
     },
@@ -1081,7 +1106,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        6600,
+        6820,
         440
       ]
     },
@@ -1106,7 +1131,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        6600,
+        6820,
         40
       ],
       "notes": "Starts adws/adw_interface_scala_correction.py",
@@ -1142,7 +1167,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        6820,
+        7040,
         40
       ]
     },
@@ -1156,7 +1181,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        7040,
+        7260,
         240
       ]
     },
@@ -1178,7 +1203,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        7040,
+        7260,
         40
       ],
       "webhookId": "1d56ea6d-9e3f-59ef-b237-e1b6af959810",
@@ -1203,7 +1228,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        7260,
+        7480,
         -120
       ],
       "webhookId": "e4f2ca56-8a42-579a-a13b-4ac4a95037c5",
@@ -1228,7 +1253,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        7480,
+        7700,
         40
       ],
       "webhookId": "fda00d6a-241f-594e-b820-db8d93435045",
@@ -1267,7 +1292,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        7700,
+        7920,
         40
       ],
       "notes": "applied, or rolled_back with the reason.",
@@ -1374,47 +1399,58 @@
       "main": [
         [
           {
-            "node": "05 classify",
+            "node": "05 check_text",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "05 classify": {
+    "05 check_text": {
       "main": [
         [
           {
-            "node": "06 file",
+            "node": "06 classify",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "06 file": {
+    "06 classify": {
       "main": [
         [
           {
-            "node": "07 ask",
+            "node": "07 file",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "07 ask": {
+    "07 file": {
       "main": [
         [
           {
-            "node": "08 report",
+            "node": "08 ask",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "08 report": {
+    "08 ask": {
+      "main": [
+        [
+          {
+            "node": "09 report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "09 report": {
       "main": [
         [
           {

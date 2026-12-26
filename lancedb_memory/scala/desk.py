@@ -2,8 +2,10 @@
 
 1. Seen this exact image before?      -> DUPLICATE, nothing copied.
 2. Mazda's classifier claimed it?     -> MAZDA, left alone (receipts, statements).
-3. OCR + rules >= 0.90?               -> FILED by rules, no model.
-4. Otherwise ask Haiku.  FINANCE      -> MAZDA, unless the dashboard already
+3. OCR; the same words as a page already filed (a re-scan)?
+                                      -> DUPLICATE, nothing copied, no model asked.
+4. Rules >= 0.90?                     -> FILED by rules, no model.
+5. Otherwise ask Haiku.  FINANCE      -> MAZDA, unless the dashboard already
                                          skipped her turn on it -> INBOX.
                          >= 0.70 and an allowed folder -> FILED (folder made if new).
                          anything else -> INBOX, for a person.
@@ -18,8 +20,9 @@ from datetime import datetime
 from pathlib import Path
 
 from .interfaces import IDocumentClassifier, IFilingCabinet, IMazdaVerdicts, IOcrReader, IScalaLedger
+from .duplicates import find_duplicate
 from .mazda_verdicts import MAZDA_KINDS
-from .models import FINANCE, UNSURE, Classification, Decision, FilingOutcome, Method
+from .models import FINANCE, UNSURE, Classification, Decision, FilingOutcome, Method, ScanSummary
 
 RULES_THRESHOLD = 0.90
 HAIKU_THRESHOLD = 0.70
@@ -57,6 +60,15 @@ class ScalaDesk:
         return self.outcome( image, sha256, Decision.DUPLICATE, folder=previous.folder,
                               destination=previous.destination, reason=f"was { previous.decision.value }" )
 
+    def already_filed( self, image: Path, sha256: str, text: str ) -> FilingOutcome | None:
+        """Is this a page already in the cabinet, judged by the summaries kept there (a re-scan has other bytes)?"""
+        found = find_duplicate( text, sha256, self._cabinet.summaries())
+        if found is None:
+            return None
+        earlier, summary, score = found
+        return self.outcome( image, sha256, Decision.DUPLICATE, folder=summary.folder, destination=str( earlier ),
+                              reason=f"same page as { earlier.name } ({ score:.0%} of the same words)" )
+
     def mazda_claim( self, image: Path ) -> Classification | None:
         kind = self._mazda.doc_kind( image )
         if kind and kind.lower() in MAZDA_KINDS:
@@ -74,7 +86,7 @@ class ScalaDesk:
             return by_rules
         return self._haiku.classify( text, image, folders )
 
-    def file( self, image: Path, sha256: str, verdict: Classification ) -> FilingOutcome:
+    def file( self, image: Path, sha256: str, verdict: Classification, text: str = "" ) -> FilingOutcome:
         if verdict.folder == FINANCE and not self._mazda.left_for_scala( image ):
             return self.outcome( image, sha256, Decision.MAZDA, verdict=verdict )
         if verdict.folder == FINANCE:
@@ -86,7 +98,9 @@ class ScalaDesk:
         sure = self.is_sure( verdict )
         try:
             if sure and self._cabinet.is_allowed( verdict.folder ):
-                destination, created = self._cabinet.file( image, verdict.folder, sha256, verdict.title )
+                summary = ScanSummary( title=verdict.title, method=verdict.method, confidence=verdict.confidence,
+                                       reason=verdict.reason, text=text )
+                destination, created = self._cabinet.file( image, verdict.folder, sha256, verdict.title, summary )
                 return self.outcome( image, sha256, Decision.FILED, verdict=verdict,
                                       destination=str( destination ), created_folder=created )
             destination = self._cabinet.inbox( image, sha256 )
@@ -121,7 +135,11 @@ class ScalaDesk:
         claim = self.mazda_claim( image )
         if claim is not None:
             return self.file( image, sha256, claim )
-        return self.file( image, sha256, self.classify( self.read_text( image ), image ))
+        text = self.read_text( image )
+        duplicate = self.already_filed( image, sha256, text )
+        if duplicate is not None:
+            return duplicate
+        return self.file( image, sha256, self.classify( text, image ), text )
 
     def record( self, outcome: FilingOutcome ) -> None:
         self._ledger.record( outcome )

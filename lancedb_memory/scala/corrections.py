@@ -24,6 +24,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from .cabinet import FilingCabinet, FolderNotAllowed
+from .models import Method, ScanSummary
 
 MARK_START = "# >>> improvable:"
 MARK_END = "# <<< end improvable"
@@ -85,9 +86,12 @@ def put_right( cabinet: FilingCabinet, wrong: Path, folder: str, title: str ) ->
     if not cabinet.is_allowed( folder ):
         raise FolderNotAllowed( folder )
     digest = hashlib.sha256( wrong.read_bytes()).hexdigest()
-    destination, _ = cabinet.file( wrong, folder, digest, title )
+    earlier = cabinet.summary_of( wrong )
+    summary = ( earlier or ScanSummary()).model_copy( update={ "folder": folder, "title": title, "method": Method.OPERATOR,
+                                                            "confidence": 1.0, "reason": "EG corrected where it goes" })
+    destination, _ = cabinet.file( wrong, folder, digest, title, summary )
     if destination.resolve() != wrong.resolve() and hashlib.sha256( destination.read_bytes()).hexdigest() == digest:
-        wrong.unlink()
+        cabinet.remove( wrong )
     return destination
 
 

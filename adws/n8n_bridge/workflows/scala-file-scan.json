@@ -236,18 +236,43 @@
         "resumeAmount": 10,
         "resumeUnit": "minutes",
         "options": {
-          "webhookSuffix": "classify"
+          "webhookSuffix": "check_text"
         }
       },
-      "name": "04 classify",
-      "id": "9cc7fb3d-ef11-51ee-a258-d810540c9c92",
+      "name": "04 check_text",
+      "id": "b62c0ada-593e-5df3-81d2-240f42ef94d7",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
         1760,
         40
       ],
-      "webhookId": "69ad1f17-aea9-5dc4-8f7b-4db942274238",
+      "webhookId": "3725a592-aba6-5022-a755-d222e2ea4ba6",
+      "notes": "Stop here if the page says the same thing as one already filed (a re-scan): compares the words kept in each filed page's summary.json.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 10,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "classify"
+        }
+      },
+      "name": "05 classify",
+      "id": "c4300dbc-3a07-5e2a-a497-e0177893a19f",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        200
+      ],
+      "webhookId": "ba303327-afd6-5153-9733-df3e4f48e537",
       "notes": "Pattern rules; Haiku only when they are under 0.90 sure.",
       "notesInFlow": true
     },
@@ -264,16 +289,16 @@
           "webhookSuffix": "file"
         }
       },
-      "name": "05 file",
-      "id": "398f84e4-3528-56a1-a501-99099ffd512d",
+      "name": "06 file",
+      "id": "3e607ccf-c5f8-590e-8ed6-c55dc72e2849",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1980,
-        200
+        2200,
+        40
       ],
-      "webhookId": "121f2fe9-4724-53ce-94cd-e5af2f8a530b",
-      "notes": "Copies (never moves) the scan into its folder, or the inbox. A dry run copies nothing.",
+      "webhookId": "2849bd40-186c-53c8-b466-24992fff4d5f",
+      "notes": "Copies (never moves) the scan into a folder of its own, with its summary.json, or into the inbox. A dry run copies nothing.",
       "notesInFlow": true
     },
     {
@@ -289,15 +314,15 @@
           "webhookSuffix": "ask"
         }
       },
-      "name": "06 ask",
-      "id": "3142a433-23c4-5943-8d3f-bd05b1a7eed7",
+      "name": "07 ask",
+      "id": "5f6e1a64-b41c-5eee-a22d-b6a76634e66a",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2200,
-        40
+        2420,
+        200
       ],
-      "webhookId": "18b66629-0065-5960-b20a-07e1a31ccefe",
+      "webhookId": "10dcac5b-0167-5b0a-83bc-0166890693b4",
       "notes": "Puts an inbox scan to EG on the company to-do list. A dry run never gets here.",
       "notesInFlow": true
     },
@@ -314,15 +339,15 @@
           "webhookSuffix": "report"
         }
       },
-      "name": "07 report",
-      "id": "ad7da312-8278-5764-84b5-fd33fd9dffbc",
+      "name": "08 report",
+      "id": "96124e24-eb11-5d9f-87f7-32955663ad00",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2420,
-        200
+        2640,
+        40
       ],
-      "webhookId": "956a1bd7-19bd-5da6-959b-70e523a6b687",
+      "webhookId": "d2119ce2-443e-5490-b73f-2c3e9d4cab1b",
       "notes": "The one line a person reads. It stays in the run folder, not in n8n.",
       "notesInFlow": true
     },
@@ -344,7 +369,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2640,
+        2860,
         200
       ],
       "webhookId": "d9c94ac4-a72e-5f7e-92fe-eb317b4b0504",
@@ -381,7 +406,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2860,
+        3080,
         200
       ]
     },
@@ -395,7 +420,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        3080,
+        3300,
         520
       ]
     },
@@ -431,7 +456,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        3080,
+        3300,
         120
       ]
     }
@@ -525,47 +550,58 @@
       "main": [
         [
           {
-            "node": "04 classify",
+            "node": "04 check_text",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "04 classify": {
+    "04 check_text": {
       "main": [
         [
           {
-            "node": "05 file",
+            "node": "05 classify",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "05 file": {
+    "05 classify": {
       "main": [
         [
           {
-            "node": "06 ask",
+            "node": "06 file",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "06 ask": {
+    "06 file": {
       "main": [
         [
           {
-            "node": "07 report",
+            "node": "07 ask",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "07 report": {
+    "07 ask": {
+      "main": [
+        [
+          {
+            "node": "08 report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 report": {
       "main": [
         [
           {

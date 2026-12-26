@@ -124,8 +124,9 @@ async def test_a_sure_rule_files_without_asking_haiku():
         outcome = desk.handle( make_scan( tmp ))
         assert outcome.decision is Decision.FILED and outcome.method is Method.RULES
         assert haiku.calls == 0
-        assert Path( outcome.destination ).parent == tmp / "cabinet" / "bills_511" / "electric"
-        assert Path( outcome.destination ).read_bytes() == make_scan( tmp ).read_bytes()
+        page = Path( outcome.destination )
+        assert page.parent.parent == tmp / "cabinet" / "bills_511" / "electric" and page.parent.name == page.stem
+        assert page.read_bytes() == make_scan( tmp ).read_bytes()
         assert len( ledger.outcomes ) == 1
 
 
@@ -210,7 +211,7 @@ async def test_a_bad_title_falls_back_to_the_hash_name():
         tmp = Path( raw )
         scan = tmp / "a.jpg"; scan.write_bytes( b"x" )
         put, _ = FilingCabinet( tmp / "cabinet" ).file( scan, "bills_511/water", "f" * 64, "../evil" )
-        assert "_water_ffffffffffff" in put.name and put.parent == tmp / "cabinet" / "bills_511" / "water"
+        assert "_water_ffffffffffff" in put.name and put.parent.parent == tmp / "cabinet" / "bills_511" / "water"
 
 
 async def test_haiku_creates_the_water_folder_the_first_time():
@@ -270,6 +271,101 @@ async def test_the_same_image_is_filed_once():
         again = desk.handle( make_scan( tmp ))
         assert first.decision is Decision.FILED and again.decision is Decision.DUPLICATE
         assert len( list(( tmp / "cabinet" / "bills_511" / "electric" ).iterdir())) == 1
+
+
+MAILER = """Oncourse Water Line Protection  Important notice for the homeowner at 100 Example St
+Your water service line is not covered by the city  Repairs can cost thousands of dollars
+Protect your home with a low monthly price  Call today to enrol  Coverage begins immediately
+Program details inside  This is not a bill  You are under no obligation  Reply by the date shown"""
+MAILER_RESCAN = MAILER.replace( "Reply by the date shown", "Reply by the date shown  scan" )
+MAILER_FAQ = """Frequently asked questions  What does the plan cover  Who repairs the line  How do I file a claim
+Is there a waiting period  Can I cancel at any time  Where can I read the full terms and conditions
+Exclusions apply  Contact customer care for help with your questions"""
+ELECTRIC_BILL_A = """Consumers Energy Electric service statement  Account number ending 4471  Service address 100 Example St
+Electric usage this period 742 kWh  Electric charges $112.40  Delivery charges $31.05  Amount due $143.45 by January 12
+Questions about your bill call customer service  Pay online or by mail  Thank you for being a customer"""
+ELECTRIC_BILL_B = ELECTRIC_BILL_A.replace( "742", "615" ).replace( "$112.40", "$98.10" ).replace(
+    "$31.05", "$27.90" ).replace( "$143.45", "$126.00" ).replace( "January 12", "February 11" )
+
+
+def summary_beside( page: Path ) -> dict:
+    return json.loads(( page.parent / f"{ page.stem }_summary.json" ).read_text())
+
+
+async def test_a_filed_page_gets_a_folder_with_a_summary_that_holds_what_was_read():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path( raw )
+        desk, _, _ = desk_for( tmp, ELECTRIC )
+        page = Path( desk.handle( make_scan( tmp )).destination )
+        assert page.parent.name == page.stem
+        data = summary_beside( page )
+        assert data[ "folder" ] == "bills_511/electric" and data[ "method" ] == "rules"
+        assert data[ "file_name" ] == page.name and data[ "sha256" ] and data[ "text" ] == ELECTRIC
+
+
+async def test_a_rescan_with_other_bytes_is_caught_by_its_words_and_nothing_is_filed():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path( raw )
+        desk, ledger, haiku = desk_for( tmp, MAILER, haiku=haiku_says( "documents_511/mailers", 0.95 ))
+        first = desk.handle( make_scan( tmp, b"first scan bytes" ))
+        assert first.decision is Decision.FILED
+        calls = haiku.calls
+        desk._ocr = FakeOcr( MAILER_RESCAN )
+        again = desk.handle( make_scan( tmp, b"a different scan of the same page" ))
+        assert again.decision is Decision.DUPLICATE, again
+        assert Path( again.destination ) == Path( first.destination ) and "same page as" in again.reason
+        assert haiku.calls == calls                                   # bailed before classify
+        pages = [ p for p in ( tmp / "cabinet" ).rglob( "*.jpg" )]
+        assert len( pages ) == 1, pages
+
+
+async def test_the_back_page_of_a_mailer_is_not_a_repeat_of_its_front():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path( raw )
+        desk, _, _ = desk_for( tmp, MAILER, haiku=haiku_says( "documents_511/mailers", 0.95 ))
+        assert desk.handle( make_scan( tmp, b"front" )).decision is Decision.FILED
+        desk._ocr = FakeOcr( MAILER_FAQ )
+        assert desk.handle( make_scan( tmp, b"back" )).decision is Decision.FILED
+
+
+async def test_this_months_bill_is_not_a_repeat_of_last_months_on_the_same_form():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path( raw )
+        desk, _, _ = desk_for( tmp, ELECTRIC_BILL_A )
+        assert desk.handle( make_scan( tmp, b"january" )).decision is Decision.FILED
+        desk._ocr = FakeOcr( ELECTRIC_BILL_B )
+        assert desk.handle( make_scan( tmp, b"february" )).decision is Decision.FILED
+
+
+async def test_a_thin_page_is_only_a_repeat_of_the_same_bytes():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path( raw )
+        desk, _, _ = desk_for( tmp, ELECTRIC )
+        assert desk.handle( make_scan( tmp, b"one" )).decision is Decision.FILED
+        assert desk.handle( make_scan( tmp, b"two" )).decision is Decision.FILED   # same short text, other bytes
+
+
+async def test_a_damaged_summary_is_skipped_not_fatal():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path( raw )
+        desk, _, _ = desk_for( tmp, MAILER, haiku=haiku_says( "documents_511/mailers", 0.95 ))
+        page = Path( desk.handle( make_scan( tmp, b"front" )).destination )
+        ( page.parent / f"{ page.stem }_summary.json" ).write_text( "{ not json" )
+        cabinet = FilingCabinet( tmp / "cabinet" )
+        assert list( cabinet.summaries()) == []
+        desk._ocr = FakeOcr( MAILER )
+        assert desk.handle( make_scan( tmp, b"back at it" )).decision is Decision.FILED
+
+
+async def test_removing_a_page_takes_its_folder_with_it():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path( raw )
+        desk, _, _ = desk_for( tmp, ELECTRIC )
+        page = Path( desk.handle( make_scan( tmp )).destination )
+        cabinet = FilingCabinet( tmp / "cabinet" )
+        assert cabinet.category_of( page ) == "bills_511/electric"
+        cabinet.remove( page )
+        assert not page.parent.exists() and ( tmp / "cabinet" / "bills_511" / "electric" ).is_dir()
 
 
 async def test_haiku_replies_are_read_strictly():
@@ -364,13 +460,13 @@ async def test_adw_files_by_a_persons_folder_and_writes_one_line():
         debug = [ payload[ "adw_debug" ] for _, _, payload in details if "adw_debug" in payload ]
         constructed = [ d for d in debug if d[ "kind" ] == "constructed" ]
         assert [ d[ "phase_name" ] for d in constructed ] == [
-            "check_seen", "check_mazda", "read_text", "classify", "file", "ask", "report" ]
-        assert len({ d[ "instance_id" ] for d in constructed }) == 7
+            "check_seen", "check_mazda", "read_text", "check_text", "classify", "file", "ask", "report" ]
+        assert len({ d[ "instance_id" ] for d in constructed }) == 8
         first_start = next( i for i, row in enumerate( details ) if row[ 0 ] == "phase_start" )
         assert sum( p.get( "adw_debug", {}).get( "kind" ) == "constructed"
-                    for _, _, p in details[ :first_start ]) == 7
-        assert len([ d for d in debug if d[ "kind" ] == "bound" ]) == 7
-        assert len([ d for d in debug if d[ "kind" ] == "cleanup" ]) == 7
+                    for _, _, p in details[ :first_start ]) == 8
+        assert len([ d for d in debug if d[ "kind" ] == "bound" ]) == 8
+        assert len([ d for d in debug if d[ "kind" ] == "cleanup" ]) == 8
         assert all( p[ "status" ] == "success" for kind, _, p in details if kind == "phase_end" )
 
 

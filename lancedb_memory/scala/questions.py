@@ -33,9 +33,9 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from .interfaces import IFilingCabinet, IScalaLedger
+from .interfaces import IFilingCabinet, IOcrReader, IScalaLedger
 from .ledger import default_home
-from .models import NOT_ASKED, UNSURE, Classification, Decision, FilingOutcome, Method
+from .models import NOT_ASKED, UNSURE, Classification, Decision, FilingOutcome, Method, ScanSummary
 
 
 class QuestionState( str, Enum ):
@@ -229,7 +229,9 @@ class QuestionDesk:
                   lessons: JsonlLessonBook | InMemoryLessonBook,
                   asker:   IAskPerson,
                   cabinet: IFilingCabinet,
-                  ledger:  IScalaLedger ) -> None:
+                  ledger:  IScalaLedger,
+                  ocr:     IOcrReader | None = None ) -> None:
+        self._ocr = ocr                 # reads the page's words into the summary kept with it
         self._book = book
         self._lessons = lessons
         self._asker = asker
@@ -310,7 +312,10 @@ class QuestionDesk:
         if image is None:
             return f"Scala can't find the scan for question #{ question.number } any more ({ inbox_copy.name }), so nothing was filed."
         try:
-            destination, created = self._cabinet.file( image, folder, question.sha256 )
+            summary = ScanSummary( method=method, confidence=confidence,
+                                   reason=reason or f"EG answered question #{ question.number }",
+                                   text=self._ocr.read( image ) if self._ocr else "" )
+            destination, created = self._cabinet.file( image, folder, question.sha256, "", summary )
         except OSError as exc:
             return f"Scala could not file question #{ question.number }: { exc }."
         if inbox_copy.is_file() and destination.is_file() and inbox_copy != destination:

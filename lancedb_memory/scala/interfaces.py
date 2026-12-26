@@ -4,7 +4,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
-from .models import Classification, FilingOutcome
+from typing import Iterator
+
+from .models import Classification, FilingOutcome, ScanSummary
 
 
 class IOcrReader( Protocol ):
@@ -32,8 +34,12 @@ class IDocumentClassifier( Protocol ):
 class IFilingCabinet( Protocol ):
     def folders( self ) -> tuple[ str, ... ]: ...
     def is_allowed( self, folder: str ) -> bool: ...
-    def file( self, image: Path, folder: str, sha256: str, title: str = "" ) -> tuple[ Path, bool ]:
-        """Copy the scan into `folder`; returns ( where it went, whether the folder was new )."""
+    def file( self, image: Path, folder: str, sha256: str, title: str = "",
+              summary: ScanSummary | None = None ) -> tuple[ Path, bool ]:
+        """Copy the scan into a folder of its own under `folder`, with its summary; returns ( the image's path, whether `folder` was new )."""
+        ...
+    def summaries( self ) -> Iterator[ tuple[ Path, ScanSummary ]]:
+        """Every filed page's summary, with the image it describes."""
         ...
     def inbox( self, image: Path, sha256: str ) -> Path: ...
 

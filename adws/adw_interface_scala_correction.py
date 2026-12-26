@@ -207,7 +207,7 @@ class Workshop:
         digest = hashlib.sha256( filed.read_bytes()).hexdigest()
         run.cycle_id = new_id( digest )
         text = TesseractOcr().read( filed )
-        wrong_folder = filed.parent.relative_to( self._cabinet.root.resolve()).as_posix() if inside else ""
+        wrong_folder = self._cabinet.category_of( filed ) if inside else ""
         run.correction = Correction( id=run.cycle_id, at=run.cycle_id[ :14 ], sha256=digest, wrong_folder=wrong_folder,
                                      wrong_name=filed.name, right_folder=r.folder.strip( "/" ), right_title=title, note=r.note[ :300 ])
         if inside:

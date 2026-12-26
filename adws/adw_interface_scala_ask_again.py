@@ -173,7 +173,7 @@ def build_application() -> IApplication:
     desk = ScalaDesk( ocr=TesseractOcr(), mazda=RecentReportVerdicts(), rules=RuleClassifier(),
                       haiku=scala_haiku( lessons ), cabinet=cabinet, ledger=ledger )
     questions = QuestionDesk( book=JsonlQuestionBook(), lessons=lessons,
-                              asker=TodoListAsker( JsonlTodoStore()), cabinet=cabinet, ledger=ledger )
+                              asker=TodoListAsker( JsonlTodoStore()), cabinet=cabinet, ledger=ledger, ocr=TesseractOcr())
     return AskAgainApplication(
         argument_parser = ArgparseAskAgainArgumentParser( __doc__, bootstrap_log ),
         config_loader   = SssfConfigLoader(                bootstrap_log          ),

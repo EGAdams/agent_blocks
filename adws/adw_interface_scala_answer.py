@@ -46,6 +46,7 @@ from company_todos.store import JsonlTodoStore
 
 from scala.cabinet import FilingCabinet
 from scala.ledger import JsonlScalaLedger
+from scala.ocr import TesseractOcr
 from scala.questions import AnswerRequest, JsonlLessonBook, JsonlQuestionBook, QuestionDesk, read_answer
 from scala.todo_asker import TodoListAsker
 
@@ -204,7 +205,7 @@ def build_application() -> IApplication:
     bootstrap_log: ILifecycleLog = PrintLifecycleLog()
     questions = QuestionDesk( book=JsonlQuestionBook(), lessons=JsonlLessonBook(),
                               asker=TodoListAsker( JsonlTodoStore()), cabinet=FilingCabinet(),
-                              ledger=JsonlScalaLedger())
+                              ledger=JsonlScalaLedger(), ocr=TesseractOcr())
     return AnswerApplication(
         argument_parser = ArgparseAnswerArgumentParser( __doc__, bootstrap_log ),
         config_loader   = SssfConfigLoader(              bootstrap_log          ),

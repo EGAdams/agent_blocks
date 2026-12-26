@@ -70,3 +70,23 @@ class FilingOutcome( BaseModel ):
     confidence:     float | None = None
     reason:         str = ""
     created_folder: bool = False
+
+
+class ScanSummary( BaseModel ):
+    """What Scala knows about one filed page, kept beside it as `<name>_summary.json`.
+
+    The duplicate check reads these instead of opening and re-reading every image: `text` is what
+    tesseract read, `folder` / `title` / `method` / `confidence` / `reason` are the last
+    categorization (a correction rewrites them)."""
+
+    model_config = ConfigDict( extra="ignore" )
+
+    file_name:  str = ""
+    filed_at:   datetime | None = None
+    sha256:     str = ""
+    folder:     str = ""
+    title:      str = ""
+    method:     Method = Method.NONE
+    confidence: float | None = None
+    reason:     str = ""
+    text:       str = ""

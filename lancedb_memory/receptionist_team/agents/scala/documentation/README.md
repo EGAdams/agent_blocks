@@ -16,7 +16,7 @@ other paperwork were landing nowhere.
 
 ## What the ADW decides
 
-    check_seen -> check_mazda -> read_text -> classify -> file -> report
+    check_seen -> check_mazda -> read_text -> check_text -> classify -> file -> report
 
 - Same image as before: nothing happens.
 - Mazda called it a receipt or statement: left to her.

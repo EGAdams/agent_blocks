@@ -8,12 +8,14 @@ Scala's watcher (`lancedb_memory/scala/watch.py`) runs this once per new scan
 that the dashboard staged into `incoming_scans/`. Mazda goes first: anything
 her intake classifier called a receipt or statement is left to her.
 
-    check_seen -> check_mazda -> read_text -> classify -> file -> ask -> report
+    check_seen -> check_mazda -> read_text -> check_text -> classify -> file -> ask -> report
 
-`read_text` is tesseract; `classify` is Scala's pattern rules, and only when
+`read_text` is tesseract. `check_text` stops a page that says the same thing as one already filed -- a re-scan
+has other bytes, so `check_seen` cannot see it -- by reading the `<name>_summary.json` kept in every filed
+page's own folder, never the images. `classify` is Scala's pattern rules, and only when
 they are under 0.90 sure, Claude Haiku. `file` copies (never moves) the scan
-into `C:\\Users\\NewUser\\scanned_documents\\<folder>`, creating the folder the
-first time a kind of document turns up; a scan nobody is sure of waits in
+into `C:\\Users\\NewUser\\scanned_documents\\<folder>\\<name>\\` -- a folder per page holding the image and its
+summary.json -- creating `<folder>` the first time a kind of document turns up; a scan nobody is sure of waits in
 `scanned_documents\\inbox`, and `ask` puts it to EG as an item on the company
 to-do list. EG's answer goes through `adw_interface_scala_answer.py`, which
 files it and teaches Haiku where pages like it go (`scala/questions.py`).
@@ -228,6 +230,18 @@ class ReadTextPhase( _ScalaPhase ):
         return f"{ len( self._state.text ) } chars"
 
 
+class CheckTextPhase( _ScalaPhase ):
+    name = "check_text"
+    description = "Stop a page that says the same thing as one already filed"
+
+    def step( self, handle: IPhaseHandle ) -> str:
+        if not self._state.text.strip():
+            return "no text to compare"
+        self._state.outcome = self._desk.already_filed( self._state.request.scan, self._state.sha256, self._state.text )
+        handle.log( duplicate=self._state.outcome is not None )
+        return self._state.outcome.reason if self._state.outcome else "new"
+
+
 class ClassifyPhase( _ScalaPhase ):
     name = "classify"
     description = "Pattern rules; Haiku only when they are under 0.90 sure"
@@ -252,7 +266,7 @@ class FilePhase( _ScalaPhase ):
             self._state.notes.append( f"Dry run, nothing copied: { r.scan.name } looks like { v.folder } "
                                       f"({ v.method.value } { v.confidence:.2f}): { v.reason.rstrip( '.' ) }." )
             return "dry run"
-        self._state.outcome = self._desk.file( r.scan, self._state.sha256, self._state.verdict )
+        self._state.outcome = self._desk.file( r.scan, self._state.sha256, self._state.verdict, self._state.text )
         handle.log( decision=self._state.outcome.decision.value, destination=self._state.outcome.destination )
         return self._state.outcome.decision.value
 
@@ -376,6 +390,7 @@ class ScanApplication( LifecycleLogged, IApplication ):
         phases = capture + ( CheckSeenPhase(  state, self._desk, session_log ),
                        CheckMazdaPhase( state, self._desk, session_log ),
                        ReadTextPhase(   state, self._desk, session_log ),
+                       CheckTextPhase(  state, self._desk, session_log ),
                        ClassifyPhase(   state, self._desk, session_log ),
                        FilePhase(       state, self._desk, session_log ),
                        AskPhase(        state, self._questions, session_log ),
@@ -454,7 +469,7 @@ def build_application() -> IApplication:
                       haiku=_haiku( lessons ), cabinet=cabinet, ledger=ledger )
     questions = QuestionDesk( book=JsonlQuestionBook(), lessons=lessons,
                               asker=emailing_asker( TodoListAsker( JsonlTodoStore()), cabinet ),
-                              cabinet=cabinet, ledger=ledger )
+                              cabinet=cabinet, ledger=ledger, ocr=TesseractOcr())
     return ScanApplication(
         scan_source     = _scan_source(),
         argument_parser = ArgparseScanArgumentParser( __doc__, bootstrap_log ),
